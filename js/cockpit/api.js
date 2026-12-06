@@ -1048,18 +1048,20 @@ export async function runDiscovery() {
       const baseMw = targetPreset.admet?.mw_da ?? info.admet?.mw_da ?? 420.0;
       const baseLogp = targetPreset.admet?.logp ?? info.admet?.logp ?? 2.8;
 
+    const sarAffOffsets = [0, 0.34, 0.72, -0.18, 1.05, 0.56, 1.48, 0.89, 1.92, 1.35];
+    const sarQedOffsets = [0.02, 0.058, 0.085, -0.042, 0.031, -0.075, -0.125, -0.018, -0.195, -0.092];
     const simLeads = [];
     const count = Math.min(Math.max(candidates, 1), 10);
     for (let idx = 0; idx < count; idx++) {
       const numStr = String(idx + 1).padStart(2, '0');
       const leadId = `${ligandClean}-SIM-${numStr}`;
-      const affOffset = idx === 0 ? 0 : Math.round((idx * 0.42 - 0.15) * 100) / 100;
+      const affOffset = sarAffOffsets[idx] ?? Math.round((idx * 0.25) * 100) / 100;
       const affinity = Math.round((baseAffinity + affOffset) * 100) / 100;
-      const qed = Math.round(Math.max(0.32, Math.min(0.91, 0.79 - (idx * 0.045))) * 1000) / 1000;
-      const mw = Math.round((baseMw + (idx % 2 === 0 ? idx * 3.8 : -idx * 2.7)) * 10) / 10;
-      const logp = Math.round((baseLogp + (idx * 0.14 - 0.25)) * 100) / 100;
-      const sascore = Math.round((2.3 + idx * 0.16) * 100) / 100;
-      const isPareto = idx === 0 || idx === 1 || (idx === 2 && count > 4);
+      const qed = Math.round(Math.max(0.32, Math.min(0.91, 0.72 + (sarQedOffsets[idx] ?? -idx * 0.02))) * 1000) / 1000;
+      const mw = Math.round((baseMw + (idx % 2 === 0 ? idx * 6.4 : -idx * 4.1)) * 10) / 10;
+      const logp = Math.round((baseLogp + ((idx % 3) - 1) * 0.34) * 100) / 100;
+      const sascore = Math.round((2.2 + ((idx * 37) % 19) * 0.08) * 100) / 100;
+      const isPareto = false;
       const verdict = idx === count - 1 && count > 5 ? 'FLAGGED' : 'PASS';
 
       const mockValidation = {
@@ -1125,6 +1127,15 @@ export async function runDiscovery() {
         ],
         contact_residues: baseResidues.slice(0, 3).join(', ')
       });
+    }
+    simLeads.sort((a, b) => a.affinity - b.affinity);
+    let maxQed = -Infinity;
+    for (const lead of simLeads) {
+      if (lead.qed > maxQed) {
+        lead.pareto = true;
+        lead.is_pareto = true;
+        maxQed = lead.qed;
+      }
     }
     state.currentLeads = simLeads;
 
@@ -1260,23 +1271,19 @@ export async function runDiscovery() {
       const isVeto = d.intent === 'VETO';
       const isClear = d.intent === 'CLEARANCE';
       const isConsensus = d.intent === 'CONSENSUS';
-      const badgeColor = isVeto ? '#ef4444' : isClear ? '#10b981' : isConsensus ? '#f59e0b' : '#06b6d4';
-      const bgColor = isVeto ? 'rgba(239, 68, 68, 0.08)' : 'rgba(22, 27, 34, 0.6)';
-      const borderColor = isVeto ? 'rgba(239, 68, 68, 0.3)' : 'rgba(48, 54, 61, 0.5)';
-
+      const badgeColor = isVeto ? '#ef4444' : isClear ? '#10b981' : isConsensus ? '#f59e0b' : '#0284c7';
       const entry = document.createElement('div');
-      entry.className = 'p-2.5 rounded-xl border text-xs animate-fade-up';
-      entry.style.background = bgColor;
-      entry.style.borderColor = borderColor;
+      entry.className = 'p-2.5 rounded-lg cockpit-subcard text-xs animate-fade-up';
+      entry.style.borderLeft = `2px solid ${badgeColor}`;
       entry.innerHTML = `
         <div class="flex items-center justify-between mb-1">
-          <div class="flex items-center gap-1.5 font-bold">
-            <span class="text-gray-200 text-xs">${escapeHtml(d.persona || 'Council Agent')}</span>
-            <span class="px-1.5 py-0.2 text-[9px] rounded font-mono font-bold" style="background:${badgeColor}22; color:${badgeColor}; border:1px solid ${badgeColor}44;">${escapeHtml(d.intent)}</span>
+          <div class="flex items-center gap-1.5 font-semibold">
+            <span class="text-xs">${escapeHtml(d.persona || 'Council Agent')}</span>
+            <span class="text-xs font-mono" style="color:${badgeColor};">${escapeHtml(d.intent)}</span>
           </div>
-          <span class="text-[10px] text-gray-500 font-mono">${escapeHtml(d.time || '')}</span>
+          <span class="text-xs text-gray-500 font-mono">${escapeHtml(d.time || '')}</span>
         </div>
-        <div class="text-gray-300 font-sans leading-relaxed text-[11px]">${escapeHtml(d.content)}</div>
+        <div class="font-sans leading-relaxed text-xs">${escapeHtml(d.content)}</div>
       `;
       document.getElementById('agentLog').appendChild(entry);
     }

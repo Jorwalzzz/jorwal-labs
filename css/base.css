@@ -195,18 +195,6 @@ table th {
   border-bottom: 1px solid var(--border-hairline);
 }
 
-@supports (animation-timeline: scroll()) {
-  @keyframes navScrollProgress {
-    from { transform: scaleX(0); }
-    to { transform: scaleX(1); }
-  }
-  .nav-progress-bar {
-    transform-origin: left center;
-    animation: navScrollProgress linear both;
-    animation-timeline: scroll(root);
-  }
-}
-
 .pill-nav {
   display: flex;
   align-items: center;
@@ -294,17 +282,47 @@ table th {
 
 /* Theme Toggle Button */
 .btn-theme-toggle {
+  position: relative;
   background: transparent;
   border: 1px solid var(--border-hairline);
   color: var(--color-ink-secondary);
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   transition: color var(--dur-fast) var(--ease-precision), background-color var(--dur-fast) var(--ease-precision), border-color var(--dur-fast) var(--ease-precision), transform var(--dur-fast) var(--ease-precision);
+}
+
+.btn-theme-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.mobile-section-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0.45rem var(--space-gutter);
+  border-top: 1px solid var(--border-hairline);
+  background: var(--color-surface);
+}
+.mobile-section-strip::-webkit-scrollbar { display: none; }
+.mobile-section-strip .nav-link {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 0.8125rem;
+  padding: 0.25rem 0.65rem;
+}
+@media (min-width: 900px) {
+  .mobile-section-strip { display: none; }
 }
 
 .btn-theme-toggle:hover {
@@ -369,18 +387,18 @@ table th {
   display: none;
   position: absolute;
   bottom: 0;
-  left: 20px;
-  right: 20px;
+  left: 0;
+  right: 0;
   height: 2px;
-  background: rgba(255, 255, 255, 0.04);
-  border-radius: 1px;
+  background: transparent;
   overflow: hidden;
+  pointer-events: none;
 }
 
 .nav-progress-bar {
   height: 100%;
   width: 100%;
-  background: var(--gradient-nim-flash);
+  background: var(--color-signal-green);
   transform-origin: left center;
   transform: scaleX(0);
 }
@@ -407,13 +425,13 @@ table th {
    ----------------------------------------------------------------------------- */
 .hero-stage {
   position: relative;
-  min-height: 100vh;
+  min-height: auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  text-align: center;
-  padding: 85px var(--space-gutter) 36px;
+  justify-content: flex-start;
+  align-items: stretch;
+  text-align: left;
+  padding: clamp(6.75rem, 10vw, 8.25rem) var(--space-gutter) 3rem;
   overflow: hidden;
 }
 
@@ -496,14 +514,14 @@ table th {
 @media (min-width: 900px) {
   .hero-instrument-wide {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: auto auto;
     align-items: center;
     gap: 1rem 1.75rem;
   }
   .hero-instrument-wide .hero-switcher-tabs {
     grid-column: 1 / -1;
-    max-width: 440px;
+    max-width: 480px;
   }
   .hero-instrument-wide .hero-mini-chart {
     border-top: 0;
@@ -518,15 +536,14 @@ table th {
   }
 }
 
-@media (pointer: coarse) {
-  button,
-  select,
-  [role="tab"],
-  .btn-hero-primary,
-  .hero-terminal-pill {
-    min-height: 44px;
-  }
+.hero-switcher-tabs {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.hero-switcher-tabs::-webkit-scrollbar { display: none; }
+.hero-switcher-tab { white-space: nowrap; flex-shrink: 0; }
 
 [data-theme="light"] .hero-instrument-card {
   background: var(--color-surface);
@@ -551,20 +568,19 @@ table th {
 
 .hero-telemetry-key {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 0.75rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--color-ink-muted);
 }
 
 .hero-telemetry-val {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--color-ink-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow: visible;
 }
 
 .flip-tablist {
@@ -744,24 +760,32 @@ table th {
 .hero-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 1.4rem;
+  max-width: 100%;
+  margin-bottom: 0;
 }
 
 .btn-hero-primary {
   background: var(--color-signal-green);
   color: var(--color-on-signal);
   font-family: var(--font-sans);
-  font-size: 14px;
-  font-weight: 700;
-  padding: 11px 22px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  height: 42px;
+  padding: 0 18px 0 20px;
   border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.btn-hero-primary:active {
+  transform: scale(0.96);
 }
 
 .btn-hero-primary:hover {
@@ -802,33 +826,23 @@ table th {
 .hero-terminal-pill {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  height: 42px;
   background: var(--color-surface-elevated);
   border: 1px solid var(--border-hairline);
-  border-radius: 10px;
-  padding: 8px 14px;
+  border-radius: 6px;
+  padding: 0 14px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 0.8125rem;
   color: var(--color-ink-secondary);
   cursor: pointer;
   transition: color var(--dur-fast) var(--ease-precision), background-color var(--dur-fast) var(--ease-precision), border-color var(--dur-fast) var(--ease-precision), transform var(--dur-fast) var(--ease-precision);
   user-select: all;
   max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@media (max-width: 500px) {
-  .hero-terminal-pill {
-    font-size: 10px;
-    padding: 6px 10px;
-    gap: 6px;
-  }
-}
-
-[data-theme="light"] .hero-terminal-pill {
-  background: #FFFFFF;
 }
 
 .hero-terminal-pill:hover {
@@ -839,6 +853,10 @@ table th {
 .hero-terminal-cmd {
   color: var(--color-signal-green);
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .hero-terminal-copy-icon {

@@ -351,6 +351,13 @@
   color: var(--color-code-ink);
 }
 
+.cli-preset-btn {
+  white-space: nowrap;
+  border: 1px solid var(--border-hairline-bright);
+  padding: 0.35rem 0.7rem;
+  font-size: 0.75rem;
+}
+
 .terminal-header {
   display: flex;
   justify-content: space-between;
@@ -358,21 +365,6 @@
   border-bottom: 1px solid var(--border-hairline);
   padding-bottom: 0.75rem;
 }
-
-.mac-traffic-dots {
-  display: flex;
-  gap: 6px;
-}
-
-.mac-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-
-.dot-red { background: #FF5F56; }
-.dot-yellow { background: #FFBD2E; }
-.dot-green { background: #27C93F; }
 
 .cli-command-code {
   font-family: var(--font-mono);

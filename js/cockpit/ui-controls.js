@@ -411,9 +411,8 @@ export function logEntry(labelTag, agent, role, text, color) {
   wrapper.className = 'animate-fade-up';
 
   const card = document.createElement('div');
-  card.className = 'flex items-start gap-2.5 p-2.5 rounded-lg';
-  card.style.background = 'rgba(22,27,34,0.6)';
-  card.style.border = `1px solid ${safeColor.startsWith('#') ? safeColor + '25' : 'rgba(118,185,0,0.2)'}`;
+  card.className = 'flex items-start gap-2.5 p-2.5 rounded-lg cockpit-subcard';
+  card.style.borderLeft = `2px solid ${safeColor}`;
 
   const dot = document.createElement('span');
   dot.className = 'w-2 h-2 rounded-full mt-1.5 shrink-0';
@@ -426,22 +425,23 @@ export function logEntry(labelTag, agent, role, text, color) {
   metaRow.className = 'flex items-center gap-2 mb-1';
 
   const agentSpan = document.createElement('span');
-  agentSpan.className = 'font-bold text-[10px] uppercase tracking-wider';
+  agentSpan.className = 'font-bold text-xs uppercase tracking-wider';
   agentSpan.style.color = safeColor;
   agentSpan.textContent = String(agent || 'Agent');
 
   const roleSpan = document.createElement('span');
-  roleSpan.className = 'text-[9px] text-gray-500 font-mono';
+  roleSpan.className = 'text-xs text-gray-500 font-mono';
   roleSpan.textContent = String(role || '');
 
   const timeSpan = document.createElement('span');
-  timeSpan.className = 'text-[9px] text-gray-600 ml-auto font-mono';
+  timeSpan.className = 'text-xs text-gray-500 ml-auto font-mono';
   timeSpan.textContent = ts;
 
   metaRow.append(agentSpan, roleSpan, timeSpan);
 
   const bodyDiv = document.createElement('div');
-  bodyDiv.className = 'text-gray-300 leading-relaxed text-[11px] break-words';
+  bodyDiv.className = 'leading-relaxed text-xs break-words';
+  bodyDiv.style.color = 'var(--color-ink-primary)';
   appendSafeLogMarkup(bodyDiv, text);
 
   contentWrap.append(metaRow, bodyDiv);
@@ -586,22 +586,20 @@ export function renderLeads() {
   }
 
   container.innerHTML = leads.map((lead, i) => {
-    const isSimulated = Boolean(lead.is_simulated || lead.provenance === 'SIMULATED');
     return `
       <div class="lead-card ${i === selectedIdx ? 'selected' : ''}" data-action="select-lead" data-lead-id="${escapeHtml(lead.id)}" data-lead-index="${i}" role="button" tabindex="0">
         <div class="flex items-center justify-between mb-2">
-          <div class="flex items-center gap-2">
-            <span class="font-mono font-bold text-xs text-white">${escapeHtml(lead.id)}</span>
-            ${lead.pareto ? '<span class="badge-green">PARETO</span>' : ''}
-            ${isSimulated ? '<span class="badge-simulated px-1.5 py-0.5 text-[9px] rounded font-mono font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">SIMULATED</span>' : '<span class="badge-live px-1.5 py-0.5 text-[9px] rounded font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">NIM LIVE</span>'}
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="font-mono font-bold text-xs truncate">${escapeHtml(lead.id)}</span>
+            ${lead.pareto ? '<span class="text-xs font-mono text-emerald-400">Pareto</span>' : ''}
           </div>
-          <span class="${lead.verdict === 'PASS' ? 'badge-green' : 'badge-yellow'}">${escapeHtml(lead.verdict)}</span>
+          <span class="text-xs font-mono ${lead.verdict === 'PASS' ? 'text-emerald-400' : 'text-amber-400'}">${escapeHtml(lead.verdict)}</span>
         </div>
-        <div class="grid grid-cols-4 gap-2 text-[10px]">
-          <div><div class="text-gray-600">ΔG</div><div class="font-mono font-bold" style="color: var(--nvidia-green);">${escapeHtml(typeof lead.affinity === 'number' ? lead.affinity.toFixed(2) : lead.affinity)}</div></div>
-          <div><div class="text-gray-600">QED</div><div class="font-mono font-bold" style="color: var(--cyber-cyan);">${escapeHtml(typeof lead.qed === 'number' ? lead.qed.toFixed(3) : lead.qed)}</div></div>
-          <div><div class="text-gray-600">MW</div><div class="font-mono text-gray-300">${escapeHtml(typeof lead.mw === 'number' ? lead.mw.toFixed(1) : lead.mw)}</div></div>
-          <div><div class="text-gray-600">SAScore</div><div class="font-mono text-gray-300">${escapeHtml(typeof lead.sascore === 'number' ? lead.sascore.toFixed(2) : lead.sascore)}</div></div>
+        <div class="grid grid-cols-4 gap-2 text-xs">
+          <div><div class="text-gray-500">ΔG</div><div class="font-mono font-bold" style="color: var(--nvidia-green);">${escapeHtml(typeof lead.affinity === 'number' ? lead.affinity.toFixed(2) : lead.affinity)}</div></div>
+          <div><div class="text-gray-500">QED</div><div class="font-mono font-bold" style="color: var(--cyber-cyan);">${escapeHtml(typeof lead.qed === 'number' ? lead.qed.toFixed(3) : lead.qed)}</div></div>
+          <div><div class="text-gray-500">MW</div><div class="font-mono">${escapeHtml(typeof lead.mw === 'number' ? lead.mw.toFixed(1) : lead.mw)}</div></div>
+          <div><div class="text-gray-500">SA</div><div class="font-mono">${escapeHtml(typeof lead.sascore === 'number' ? lead.sascore.toFixed(2) : lead.sascore)}</div></div>
         </div>
       </div>
     `;
@@ -691,32 +689,31 @@ export function selectLead(i) {
         </div>
       </div>` : ''}
 
-      <!-- MedChem BOILED-Egg & Structural Alerts -->
-      <div class="p-2 rounded-xl border border-surface-border bg-black/25 space-y-1 text-[10px]">
-        <div class="flex items-center justify-between font-bold text-gray-300 uppercase tracking-wider">
+      <!-- MedChem Profiling Summary -->
+      <div class="p-2.5 rounded-lg cockpit-subcard space-y-1.5 text-xs">
+        <div class="flex items-center justify-between font-semibold text-gray-400 uppercase tracking-wider">
           <span>MedChem Profiling</span>
-          ${lead.is_salt_desalted ? '<span class="px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 text-[9px] font-mono">Salt Desalted</span>' : ''}
+          ${lead.is_salt_desalted ? '<span class="text-cyan-400 font-mono">Salt Desalted</span>' : ''}
         </div>
-        <div class="flex flex-wrap gap-1">
-          <span class="px-1.5 py-0.5 rounded font-mono ${lead.gi_absorption_high ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-slate-800 text-gray-400 border border-white/10'}">GI: ${lead.gi_absorption_high ? 'High' : 'Low'}</span>
-          <span class="px-1.5 py-0.5 rounded font-mono ${lead.bbb_permeable ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-slate-800 text-gray-400 border border-white/10'}">BBB: ${lead.bbb_permeable ? 'Permeant' : 'Peripheral'}</span>
-          <span class="px-1.5 py-0.5 rounded font-mono ${(lead.brenk_alerts || []).length === 0 ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'}">BRENK: ${(lead.brenk_alerts || []).length}</span>
-          <span class="px-1.5 py-0.5 rounded font-mono ${(lead.pains_alerts || []).length === 0 ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-red-500/20 text-red-300 border border-red-500/40'}">PAINS: ${(lead.pains_alerts || []).length}</span>
+        <div class="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-xs">
+          <div>GI: <strong>${lead.gi_absorption_high ? 'High' : 'Low'}</strong></div>
+          <div>BBB: <strong>${lead.bbb_permeable ? 'Permeant' : 'Peripheral'}</strong></div>
+          <div>BRENK: <strong>${(lead.brenk_alerts || []).length}</strong></div>
+          <div>PAINS: <strong>${(lead.pains_alerts || []).length}</strong></div>
         </div>
       </div>
 
       ${lead.pose_validation && typeof lead.pose_validation === 'object' ? `
-      <div id="posePlausibilityContainer" class="p-2 rounded-xl border border-surface-border bg-black/25 space-y-1 text-[10px]">
-        <div class="flex items-center justify-between font-bold text-gray-300 uppercase tracking-wider">
+      <div id="posePlausibilityContainer" class="p-2.5 rounded-lg cockpit-subcard space-y-1.5 text-xs">
+        <div class="flex items-center justify-between font-semibold text-gray-400 uppercase tracking-wider">
           <span>3D Pose Plausibility</span>
-          <span class="font-mono text-[9px] ${lead.pose_validation.passes_all ? 'text-emerald-400' : 'text-amber-400'}">${lead.pose_validation.passes_all ? 'PLAUSIBLE' : 'REVIEW'}</span>
+          <span class="font-mono ${lead.pose_validation.passes_all ? 'text-emerald-400' : 'text-amber-400'}">${lead.pose_validation.passes_all ? 'PLAUSIBLE' : 'REVIEW'}</span>
         </div>
-        <div class="flex flex-wrap gap-1 font-mono text-[9px]">
-          <span class="px-1.5 py-0.5 rounded ${lead.pose_validation.bond_geometry_pass ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/20 text-red-300'}">${lead.pose_validation.bond_geometry_pass ? '✓' : '✗'} Bonds</span>
-          <span class="px-1.5 py-0.5 rounded ${lead.pose_validation.receptor_clash_pass ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/20 text-red-300'}">${lead.pose_validation.receptor_clash_pass ? '✓' : '✗'} Clashes (${Number(lead.pose_validation.receptor_clash_count || 0)})</span>
-          <span class="px-1.5 py-0.5 rounded ${lead.pose_validation.planarity_pass ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/20 text-red-300'}">${lead.pose_validation.planarity_pass ? '✓' : '✗'} Planarity</span>
-          <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">ΔE ${lead.pose_validation.strain_energy_kcal_mol !== null && lead.pose_validation.strain_energy_kcal_mol !== undefined ? Number(lead.pose_validation.strain_energy_kcal_mol).toFixed(1) + ' kcal/mol' : 'N/A'}</span>
-          ${lead.pose_validation.covalent_proximity ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Covalent Prox</span>' : ''}
+        <div class="flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs">
+          <span>${lead.pose_validation.bond_geometry_pass ? '✓' : '✗'} Bonds</span>
+          <span>${lead.pose_validation.receptor_clash_pass ? '✓' : '✗'} Clashes (${Number(lead.pose_validation.receptor_clash_count || 0)})</span>
+          <span>${lead.pose_validation.planarity_pass ? '✓' : '✗'} Planarity</span>
+          <span>ΔE ${lead.pose_validation.strain_energy_kcal_mol !== null && lead.pose_validation.strain_energy_kcal_mol !== undefined ? Number(lead.pose_validation.strain_energy_kcal_mol).toFixed(1) + ' kcal/mol' : 'N/A'}</span>
         </div>
       </div>` : ''}
 
@@ -758,7 +755,7 @@ export function selectLead(i) {
         </div>
 
         <!-- 1-Click Reference Presets -->
-        <div class="flex items-center gap-1 mb-2 overflow-x-auto py-0.5">
+        <div class="flex flex-wrap items-center gap-1.5 mb-2">
           <button type="button" data-action="load-wb-preset" data-arg="kras" class="wb-preset-pill">MRTX1133 (KRAS)</button>
           <button type="button" data-action="load-wb-preset" data-arg="egfr" class="wb-preset-pill">Osimertinib (EGFR)</button>
           <button type="button" data-action="load-wb-preset" data-arg="mpro" class="wb-preset-pill">Nirmatrelvir (Mpro)</button>
@@ -813,33 +810,32 @@ export function selectLead(i) {
       </div>
 
       <!-- Adaptive Resistance Stress-Test Card -->
-      <div class="p-2.5 rounded-xl border border-red-500/25 bg-red-950/20">
-        <div class="text-[11px] font-bold text-red-400 mb-1 flex items-center justify-between">
+      <div class="p-2.5 rounded-lg cockpit-subcard">
+        <div class="text-xs font-semibold text-red-400 mb-1 flex items-center justify-between">
           <span>Adaptive Resistance Stress-Test</span>
-          <span class="text-[9px] font-mono px-1 py-0.2 rounded bg-red-500/20 text-red-300 border border-red-500/30">ESM-2 / MolMIM</span>
+          <span class="text-xs font-mono text-gray-400">ESM-2 / MolMIM</span>
         </div>
-        <p class="text-[10px] text-gray-400 mb-2">Simulate target point mutation clash & auto-evolve escape scaffold via MolMIM latent steering.</p>
-        <button type="button" data-action="resistance-test" class="w-full py-1.5 text-xs font-bold rounded-lg bg-gradient-to-r from-red-600/30 to-purple-600/30 hover:from-red-600/50 hover:to-purple-600/50 text-red-200 border border-red-500/40 flex items-center justify-center gap-1.5 transition-all">
+        <p class="text-xs text-gray-400 mb-2">Simulate point mutation clash &amp; steer escape scaffold.</p>
+        <button type="button" data-action="resistance-test" class="w-full py-1.5 text-xs font-semibold rounded-md btn-ghost flex items-center justify-center gap-1.5">
           <span>Run Resistance Stress-Test</span>
         </button>
       </div>
 
       <!-- Export Buttons -->
       <div class="space-y-1.5 pt-1">
-        <button type="button" data-action="generate-ind-pdf" class="w-full py-2.5 text-xs font-bold text-white rounded-lg flex items-center justify-center gap-1.5 transition-all hover:scale-102 glow-green shadow-lg" style="background: linear-gradient(135deg, #1e40af, #2563eb); border: 1px solid rgba(59, 130, 246, 0.6);">
+        <button type="button" data-action="generate-ind-pdf" class="w-full py-2 text-xs font-semibold rounded-md btn-cta flex items-center justify-center gap-1.5">
           <span>Download Pre-Clinical Summary (PDF)</span>
-          <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-white/20 text-white font-bold">CMC Template</span>
         </button>
-        <button type="button" data-action="download-dossier" class="btn-ghost w-full text-white text-xs font-semibold py-2 rounded-lg flex items-center justify-center gap-1.5">
+        <button type="button" data-action="download-dossier" class="btn-ghost w-full text-xs font-medium py-1.5 rounded-md flex items-center justify-center gap-1.5">
           Export Dossier (.md)
         </button>
-        <button type="button" data-action="export-leads-csv" class="btn-ghost w-full text-white text-xs font-semibold py-2 rounded-lg flex items-center justify-center gap-1.5">
+        <button type="button" data-action="export-leads-csv" class="btn-ghost w-full text-xs font-medium py-1.5 rounded-md flex items-center justify-center gap-1.5">
           Export Leads (.csv)
         </button>
-        <button type="button" data-action="download-sdf" class="btn-ghost w-full text-white text-xs font-semibold py-2 rounded-lg flex items-center justify-center gap-1.5" style="border-color: rgba(0,241,253,0.3); color: #00f1fd;">
+        <button type="button" data-action="download-sdf" class="btn-ghost w-full text-xs font-medium py-1.5 rounded-md flex items-center justify-center gap-1.5">
           Export Poses (.sdf)
         </button>
-        <button type="button" data-action="export-smiles" class="btn-ghost w-full text-white text-xs font-semibold py-2 rounded-lg flex items-center justify-center gap-1.5">
+        <button type="button" data-action="export-smiles" class="btn-ghost w-full text-xs font-medium py-1.5 rounded-md flex items-center justify-center gap-1.5">
           Export SMILES (.smi)
         </button>
       </div>
@@ -1070,10 +1066,10 @@ export function updateProvenanceBanner(provenance) {
 
   const isLive = provenance && provenance.mode === 'LIVE_NVIDIA_NIM';
   if (isLive) {
-    banner.className = 'px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/30 flex items-center justify-between text-[11px] font-mono';
+    banner.className = 'px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/30 flex items-center justify-between gap-3 text-xs font-mono min-w-0';
     if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
     if (badge) {
-      badge.className = 'font-bold text-emerald-400 shrink-0';
+      badge.className = 'font-semibold text-emerald-400 truncate min-w-0';
       badge.textContent = 'LIVE · NVIDIA NIM BACKEND';
     }
     if (detail) {
@@ -1083,10 +1079,10 @@ export function updateProvenanceBanner(provenance) {
       detail.textContent = `(${host} · ${ms}ms · ${ts})`;
     }
   } else {
-    banner.className = 'px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between text-[11px] font-mono';
+    banner.className = 'px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between gap-3 text-xs font-mono min-w-0';
     if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
     if (badge) {
-      badge.className = 'font-bold text-amber-400 shrink-0';
+      badge.className = 'font-semibold text-amber-400 truncate min-w-0';
       badge.textContent = 'OFFLINE DEMO · CLIENT SIMULATION (NOT LIVE NIM)';
     }
     if (detail) {

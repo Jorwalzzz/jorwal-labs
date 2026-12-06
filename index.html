@@ -104,7 +104,7 @@
           <span>v2.3.0</span>
         </a>
 
-        <!-- Launch Cockpit Action Button -->
+      <!-- Launch Cockpit Action Button -->
         <a href="./cockpit.html" class="btn-nav-cockpit" title="Open BioNeMo Agentic Cockpit Studio">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
           <span>Cockpit</span>
@@ -115,6 +115,16 @@
       <div class="nav-progress-hairline" aria-hidden="true">
         <div id="navProgressBar" class="nav-progress-bar"></div>
       </div>
+    </nav>
+    <nav class="mobile-section-strip" aria-label="Section Quick Links">
+      <a href="#race" class="nav-link">Latency</a>
+      <a href="#benchmarks" class="nav-link">Benchmarks</a>
+      <a href="#calculator" class="nav-link">Scale</a>
+      <a href="#pose-lab" class="nav-link">Pose Lab</a>
+      <a href="#lead-eval" class="nav-link">Lead Eval</a>
+      <a href="#pipeline" class="nav-link">Pipeline</a>
+      <a href="#cli" class="nav-link">CLI</a>
+      <a href="#ot2" class="nav-link">OT-2</a>
     </nav>
   </header>
 
@@ -183,7 +193,7 @@
         </div>
 
         <div class="hero-instrument-provenance">
-          <span>Measured NIM vs CPU baseline</span>
+          <span>Aggregate 0.55s NIM vs. 32.40s CPU (58.9× cycle reduction · 54.1× geomean)</span>
           <span>·</span>
           <code>results/benchmark_summary.json</code>
         </div>
@@ -199,7 +209,7 @@
         <div class="section-editorial-col">
           <h2 class="section-title">Runtime Latency Comparison</h2>
           <p class="section-narrative">
-            Observe the empirical reality of structural biology acceleration. Standard multi-core CPU compute crawls through iterative numerical sampling, while TensorRT-optimized NVIDIA NIMs flash instantaneously through the inference space.
+            Side-by-side execution profiling of 16-core AMD EPYC 7763 CPU workers against TensorRT FP16/FP8 NVIDIA NIM microservices across five structural biology workloads.
           </p>
 
           <!-- Workload Selector Pills -->
@@ -426,7 +436,7 @@
       <div style="margin-bottom: 2.5rem;">
         <h2 class="section-title">Campaign Scale Calculator</h2>
         <p class="section-narrative" style="max-width:760px;">
-          Model the cumulative impact of time collapse when scaling from pilot screens to multi-thousand complex chemical campaigns. Direct acceleration transforms weeks of queue stall into coffee-break turnaround.
+          Estimate cumulative wall-clock hours and compute energy saved as virtual screening campaigns scale from pilot validation sets to multi-thousand library runs.
         </p>
       </div>
 
@@ -514,9 +524,9 @@
     <!-- SECTION 04: CINEMATIC 3D MOLECULAR POSE LAB -->
     <section id="pose-lab" class="stage-section" style="padding-bottom: 3rem;">
       <div style="margin-bottom: 1.5rem;">
-        <h2 class="section-title">Target-to-Lead 3D Pose Inspection Studio (3Dmol.js)</h2>
+        <h2 class="section-title">Structural Pose Inspection</h2>
         <p class="section-narrative" style="max-width:760px;margin-bottom:0.75rem;">
-          Publication-grade WebGL structural examination. Inspect atomic coordinates of oncogenic receptors, DiffDock-predicted ligand binding conformations, translucent catalytic pocket envelopes, and active-site hydrogen bond interaction cylinders.
+          Interactive 3D structural viewer for crystallographic receptor pockets, DiffDock ligand conformations, translucent binding surfaces, and predicted hydrogen-bond contacts.
         </p>
       </div>
 
@@ -543,16 +553,15 @@
           <!-- Loading Scanline Reveal Overlay -->
           <div id="pose-scan-overlay" class="pose-scan-overlay hidden" aria-hidden="true">
             <div class="pose-scan-spinner"></div>
-            <div style="font-family:var(--font-mono);font-size:0.85rem;color:var(--color-signal-green);letter-spacing:0.05em;">
-              FETCHING ATOMIC COORDINATES // RESOLVING PDB
+            <div style="font-family:var(--font-mono);font-size:0.85rem;color:var(--color-signal-green);letter-spacing:0.04em;">
+              Loading atomic coordinates from RCSB PDB
             </div>
           </div>
 
           <!-- Mobile Touch Guard (<768px) -->
           <div id="mobile-touch-guard" class="mobile-touch-guard">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--color-signal-green);"><path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/></svg>
-            <div style="font-family:var(--font-display);font-size:1.1rem;font-weight:700;color:var(--color-ink-primary);">Tap to Interact in 3D</div>
-            <div style="font-size:0.8rem;color:var(--color-ink-muted);">Prevents canvas touch from trapping vertical page scrolling</div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--color-signal-green);"><path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/></svg>
+            <span style="font-family:var(--font-sans);font-size:0.8125rem;font-weight:600;color:var(--color-ink-primary);">Unlock 3D Orbit</span>
           </div>
           <button type="button" id="btn-mobile-exit-3d" class="btn-mobile-exit-3d" aria-label="Exit 3D Interaction">
             <span>&times; Exit 3D</span>
@@ -592,8 +601,8 @@
           <div class="pose-hud-right">
             <div>
               <div class="hud-panel-title">
-                <span>Discovery Studio // Pose HUD</span>
-                <span class="badge-illustrative">Illustrative Discovery Preview</span>
+                <span>Atomic Pose &amp; Pocket Telemetry</span>
+                <span class="badge-illustrative">Illustrative Preview</span>
               </div>
               <div id="hud-scaffold-note" style="font-family:var(--font-mono);font-size:0.72rem;color:var(--color-ink-muted);margin-top:0.35rem;">
                 MRTX1133 Core Fragment (378.5 Da vs 600.64 Da Full Clinical)
@@ -759,8 +768,8 @@
             <div id="pareto-scatter-container">
               <!-- Rendered by lead-evaluator.js -->
             </div>
-            <div style="font-family:var(--font-mono);font-size:0.7rem;color:var(--color-ink-muted);margin-top:0.75rem;line-height:1.4;">
-              Point radius indicates Synthetic Accessibility (SAScore). Dashed curve marks the non-dominated multi-objective frontier.
+            <div style="font-family:var(--font-mono);font-size:0.75rem;color:var(--color-ink-muted);margin-top:0.75rem;line-height:1.4;">
+              Point size reflects Synthetic Accessibility (SAScore). Highlighted green points denote non-dominated Pareto leads; dashed curve connects multiple frontier points when present.
             </div>
           </div>
         </div>
@@ -1000,13 +1009,11 @@
         <div class="cli-terminal-pane">
           <div>
             <div class="terminal-header">
-              <div class="mac-traffic-dots">
-                <span class="mac-dot dot-red"></span>
-                <span class="mac-dot dot-yellow"></span>
-                <span class="mac-dot dot-green"></span>
-              </div>
-              <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--color-ink-muted);">
-                bash - bionemo-cli // v2.3.0
+              <span style="font-family:var(--font-mono);font-size:0.8125rem;font-weight:600;color:var(--color-ink-primary);">
+                Command Output
+              </span>
+              <span style="font-family:var(--font-mono);font-size:0.75rem;color:var(--color-ink-muted);">
+                bionemo-cli v2.3.0
               </span>
             </div>
             <div style="margin-top:1.25rem;">
@@ -1014,9 +1021,9 @@
             </div>
           </div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(148,163,184,0.12);padding-top:1rem;">
-            <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--color-ink-muted);">
-              Zero external dependencies required. Verified in Python 3.12 virtualenv.
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;border-top:1px solid var(--border-hairline);padding-top:1rem;">
+            <span style="font-family:var(--font-mono);font-size:0.75rem;color:var(--color-ink-muted);">
+              Standard-library CLI runner. Verified in Python 3.14 virtualenv.
             </span>
             <button type="button" id="btn-copy-cli-command" class="btn-race-action" title="Copy command to clipboard">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
@@ -1032,7 +1039,7 @@
       <div style="margin-bottom: 2.5rem;">
         <h2 class="section-title">Opentrons OT-2 Synthesis Protocol</h2>
         <p class="section-narrative" style="max-width:780px;">
-          Autonomous wet-lab bridge. The benchmark suite converts in-silico nominated drug candidates directly into executable Python protocols adhering to Opentrons API v2.15 for liquid handling and serial dilution assays.
+          Automated wet-lab export converts nominated lead sets directly into Opentrons API v2.15 Python protocols for liquid handling and serial dilution assays.
         </p>
       </div>
 

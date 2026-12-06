@@ -9,12 +9,10 @@
    ========================================================================== */
 .stage-section {
   position: relative;
-  padding: clamp(3.5rem, 6vw, 5.5rem) 1.5rem;
-  max-width: 1280px;
+  padding: clamp(3.5rem, 6vw, 5rem) 1.5rem;
+  max-width: 1180px;
   margin: 0 auto;
   border-bottom: 1px solid var(--border-hairline);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 620px;
 }
 
 @media (max-width: 768px) {
@@ -249,7 +247,7 @@
 }
 
 .bar-cpu {
-  background: linear-gradient(90deg, #A84E1C 0%, #FF8A4C 100%);
+  background: var(--color-ember-cpu);
 }
 
 .bar-gpu {
@@ -299,15 +297,15 @@
 }
 
 .tag-cpu {
-  background: var(--color-ember-cpu-tint);
-  color: var(--color-ember-cpu);
-  border: 1px solid var(--color-ember-cpu-border);
+  background: var(--color-surface);
+  color: var(--color-ink-primary);
+  border: 1px solid var(--border-hairline-bright);
 }
 
 .tag-gpu {
-  background: rgba(118, 245, 162, 0.2);
+  background: var(--color-surface);
   color: var(--color-signal-green);
-  border: 1px solid rgba(118, 245, 162, 0.5);
+  border: 1px solid var(--color-signal-green-border);
 }
 
 .race-timeline-controls {
@@ -491,7 +489,7 @@
 
 .dumbbell-svg {
   width: 100%;
-  min-width: 580px;
+  min-width: 0;
   height: auto;
   display: block;
 }
@@ -522,23 +520,6 @@
   stroke-width: 2.5px;
   stroke-linecap: round;
   transition: stroke-width 0.2s ease;
-}
-
-@keyframes dumbbellDraw {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    .dumbbell-tether {
-      transform-box: fill-box;
-      transform-origin: left center;
-      animation: dumbbellDraw linear both;
-      animation-timeline: view();
-      animation-range: entry 10% cover 35%;
-    }
-  }
 }
 
 .dumbbell-point-gpu {

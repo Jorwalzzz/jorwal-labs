@@ -50,22 +50,22 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
   function renderDumbbellChart(container, benchmarks) {
     if (!container || !benchmarks || benchmarks.length === 0) return;
 
-    const svgWidth = 860;
+    const svgWidth = 780;
     const rowHeight = 54;
-    const topMargin = 50;
-    const bottomMargin = 40;
+    const topMargin = 48;
+    const bottomMargin = 36;
     const svgHeight = topMargin + benchmarks.length * rowHeight + bottomMargin;
 
-    const startX = 220; // Room for left labels
-    const endX = 740;   // Room for right speedup badges
+    const startX = 200; // Room for left labels
+    const endX = 680;   // Room for right speedup badges
     const plotWidth = endX - startX;
 
     let svgHtml = `
       <svg class="dumbbell-svg" viewBox="0 0 ${svgWidth} ${svgHeight}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Log-scale latency dumbbell chart">
         <defs>
-          <linearGradient id="tether-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stop-color="#10B981" />
-            <stop offset="100%" stop-color="#FF8A4C" />
+          <linearGradient id="tether-grad" gradientUnits="userSpaceOnUse" x1="${startX}" y1="0" x2="${endX}" y2="0">
+            <stop offset="0%" stop-color="var(--color-signal-green)" />
+            <stop offset="100%" stop-color="var(--color-ember-cpu)" />
           </linearGradient>
         </defs>
 
@@ -100,7 +100,7 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
           <text x="20" y="${y + 13}" class="dumbbell-sublabel">${b.target_complex}</text>
 
           <!-- Tether Line -->
-          <line x1="${xGpu.toFixed(1)}" y1="${y}" x2="${xCpu.toFixed(1)}" y2="${y}" stroke="url(#tether-grad)" class="dumbbell-tether" />
+          <line x1="${xGpu.toFixed(1)}" y1="${y}" x2="${xCpu.toFixed(1)}" y2="${y}" stroke="url(#tether-grad)" stroke-width="2.5" class="dumbbell-tether" />
 
           <!-- GPU Node (Green) -->
           <circle cx="${xGpu.toFixed(1)}" cy="${y}" r="6" class="dumbbell-point-gpu" />
