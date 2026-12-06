@@ -19,12 +19,12 @@
 .pose-lab-stage {
   position: relative;
   width: 100%;
-  min-height: clamp(560px, 78vh, 860px);
-  height: clamp(560px, 78vh, 860px);
-  border-radius: 16px;
+  min-height: 820px;
+  height: 820px;
+  border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--border-hairline);
-  background: radial-gradient(circle at 50% 50%, var(--color-surface-elevated) 0%, var(--color-canvas) 100%);
+  background: var(--color-canvas);
   box-shadow: var(--shadow-surface);
 }
 
@@ -238,48 +238,72 @@
 .pose-lab-stage {
   position: relative;
   width: 100%;
-  min-height: 640px;
-  height: auto;
+  min-height: 820px;
+  height: 820px;
   background: var(--color-canvas);
 }
 
 .pose-hud-right {
   position: absolute;
-  top: 1.25rem;
-  right: 1.25rem;
+  top: 1rem;
+  right: 1rem;
   width: 350px;
-  max-width: calc(100% - 2.5rem);
+  max-width: calc(100% - 2rem);
   z-index: 20;
-  overflow: visible;
+  overflow-y: auto;
+  max-height: calc(100% - 2rem);
   background: var(--color-hud-glass);
   border: 1px solid var(--border-hairline);
   border-radius: 12px;
-  padding: 1.15rem;
+  padding: 1rem;
   box-shadow: var(--shadow-surface);
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-}
-
-.pose-hud-right::-webkit-scrollbar {
-  width: 4px;
-}
-.pose-hud-right::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.2);
-  border-radius: 4px;
+  gap: 0.7rem;
 }
 
 @media (max-width: 1024px) {
   .pose-lab-stage {
-    min-height: 480px;
-    height: 520px;
+    min-height: 0;
+    height: auto;
+    overflow: visible;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    padding-top: 496px;
+  }
+  .mol-viewport-canvas,
+  .pose-static-schematic,
+  .pose-scan-overlay {
+    height: 480px !important;
+    bottom: auto !important;
+    border-radius: 12px;
+    border: 1px solid var(--border-hairline);
+    background: var(--color-canvas);
+  }
+  .pose-hud-top-left {
+    top: 0.75rem;
+    left: 0.75rem;
+    right: 0.75rem;
+  }
+  .pose-hud-bottom-left {
+    top: 416px;
+    bottom: auto;
+    left: 0.75rem;
+    right: auto;
+  }
+  .mobile-touch-guard {
+    top: 360px !important;
+    bottom: auto !important;
+    right: 0.75rem !important;
+    left: auto !important;
   }
   .pose-hud-right {
-    position: static;
+    position: relative;
+    top: auto;
+    right: auto;
     width: 100%;
     max-width: 100%;
-    margin-top: 1rem;
-    height: auto;
     max-height: none;
     overflow-y: visible;
   }
