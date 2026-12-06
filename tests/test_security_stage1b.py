@@ -141,15 +141,17 @@ class TestPureASGIStreamingAndChunkedCap:
 
             async def _stream_fail():
                 transport = httpx.ASGITransport(app=app)
-                async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as ac:
-                    async with ac.stream(
+                async with (
+                    httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as ac,
+                    ac.stream(
                         "POST",
                         "/api/stream",
                         json={"target": "KRAS G12D", "candidates": 2},
                         headers={"Authorization": f"Bearer {tok}", "X-BioNeMo-CSRF": "1"},
-                    ) as resp:
-                        assert resp.status_code == 200
-                        return [json.loads(ln[6:]).get("event") async for ln in resp.aiter_lines() if ln.startswith("data: ")]
+                    ) as resp,
+                ):
+                    assert resp.status_code == 200
+                    return [json.loads(ln[6:]).get("event") async for ln in resp.aiter_lines() if ln.startswith("data: ")]
 
             fail_events = asyncio.run(_stream_fail())
             assert "campaign_error" in fail_events

@@ -107,6 +107,7 @@ export function renderPareto() {
           data: pareto.map(l => ({ x: l.affinity, y: l.qed, label: l.id })),
           backgroundColor: 'rgba(16, 185, 129, 0.8)',
           borderColor: '#10B981',
+          pointStyle: 'rectRot',
           pointRadius: 7,
           pointHoverRadius: 10,
         },
@@ -115,6 +116,7 @@ export function renderPareto() {
           data: dominated.map(l => ({ x: l.affinity, y: l.qed, label: l.id })),
           backgroundColor: 'rgba(100, 116, 139, 0.45)',
           borderColor: 'rgba(100, 116, 139, 0.7)',
+          pointStyle: 'circle',
           pointRadius: 5,
           pointHoverRadius: 7,
         }
@@ -124,7 +126,7 @@ export function renderPareto() {
       responsive: true, maintainAspectRatio: false,
       animation: { duration: 400, easing: 'easeOutCubic' },
       plugins: {
-        legend: { labels: { color: tc.legend, font: { size: 10, family: 'Inter Tight' }, boxWidth: 10 } },
+        legend: { labels: { usePointStyle: true, color: tc.legend, font: { size: 11, family: 'Inter Tight' }, boxWidth: 10 } },
         tooltip: {
           callbacks: {
             label: (ctx) => {

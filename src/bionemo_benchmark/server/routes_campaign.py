@@ -6,6 +6,7 @@ installer distribution, and static web page delivery routes.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import json
 import os
@@ -82,6 +83,7 @@ def _build_campaign_provenance(
     return model.model_dump(mode="json")
 
 
+@functools.lru_cache(maxsize=1)
 def _detect_rdkit_version() -> str:
     rdkit_ver = "2024.03.5"
     if "rdkit" in sys.modules:
@@ -298,6 +300,12 @@ def download_powershell_installer() -> Response:
     )
 
 
+@functools.lru_cache(maxsize=32)
+def _sha256_file_cached(fpath: str, mtime_ns: int, size: int) -> str:
+    with open(fpath, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
 @router.get("/api/download/checksums")
 def get_download_checksums() -> Response:
     """Cryptographic SHA-256 attestation manifest for installers and package integrity."""
@@ -306,14 +314,14 @@ def get_download_checksums() -> Response:
     for fname in files_to_hash:
         fpath = os.path.join(INSTALLERS_DIR, fname)
         if os.path.exists(fpath):
-            with open(fpath, "rb") as f:
-                checksums[fname] = hashlib.sha256(f.read()).hexdigest()
+            st = os.stat(fpath)
+            checksums[fname] = _sha256_file_cached(fpath, st.st_mtime_ns, st.st_size)
         else:
             checksums[fname] = None
     req_path = os.path.join(BASE_DIR, "pyproject.toml")
     if os.path.exists(req_path):
-        with open(req_path, "rb") as f:
-            checksums["pyproject.toml"] = hashlib.sha256(f.read()).hexdigest()
+        st = os.stat(req_path)
+        checksums["pyproject.toml"] = _sha256_file_cached(req_path, st.st_mtime_ns, st.st_size)
     return JSONResponse(
         {
             "status": "success",
@@ -327,10 +335,10 @@ def get_download_checksums() -> Response:
 @router.get("/api/setup-guide")
 def get_setup_guide() -> dict[str, str]:
     return {
-        "windows_powershell": "irm https://raw.githubusercontent.com/Jorwalzzz/bionemo-nim-benchmark/main/scripts/installers/install.ps1 | iex",
-        "unix_curl": "curl -sSL https://raw.githubusercontent.com/Jorwalzzz/bionemo-nim-benchmark/main/scripts/installers/install.sh | bash",
-        "docker": "git clone https://github.com/Jorwalzzz/bionemo-nim-benchmark.git && cd bionemo-nim-benchmark && docker compose up",
-        "github": "https://github.com/Jorwalzzz/bionemo-nim-benchmark",
+        "windows_powershell": "irm https://raw.githubusercontent.com/Jorwalzzz/jorwal-labs/main/scripts/installers/install.ps1 | iex",
+        "unix_curl": "curl -sSL https://raw.githubusercontent.com/Jorwalzzz/jorwal-labs/main/scripts/installers/install.sh | bash",
+        "docker": "git clone https://github.com/Jorwalzzz/jorwal-labs.git && cd jorwal-labs && docker compose up",
+        "github": "https://github.com/Jorwalzzz/jorwal-labs",
         "note": "Free Mock Mode works with zero API credits. Add NVIDIA_API_KEY to .env on your local instance for live GPU inference.",
     }
 
@@ -740,13 +748,16 @@ def get_nvidia_multigpu_scaling() -> Response:
     )
 
 
+@functools.lru_cache(maxsize=1)
+def _cached_blueprint_payload() -> dict[str, Any]:
+    return {
+        "status": "success",
+        "blueprint_spec": BioNeMoBlueprintGenerator.generate_blueprint_spec(),
+        "docker_compose_yml": BioNeMoBlueprintGenerator.generate_docker_compose(),
+    }
+
+
 @router.get("/api/nvidia/blueprint")
 def get_bionemo_blueprint() -> Response:
     """Generates official NVIDIA NIM BioNeMo Blueprint spec and Docker Compose setup."""
-    return JSONResponse(
-        {
-            "status": "success",
-            "blueprint_spec": BioNeMoBlueprintGenerator.generate_blueprint_spec(),
-            "docker_compose_yml": BioNeMoBlueprintGenerator.generate_docker_compose(),
-        }
-    )
+    return JSONResponse(_cached_blueprint_payload())

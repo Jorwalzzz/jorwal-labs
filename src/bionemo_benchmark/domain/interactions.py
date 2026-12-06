@@ -241,7 +241,23 @@ class InteractionProfiler:
 
         grouped = self._group_receptor_residues(rec_atoms)
 
+        # Vectorized AABB pocket pre-filter: skip receptor residues outside max interaction radius
+        max_cutoff = max(
+            self.hbond_max_dist,
+            self.salt_bridge_max_dist,
+            self.hydrophobic_max_dist,
+            self.pi_stack_max_dist,
+            self.halogen_max_dist,
+        )
+        lig_min = lig_xyz.min(axis=0) - max_cutoff
+        lig_max = lig_xyz.max(axis=0) + max_cutoff
+
         for (chain, resnum, resname), res_atoms in grouped.items():
+            res_coords = np.array([[a["x"], a["y"], a["z"]] for a in res_atoms], dtype=float)
+            if np.all(
+                np.any((res_coords < lig_min) | (res_coords > lig_max), axis=1)
+            ):
+                continue
             res_label = f"{resname.capitalize()}{resnum}"
 
             # Receptor aromatic rings for Pi-stacking

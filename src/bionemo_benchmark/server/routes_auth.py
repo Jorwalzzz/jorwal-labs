@@ -12,6 +12,12 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
 from bionemo_benchmark.infra.auth_manager import validate_email_address
+from bionemo_benchmark.infra.bot_guard import (
+    dispatch_feedback_webhook,
+    rate_limiter,
+    validate_human_submission,
+    verify_turnstile_token,
+)
 from bionemo_benchmark.server.serializers import (
     AUTH_COOKIE_NAME,
     COOKIE_NAME,
@@ -27,6 +33,49 @@ from bionemo_benchmark.server.serializers import (
 )
 
 router: APIRouter = APIRouter()
+
+
+def _enforce_bot_and_rate_guards(
+    request: Request,
+    body: dict[str, Any] | None,
+    bucket: str,
+    limit: int,
+    window_seconds: int,
+    check_human: bool = True,
+    check_turnstile: bool = True,
+) -> JSONResponse | None:
+    """Enforce per-IP rate limiting, honeypot/timing traps, and optional Turnstile."""
+    ip = client_ip(request)
+    allowed, retry_after = rate_limiter.check_and_record(
+        bucket=bucket, ip=ip, limit=limit, window_seconds=window_seconds
+    )
+    if not allowed:
+        return JSONResponse(
+            status_code=429,
+            headers={"Retry-After": str(retry_after)},
+            content={
+                "error": "RATE_LIMITED",
+                "message": f"Too many requests. Please wait {retry_after}s and try again.",
+            },
+        )
+    if body is not None and check_human:
+        is_human, err_code, err_msg = validate_human_submission(body)
+        if not is_human:
+            return JSONResponse(
+                status_code=400,
+                content={"error": err_code, "message": err_msg},
+            )
+    if body is not None and check_turnstile:
+        ts_token = body.get("cf_turnstile_response") or body.get("turnstile_token")
+        ok, ts_msg = verify_turnstile_token(
+            str(ts_token) if ts_token is not None else None, remote_ip=ip
+        )
+        if not ok:
+            return JSONResponse(
+                status_code=403,
+                content={"error": "BOT_VERIFICATION_FAILED", "message": ts_msg},
+            )
+    return None
 
 
 def gate_run(
@@ -219,6 +268,12 @@ async def api_validate_email(request: Request) -> Response:
                 "message": "Cross-origin request rejected.",
             },
         )
+    guard_err = _enforce_bot_and_rate_guards(
+        request, None, bucket="validate_email", limit=30, window_seconds=300,
+        check_human=False, check_turnstile=False,
+    )
+    if guard_err is not None:
+        return guard_err
     try:
         body = await request.json()
         raw_email = str(body.get("email", "")).strip()
@@ -253,6 +308,12 @@ async def api_register(request: Request) -> Response:
             status_code=400,
             content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
         )
+
+    guard_err = _enforce_bot_and_rate_guards(
+        request, body, bucket="auth_register", limit=10, window_seconds=900
+    )
+    if guard_err is not None:
+        return guard_err
 
     email = str(body.get("email", "")).strip()
     password = str(body.get("password", "")).strip()
@@ -303,6 +364,12 @@ async def api_login(request: Request) -> Response:
             status_code=400,
             content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
         )
+
+    guard_err = _enforce_bot_and_rate_guards(
+        request, body, bucket="auth_login", limit=20, window_seconds=900
+    )
+    if guard_err is not None:
+        return guard_err
 
     email = str(body.get("email", "")).strip()
     password = str(body.get("password", "")).strip()
@@ -431,6 +498,12 @@ async def api_submit_feedback(request: Request) -> Response:
             content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
         )
 
+    guard_err = _enforce_bot_and_rate_guards(
+        request, body, bucket="feedback_submit", limit=10, window_seconds=900
+    )
+    if guard_err is not None:
+        return guard_err
+
     try:
         rating = int(body.get("rating", 5))
     except (ValueError, TypeError):
@@ -462,12 +535,14 @@ async def api_submit_feedback(request: Request) -> Response:
             status_code=400,
             content={"error": "FEEDBACK_FAILED", "message": err_msg},
         )
+    webhook_sent = dispatch_feedback_webhook(fb_entry)
     return JSONResponse(
         {
             "success": True,
             "message": "Thank you! Your feedback has been recorded.",
             "feedback_id": fb_entry["id"],
             "feedback": fb_entry,
+            "webhook_dispatched": webhook_sent,
         }
     )
 

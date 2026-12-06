@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "path": "~/.gemini/config/plugins/chemistry/skills"
+    },
+    {
+      "path": "~/.gemini/config/plugins/structural-biology/skills"
+    }
+  ]
+}

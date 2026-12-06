@@ -42,12 +42,9 @@ export async function loadPdb(pdbId) {
 
   // 2. Fetch from RCSB CDN with strict 4000ms timeout
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
     const res = await fetch(`https://files.rcsb.org/download/${cleanId}.pdb`, {
-      signal: controller.signal
+      signal: AbortSignal.timeout(4000)
     });
-    clearTimeout(timer);
     if (res.ok) {
       const text = await res.text();
       if (text && text.includes('ATOM')) {
@@ -326,7 +323,7 @@ if (typeof window !== 'undefined' && !window.__bionemoCockpitViewerThemeBound) {
 export function init3DViewer() {
   const container = document.getElementById('molViewer3D');
   if (!container || typeof $3Dmol === 'undefined') return null;
-  container.innerHTML = '';
+  container.replaceChildren();
   primaryViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
   return primaryViewer;
 }
@@ -432,7 +429,7 @@ export function render3DComplex(pdbText, sdfText, pocketResidues, isEsmfold, pld
   const container = document.getElementById('molViewer3D');
   if (!container || typeof $3Dmol === 'undefined') return;
 
-  container.innerHTML = '';
+  container.replaceChildren();
   clearContactOverlays();
   primaryViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
   is3DSurfaceOn = false;
@@ -617,7 +614,7 @@ export function open3DModal() {
   requestAnimationFrame(() => {
     const container = document.getElementById('modalMolViewer3D');
     if (!container || typeof $3Dmol === 'undefined') return;
-    container.innerHTML = '';
+    container.replaceChildren();
     modalViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
 
     if (state.currentTargetPdbText && state.currentTargetPdbText.length > 50) {
@@ -745,12 +742,9 @@ export async function queryRcsbMetadata(pdbId) {
   if (cleanId.length !== 4) return null;
 
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
     const res = await fetch(`https://data.rcsb.org/rest/v1/core/entry/${cleanId}`, {
-      signal: controller.signal
+      signal: AbortSignal.timeout(4000)
     });
-    clearTimeout(timer);
     if (!res.ok) return null;
     const data = await res.json();
     const title = data.struct?.title || `${cleanId} Macromolecular Complex`;

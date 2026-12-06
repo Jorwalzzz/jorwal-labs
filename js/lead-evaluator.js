@@ -94,7 +94,7 @@ import { escapeHtml } from './shared/dom-utils.js';
    * Calculate Multi-Objective Pareto Frontier (Max Affinity / Min deltaG & Max QED)
    */
   function computeParetoFrontier(candidates) {
-    const sorted = [...candidates].sort((a, b) => a.affinity - b.affinity); // Most negative deltaG first
+    const sorted = candidates.toSorted((a, b) => a.affinity - b.affinity); // Most negative deltaG first
     const frontier = [];
     let maxQedSoFar = -Infinity;
 

@@ -135,9 +135,7 @@ export function renderOwnerHUD(ownerId) {
   const container = document.getElementById('ownerAccessContainer');
   if (!container) return;
 
-  while (container.firstChild) {
-    container.removeChild(container.firstChild);
-  }
+  container.replaceChildren();
 
   if (isOwnerActive) {
     container.className = 'flex items-center gap-2';

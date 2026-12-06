@@ -165,7 +165,7 @@ if (window.top !== window.self) {
   try {
     window.top.location.href = window.self.location.href;
   } catch (e) {
-    document.documentElement.innerHTML = '';
+    document.documentElement.replaceChildren();
   }
 }
 
@@ -243,17 +243,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     notice: 'Idle standby mode. Select a target and run autonomous discovery to begin.'
   });
 
-  // Auto-launch Guide once for first-time visitors
-  try {
-    const hasSeenGuide = localStorage.getItem('bionemo_guide_seen');
-    if (!hasSeenGuide) {
-      setTimeout(() => {
-        startInteractiveTour();
-      }, 1000);
-    }
-  } catch (e) {
-    console.warn('LocalStorage error:', e);
-  }
+  // Quickstart tour is launched explicitly via the header Quickstart button (non-blocking initial workspace)
 });
 
 if (typeof window !== 'undefined' && typeof window.isOwner !== 'boolean') {

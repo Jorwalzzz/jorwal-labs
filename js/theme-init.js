@@ -21,6 +21,11 @@
         ? 'light'
         : 'dark';
 
+  var metaColorScheme = document.querySelector('meta[name="color-scheme"]');
+  if (metaColorScheme) {
+    metaColorScheme.setAttribute('content', theme);
+  }
+
   if (theme === 'light') {
     root.setAttribute('data-theme', 'light');
     root.classList.remove('dark');

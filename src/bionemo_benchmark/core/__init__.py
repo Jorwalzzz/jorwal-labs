@@ -11,16 +11,16 @@ from bionemo_benchmark.core.models import MoleculeCandidate, TargetProfile
 from bionemo_benchmark.core.pipeline import BenchmarkPipeline, ComplexBenchmarkRecord
 
 __all__ = [
-    "NimBioClient",
+    "CANONICAL_AMINO_ACIDS",
+    "BaselineProfileResult",
+    "BenchmarkPipeline",
+    "BenchmarkReporter",
+    "ComplexBenchmarkRecord",
     "DiffDockResponse",
     "ESM2Response",
-    "CANONICAL_AMINO_ACIDS",
-    "MoleculeCandidate",
-    "TargetProfile",
     "LocalCPUBaseline",
-    "BaselineProfileResult",
-    "BenchmarkReporter",
+    "MoleculeCandidate",
+    "NimBioClient",
+    "TargetProfile",
     "calculate_speedup",
-    "BenchmarkPipeline",
-    "ComplexBenchmarkRecord",
 ]

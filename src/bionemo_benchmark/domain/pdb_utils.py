@@ -8,6 +8,7 @@ and dynamic alpha-carbon (C-alpha) backbone synthesis from raw amino acid sequen
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 import re
@@ -17,6 +18,12 @@ from bionemo_benchmark.infra.security_sentinel import SafeSanitizer
 logger = logging.getLogger(__name__)
 
 RCSB_PDB_DOWNLOAD_URL = "https://files.rcsb.org/download/{pdb_id}.pdb"
+
+
+@functools.lru_cache(maxsize=64)
+def _read_pdb_cached(path_str: str, mtime_ns: int) -> str:
+    with open(path_str, encoding="utf-8") as f:
+        return f.read()
 
 
 def sanitize_pdb_atom_records(pdb_text: str) -> str:
@@ -76,8 +83,7 @@ def fetch_rcsb_pdb(
     for cp in candidate_paths:
         if os.path.exists(cp):
             logger.debug("Loading cached PDB structure from %s", cp)
-            with open(cp, encoding="utf-8") as f:
-                return f.read()
+            return _read_pdb_cached(os.path.abspath(cp), os.stat(cp).st_mtime_ns)
 
     # Query RCSB PDB
     download_url = SafeSanitizer.validate_outbound_url(RCSB_PDB_DOWNLOAD_URL.format(pdb_id=clean_id))

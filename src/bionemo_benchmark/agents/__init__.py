@@ -13,14 +13,14 @@ from bionemo_benchmark.agents.target_scout import (
 )
 
 __all__ = [
-    "AgenticScientistOrchestrator",
-    "TargetScoutAgent",
     "RESTRICTED_PATHOGEN_SIGNATURES",
-    "screen_biosecurity_dual_use",
-    "GenerativeChemistAgent",
-    "BiophysicsDockingAgent",
     "ADMETCriticAgent",
+    "AgenticScientistOrchestrator",
+    "BiophysicsDockingAgent",
+    "GenerativeChemistAgent",
     "PrincipalInvestigatorAgent",
-    "RetrosynthesisAgent",
     "ResistanceEscapeEngine",
+    "RetrosynthesisAgent",
+    "TargetScoutAgent",
+    "screen_biosecurity_dual_use",
 ]

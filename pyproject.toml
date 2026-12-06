@@ -12,6 +12,7 @@ authors = [
   { name = "Jorwalzzz", email = "jorwalzzz@users.noreply.github.com" }
 ]
 license = { text = "AGPL-3.0-only" }
+requires-python = ">=3.12"
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Science/Research",
@@ -19,9 +20,9 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Bio-Informatics",
   "Topic :: Scientific/Engineering :: Chemistry",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
-  "Programming Language :: Python :: 3.10",
-  "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Operating System :: OS Independent",
 ]
 keywords = [
@@ -69,8 +70,11 @@ cpu = [
   "torch>=2.0.0",
   "transformers>=4.35.0"
 ]
+browser = [
+  "playwright>=1.48.0"
+]
 all = [
-  "jorwal[dev,cpu]"
+  "jorwal[dev,cpu,browser]"
 ]
 
 [tool.setuptools.packages.find]
@@ -78,11 +82,11 @@ where = ["src"]
 include = ["bionemo_benchmark*"]
 
 [project.urls]
-Homepage = "https://github.com/Jorwalzzz/bionemo-nim-benchmark"
-Documentation = "https://github.com/Jorwalzzz/bionemo-nim-benchmark#readme"
-Repository = "https://github.com/Jorwalzzz/bionemo-nim-benchmark.git"
-Issues = "https://github.com/Jorwalzzz/bionemo-nim-benchmark/issues"
-"Trademark Policy" = "https://github.com/Jorwalzzz/bionemo-nim-benchmark/blob/main/TRADEMARK.md"
+Homepage = "https://github.com/Jorwalzzz/jorwal-labs"
+Documentation = "https://github.com/Jorwalzzz/jorwal-labs#readme"
+Repository = "https://github.com/Jorwalzzz/jorwal-labs.git"
+Issues = "https://github.com/Jorwalzzz/jorwal-labs/issues"
+"Trademark Policy" = "https://github.com/Jorwalzzz/jorwal-labs/blob/main/TRADEMARK.md"
 
 [project.scripts]
 jorwal = "serve_cockpit:main"
@@ -95,14 +99,18 @@ pythonpath = ["src", "."]
 testpaths = ["tests"]
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py314"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 ignore = [
   "E501",  # line length handled by formatter/soft limit
   "B008",  # do not perform function calls in argument defaults (FastAPI Depends)
+  "RUF001", # ambiguous unicode characters (scientific symbols: Δ, Å, μ, ×)
+  "RUF002", # ambiguous unicode in docstrings
+  "RUF003", # ambiguous unicode in comments
+  "RUF012", # mutable class attributes without ClassVar
 ]
 
 [tool.ruff.lint.per-file-ignores]

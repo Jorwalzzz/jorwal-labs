@@ -61,19 +61,12 @@
   <script type="module" src="./js/cli-builder.js?v=20261129b"></script>
 </head>
 
-<body data-cursor="lab">
+<body>
   <!-- Accessibility skip link -->
   <a href="#hero" class="sr-only focus:not-sr-only">Skip to Hero Content</a>
   <a href="#benchmarks" class="sr-only focus:not-sr-only">Skip to Benchmark Explorer</a>
 
-  <!-- Subtle Atmospheric Depth Layers (Zero-Overflow Fixed Container) -->
-  <div class="atmosphere-container" aria-hidden="true">
-    <div class="film-grain"></div>
-    <div class="ambient-bloom ambient-bloom-1"></div>
-    <div class="ambient-bloom ambient-bloom-2"></div>
-  </div>
-
-  <!-- STAGE A.2: FLOATING GLASS PILL NAVIGATION -->
+  <!-- FLUSH ARCHITECTURAL HEADER NAVIGATION -->
   <header class="nav-wrapper">
     <nav class="pill-nav" aria-label="Main Navigation">
       <!-- Brand Wordmark -->
@@ -81,7 +74,7 @@
         <svg class="nav-brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/>
         </svg>
-        <span class="nav-brand-title">BioNeMo <span>// NIM</span></span>
+        <span class="nav-brand-title">BioNeMo <span>NIM</span></span>
       </a>
 
       <!-- Section Anchors -->
@@ -106,7 +99,7 @@
         </button>
 
         <!-- GitHub Release Link -->
-        <a href="https://github.com/Jorwalzzz/bionemo-nim-benchmark" target="_blank" rel="noopener noreferrer" class="btn-nav-github" title="View Source & Releases on GitHub">
+        <a href="https://github.com/Jorwalzzz/jorwal-labs" target="_blank" rel="noopener noreferrer" class="btn-nav-github" title="View Source & Releases on GitHub">
           <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
           <span>v2.3.0</span>
         </a>
@@ -127,21 +120,14 @@
 
   <!-- HERO BENCHMARK OVERVIEW -->
   <section id="hero" class="hero-stage">
-    <div class="hero-grid-bg" aria-hidden="true"></div>
-    <div class="hero-grid">
-      <!-- Left Column: Editorial Value Proposition & Actions -->
-      <div class="hero-left">
-        <div class="hero-eyebrow">
-          <span class="badge-measured">MEASURED H100 SXM5 VS. AMD EPYC 7763</span>
-          <span class="badge-measured">SUITE v2.3.0</span>
-        </div>
-
+    <div class="hero-stage-stack">
+      <div class="hero-header-block">
         <h1 class="hero-headline">
           GPU-Accelerated Biomolecular Inference Benchmark.
         </h1>
 
         <p class="hero-subhead">
-          Empirical runtime performance profiling, atomic coordinate fidelity, and multi-agent lead optimization across NVIDIA BioNeMo NIM microservices running on TensorRT FP16/FP8 kernels.
+          Empirical H100 SXM5 NIM vs. EPYC 7763 runtime profiling and atomic coordinate parity across five structural biology models.
         </p>
 
         <div class="hero-actions">
@@ -149,21 +135,16 @@
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
             <span>Launch Discovery Cockpit</span>
           </a>
-          <a href="#pose-lab" class="btn-hero-secondary">
-            <span>Jump to 3D Pose Lab</span>
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
-          </a>
+          <button type="button" class="hero-terminal-pill" data-action="copy-hero-terminal" title="Click to copy repository clone command" aria-label="Terminal command: git clone repository">
+            <span class="text-slate-500">$</span>
+            <span class="hero-terminal-cmd">git clone https://github.com/Jorwalzzz/jorwal-labs.git</span>
+            <svg class="hero-terminal-copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          </button>
         </div>
-
-        <button type="button" class="hero-terminal-pill" data-action="copy-hero-terminal" title="Click to copy repository clone command" aria-label="Terminal command: git clone repository">
-          <span class="text-slate-500">$</span>
-          <span class="hero-terminal-cmd">git clone https://github.com/Jorwalzzz/bionemo-nim-benchmark.git</span>
-          <svg class="hero-terminal-copy-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-        </button>
       </div>
 
-      <!-- Right Column: Zero-WebGL Telemetry Instrument Card -->
-      <aside class="hero-instrument-card" aria-label="Live Benchmark Telemetry Summary">
+      <!-- Full-Width Zero-WebGL Telemetry Instrument Stage -->
+      <aside class="hero-instrument-card hero-instrument-wide" aria-label="Live Benchmark Telemetry Summary">
         <div class="hero-switcher-tabs flip-tablist" id="heroSwitcherTabs" role="tablist" aria-label="Headline benchmark metric">
           <span class="flip-pill-indicator" id="heroSwitcherIndicator" aria-hidden="true"></span>
           <button type="button" role="tab" id="tab-hero-geomean" aria-selected="true" tabindex="0" data-metric="geomean" class="hero-switcher-tab active">Geomean Speedup</button>
@@ -210,48 +191,13 @@
     </div>
   </section>
 
-  <!-- STAGE A.2: QUIET STAT TICKER ROW (Directly Below Hero Fold) -->
-  <section class="ticker-row" aria-label="Benchmark Telemetry Ticker">
-    <div class="ticker-inner">
-      <!-- Item 1: Geomean -->
-      <div class="ticker-item">
-        <div class="ticker-label">Geometric Mean</div>
-        <div class="ticker-num">54.1×</div>
-        <div class="ticker-detail">Across 5 Structural Benchmarks</div>
-      </div>
-
-      <!-- Item 2: Latency -->
-      <div class="ticker-item">
-        <div class="ticker-label">Min NIM Latency</div>
-        <div class="ticker-num">0.080s</div>
-        <div class="ticker-detail">ESM-2 650M Token PLM (vs 3.20s CPU)</div>
-      </div>
-
-      <!-- Item 3: Campaign Compute -->
-      <div class="ticker-item">
-        <div class="ticker-label">10k Run Campaign</div>
-        <div class="ticker-num">88.5h <span style="font-size:14px;color:var(--color-ink-muted);">Saved</span></div>
-        <div class="ticker-detail">60.6× Total Compute Reduction</div>
-      </div>
-
-      <!-- Item 4: Parity & Hermeticity -->
-      <div class="ticker-item">
-        <div class="ticker-label">Verification Suite</div>
-        <div class="ticker-num">100%</div>
-        <div class="ticker-detail">Hermetic Pytest Tests Passed</div>
-      </div>
-    </div>
-  </section>
-
-  <!-- STAGE-ANNOTATED SCAFFOLD FOR STAGES B–D (Awaiting Owner Review to unlock) -->
   <main>
     <!-- SECTION 01: PINNED SCROLL-SCRUBBED "TIME COLLAPSING" RACE -->
     <section id="race" class="stage-section">
       <div class="section-grid-12">
         <!-- Editorial Left Column -->
         <div class="section-editorial-col">
-          <span class="section-numeral">01</span>
-          <h2 class="section-title">The Physical Race // Time Collapsing</h2>
+          <h2 class="section-title">Runtime Latency Comparison</h2>
           <p class="section-narrative">
             Observe the empirical reality of structural biology acceleration. Standard multi-core CPU compute crawls through iterative numerical sampling, while TensorRT-optimized NVIDIA NIMs flash instantaneously through the inference space.
           </p>
@@ -269,8 +215,7 @@
             <button type="button" role="tab" aria-selected="false" tabindex="-1" class="workload-pill-btn" data-workload="openfold" title="OpenFold on SARS-CoV-2 RdRp (7BV2)">OpenFold (7BV2)</button>
           </div>
 
-          <div style="font-size:0.8rem;color:var(--color-ink-secondary);line-height:1.5;margin-top:1rem;">
-            <span class="badge-measured" style="margin-bottom:0.4rem;display:inline-block;">STANDARDIZED BENCHMARK</span><br/>
+          <div style="font-size:0.875rem;color:var(--color-ink-secondary);line-height:1.55;margin-top:1rem;">
             Both pipelines evaluated on identical canonical sequences and SMILES structures. Output structures verified for atomic C&alpha; RMSD parity (&le; 0.51 &Aring;).
           </div>
         </div>
@@ -348,8 +293,7 @@
     <!-- SECTION 02: BENCHMARK MATRIX & LOG-SCALE DUMBBELL CHART -->
     <section id="benchmarks" class="stage-section">
       <div style="margin-bottom: 2.5rem;">
-        <span class="section-numeral">02</span>
-        <h2 class="section-title">Benchmark Matrix // Empirical Latency &amp; Throughput</h2>
+        <h2 class="section-title">Microservice Benchmark Matrix</h2>
         <p class="section-narrative" style="max-width:760px;">
           Logarithmic latency comparison spanning from sub-100ms token PLM embeddings to 3-minute multi-domain macromolecular polymer folding. Every metric represents the mean of n=5 warm container executions with strict output parity.
         </p>
@@ -480,8 +424,7 @@
     <!-- SECTION 03: CAMPAIGN SCALE CALCULATOR -->
     <section id="calculator" class="stage-section">
       <div style="margin-bottom: 2.5rem;">
-        <span class="section-numeral">03</span>
-        <h2 class="section-title">Campaign Scale Calculator // Screening Projection</h2>
+        <h2 class="section-title">Campaign Scale Calculator</h2>
         <p class="section-narrative" style="max-width:760px;">
           Model the cumulative impact of time collapse when scaling from pilot screens to multi-thousand complex chemical campaigns. Direct acceleration transforms weeks of queue stall into coffee-break turnaround.
         </p>
@@ -571,7 +514,6 @@
     <!-- SECTION 04: CINEMATIC 3D MOLECULAR POSE LAB -->
     <section id="pose-lab" class="stage-section" style="padding-bottom: 3rem;">
       <div style="margin-bottom: 1.5rem;">
-        <span class="section-numeral">04</span>
         <h2 class="section-title">Target-to-Lead 3D Pose Inspection Studio (3Dmol.js)</h2>
         <p class="section-narrative" style="max-width:760px;margin-bottom:0.75rem;">
           Publication-grade WebGL structural examination. Inspect atomic coordinates of oncogenic receptors, DiffDock-predicted ligand binding conformations, translucent catalytic pocket envelopes, and active-site hydrogen bond interaction cylinders.
@@ -755,8 +697,7 @@
     <!-- SECTION 05: LEAD CANDIDATE EVALUATOR & PARETO SCATTER -->
     <section id="lead-eval" class="stage-section">
       <div style="margin-bottom: 2.5rem;">
-        <span class="section-numeral">05</span>
-        <h2 class="section-title">ADMET Auditor // Multi-Objective Pareto Frontier</h2>
+        <h2 class="section-title">ADMET Auditor &amp; Pareto Frontier</h2>
         <p class="section-narrative" style="max-width:760px;">
           Multi-parameter candidate evaluation balancing binding affinity, synthetic accessibility, drug-likeness (QED), and Rule of 5 parameters. Inspect the non-dominated Pareto frontier or upload custom screening libraries for immediate client-side visualization.
         </p>
@@ -851,8 +792,7 @@
     <!-- SECTION 06: ANIMATED 5-STAGE PIPELINE FLOW & SCHEMA INSPECTOR -->
     <section id="pipeline" class="stage-section">
       <div style="margin-bottom: 2rem;">
-        <span class="section-numeral">06</span>
-        <h2 class="section-title">Agentic Discovery Pipeline // End-to-End Orchestration</h2>
+        <h2 class="section-title">Agentic Discovery Pipeline</h2>
         <p class="section-narrative" style="max-width:780px;">
           Autonomous closed-loop orchestration connecting canonical sequence validation, BioNeMo NIM inference, score-based diffusion docking, ADMET filtering, and robotics protocol export. Click any stage to inspect its data contract schema and resilience policies.
         </p>
@@ -934,7 +874,6 @@
     <!-- SECTION 07: FOUR NIM PILLARS & TWO-PANE CLI BUILDER -->
     <section id="cli" class="stage-section">
       <div style="margin-bottom: 2.5rem;">
-        <span class="section-numeral">07</span>
         <h2 class="section-title">Four NIM Pillars &amp; CLI Flag Builder</h2>
         <p class="section-narrative" style="max-width:780px;">
           Engineered for rapid laboratory reproducibility. Explore the performance characteristics of core BioNeMo models, then configure synthesis flags in the two-pane CLI generator to reproduce benchmark runs locally or against hosted cloud endpoints.
@@ -1067,7 +1006,7 @@
                 <span class="mac-dot dot-green"></span>
               </div>
               <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--color-ink-muted);">
-                bash — bionemo-cli // v2.3.0
+                bash - bionemo-cli // v2.3.0
               </span>
             </div>
             <div style="margin-top:1.25rem;">
@@ -1091,8 +1030,7 @@
     <!-- SECTION 08: DELIVERABLES, OPENTRONS OT-2 & ROADMAP -->
     <section id="ot2" class="stage-section">
       <div style="margin-bottom: 2.5rem;">
-        <span class="section-numeral">08</span>
-        <h2 class="section-title">Robotics Synthesis Protocol // Opentrons OT-2</h2>
+        <h2 class="section-title">Opentrons OT-2 Synthesis Protocol</h2>
         <p class="section-narrative" style="max-width:780px;">
           Autonomous wet-lab bridge. The benchmark suite converts in-silico nominated drug candidates directly into executable Python protocols adhering to Opentrons API v2.15 for liquid handling and serial dilution assays.
         </p>
@@ -1184,7 +1122,7 @@
             </ul>
 
             <div style="margin-top:auto;padding-top:1rem;border-top:1px solid var(--border-hairline);">
-              <a href="https://github.com/Jorwalzzz/bionemo-nim-benchmark/blob/main/results/ot2_synthesis_protocol_KRAS_G12D.py" target="_blank" rel="noopener noreferrer" style="font-family:var(--font-mono);font-size:0.75rem;color:var(--color-signal-green);text-decoration:none;display:inline-flex;align-items:center;gap:0.4rem;">
+              <a href="https://github.com/Jorwalzzz/jorwal-labs/blob/main/results/ot2_synthesis_protocol_KRAS_G12D.py" target="_blank" rel="noopener noreferrer" style="font-family:var(--font-mono);font-size:0.75rem;color:var(--color-signal-green);text-decoration:none;display:inline-flex;align-items:center;gap:0.4rem;">
                 <span>View Raw on GitHub</span>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
               </a>
@@ -1204,7 +1142,7 @@
               </div>
               <div class="ot2-deck-step">
                 <strong>03 · SAFETY GATE</strong>
-                <span>Illustrative SOP — Dry-run simulation required</span>
+                <span>Illustrative SOP - Dry-run simulation required</span>
               </div>
             </div>
             <details>
@@ -1308,7 +1246,7 @@ def run(protocol: protocol_api.ProtocolContext):
       <!-- Top Brand Strip -->
       <div class="footer-top-brand">
         <div>
-          <div class="footer-display-title">BioNeMo // NIM Benchmark</div>
+          <div class="footer-display-title">BioNeMo NIM Benchmark</div>
           <p style="color:var(--color-ink-muted);font-size:0.9rem;max-width:540px;line-height:1.6;margin-top:0.5rem;">
             An independent, open computational biology benchmark evaluating NVIDIA BioNeMo inference microservices against pinned multi-core CPU baselines.
           </p>
@@ -1317,7 +1255,7 @@ def run(protocol: protocol_api.ProtocolContext):
         <div style="display:flex;flex-direction:column;gap:0.75rem;align-items:flex-start;">
           <div class="footer-clone-box">
             <span style="color:var(--color-ink-muted);">$</span>
-            <span>git clone https://github.com/Jorwalzzz/bionemo-nim-benchmark.git</span>
+            <span>git clone https://github.com/Jorwalzzz/jorwal-labs.git</span>
           </div>
           <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
             <span class="badge-measured">GNU AGPLv3 LICENSE</span>
@@ -1346,7 +1284,7 @@ def run(protocol: protocol_api.ProtocolContext):
       <!-- Scope & Scientific Limitations Box -->
       <div style="background:var(--color-surface-sunken);border:1px solid var(--border-hairline);border-radius:12px;padding:1.5rem;display:flex;flex-direction:column;gap:0.75rem;font-size:0.78rem;color:var(--color-ink-muted);line-height:1.6;">
         <div>
-          <strong style="color:var(--color-ink-primary);">Benchmark Scope &amp; Scientific Limitations:</strong> This benchmark suite evaluates warm-container inference latency and structural output parity on standardized target complexes. Reported accelerations represent empirical hardware runtimes comparing an NVIDIA H100 80GB SXM5 GPU against an AMD EPYC 7763 64-core processor with 16 physical cores pinned for process isolation. Cold-start container initializations and wide-area network latency are omitted. In-silico docking scores and ADMET predictions represent computational hypotheses that require independent biophysical assay confirmation (SPR/MST) before clinical progression.
+          <strong style="color:var(--color-ink-primary);">Benchmark Scope &amp; Scientific Limitations:</strong> Reported H100 80GB SXM5 vs. AMD EPYC 7763 accelerations represent illustrative reference container profiles (see <code>results/benchmark_summary.json</code>) omitting cold-start initialization and WAN latency. Local CLI/CI runs record real host CPU timings alongside live or fallback NIM telemetry (<code>nim_is_mock</code>) in <code>results/benchmark_summary.csv</code>. In-silico docking scores and ADMET predictions represent computational hypotheses that require independent biophysical assay confirmation (SPR/MST) before clinical progression.
         </div>
         <div>
           <strong style="color:var(--color-ink-primary);">NVIDIA Trademark &amp; Non-Affiliation Notice:</strong> NVIDIA, BioNeMo, NIM, TensorRT, and Hopper are trademarks and/or registered trademarks of NVIDIA Corporation in the United States and other jurisdictions. This open-source benchmark suite, web interface, and research evaluation are independently developed by Aarav Jorwal and are not sponsored, endorsed, certified, or affiliated with NVIDIA Corporation.
@@ -1356,12 +1294,12 @@ def run(protocol: protocol_api.ProtocolContext):
       <!-- Bottom Bar -->
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;font-size:0.8rem;color:var(--color-ink-muted);">
         <div>
-          &copy; 2026 Aarav Jorwal (<a href="https://github.com/Jorwalzzz" target="_blank" rel="noopener noreferrer" style="color:var(--color-signal-green);text-decoration:none;">@Jorwalzzz</a>). Licensed under <a href="https://github.com/Jorwalzzz/bionemo-nim-benchmark/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" style="color:var(--color-ink-primary);">GNU AGPLv3</a>. Independent open-source scientific benchmark.
+          &copy; 2026 Aarav Jorwal (<a href="https://github.com/Jorwalzzz" target="_blank" rel="noopener noreferrer" style="color:var(--color-signal-green);text-decoration:none;">@Jorwalzzz</a>). Licensed under <a href="https://github.com/Jorwalzzz/jorwal-labs/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" style="color:var(--color-ink-primary);">GNU AGPLv3</a>. Independent open-source scientific benchmark.
         </div>
         <div style="display:flex;gap:1.5rem;">
           <a href="./index.html" style="color:var(--color-ink-secondary);text-decoration:none;">Studio Home</a>
           <a href="./cockpit.html" style="color:var(--color-ink-secondary);text-decoration:none;">Cockpit Workstation</a>
-          <a href="https://github.com/Jorwalzzz/bionemo-nim-benchmark" target="_blank" rel="noopener noreferrer" style="color:var(--color-ink-secondary);text-decoration:none;">GitHub v2.3.0</a>
+          <a href="https://github.com/Jorwalzzz/jorwal-labs" target="_blank" rel="noopener noreferrer" style="color:var(--color-ink-secondary);text-decoration:none;">GitHub v2.3.0</a>
         </div>
       </div>
     </div>

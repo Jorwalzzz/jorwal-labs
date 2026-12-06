@@ -112,7 +112,7 @@
    * Compute derived metrics dynamically to ensure mathematical rigor.
    */
   function enrichBenchmarkData(raw) {
-    const data = JSON.parse(JSON.stringify(raw));
+    const data = structuredClone(raw);
     const benchmarks = data.benchmarks || [];
 
     let sumSpeedup = 0;
@@ -239,7 +239,7 @@
   window.BioNeMoHydrator = {
     init: initBenchmarkData,
     calculateCampaign: calculateCampaignMetrics,
-    getFallbackData: () => JSON.parse(JSON.stringify(FALLBACK_BENCHMARK_DATA))
+    getFallbackData: () => structuredClone(FALLBACK_BENCHMARK_DATA)
   };
 
   // Auto-init on script load

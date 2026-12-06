@@ -1,3 +1,54 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter Tight", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-heading: "Space Grotesk", sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+
+  --color-nvidia-green: #76b900;
+  --color-nvidia-bright: #a3e635;
+
+  --color-cyber-cyan: #00f1fd;
+  --color-cyber-purple: #a855f7;
+  --color-cyber-blue: #3b82f6;
+
+  --color-surface-base: var(--color-canvas, #0b0e14);
+  --color-surface-card: var(--color-surface, #111622);
+  --color-surface-elevated: var(--color-surface-elevated, #171e2e);
+  --color-surface-border: var(--border-hairline, rgba(255, 255, 255, 0.1));
+
+  --animate-pulse-glow: pulseGlow 2s ease-in-out infinite;
+  --animate-slide-in: slideIn 0.4s ease-out;
+  --animate-fade-up: fadeUp 0.5s ease-out;
+  --animate-scan-line: scanLine 3s linear infinite;
+  --animate-float: float 3s ease-in-out infinite;
+  --animate-agent-run: agentRun 1.5s ease-in-out infinite;
+
+  @keyframes pulseGlow {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-20px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes scanLine {
+    0% { top: 0%; }
+    100% { top: 100%; }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  @keyframes agentRun {
+    0%, 100% { box-shadow: 0 0 5px rgba(118, 185, 0, 0.3); }
+    50% { box-shadow: 0 0 20px rgba(118, 185, 0, 0.8), 0 0 40px rgba(118, 185, 0, 0.3); }
+  }
+}

@@ -15,6 +15,11 @@ import { openModalDialog, closeModalDialog } from '../shared/dom-utils.js';
 export function openAuthModal(noticeMessage) {
   const modal = document.getElementById('authModal');
   if (!modal) return;
+  window._bionemoModalRenderedAt = Date.now();
+  const staticNotice = document.getElementById('authStaticNotice');
+  if (staticNotice) {
+    staticNotice.classList.toggle('hidden', Boolean(state.isBackendAvailable));
+  }
   openModalDialog(modal);
 
   if (noticeMessage) {
@@ -91,6 +96,7 @@ export async function handleAuthLogin(event) {
     if (errEl) {
       errEl.textContent = res.message || 'Login failed. Please check credentials.';
       errEl.classList.remove('hidden');
+      errEl.focus();
     }
   }
 }
@@ -184,7 +190,7 @@ export function closeQuotaModal() {
 }
 
 export function openFeedbackModal() {
-  if (!clientAuth.isLoggedIn() && !window.isOwner) {
+  if (state.isBackendAvailable && !clientAuth.isLoggedIn() && !window.isOwner) {
     clientAuth.pendingAction = 'feedback';
     openAuthModal('Please sign in or register to submit scientific feedback.');
     return;
@@ -192,12 +198,15 @@ export function openFeedbackModal() {
 
   const modal = document.getElementById('feedbackModal');
   if (!modal) return;
+  window._bionemoModalRenderedAt = Date.now();
   openModalDialog(modal);
 
   const user = clientAuth.getCurrentUser();
   const idEl = document.getElementById('feedbackUserIdentity');
   if (idEl) {
-    idEl.textContent = user ? `${user.email} (${user.organization || 'Independent'})` : 'Local Owner Session';
+    idEl.textContent = user
+      ? `${user.email} (${user.organization || 'Independent'})`
+      : (state.isBackendAvailable ? 'Local Owner Session' : 'Public Web Visitor (GitHub Issue Delivery)');
   }
 
   const targetSelect = document.getElementById('targetSelect');
@@ -275,7 +284,12 @@ export async function handleFeedbackSubmit(event) {
   if (res.success) {
     if (commentsEl) commentsEl.value = '';
     closeFeedbackModal();
-    showToast('Thank you. Your scientific feedback has been recorded.');
+    if (res.is_static && res.github_issue_url) {
+      window.open(res.github_issue_url, '_blank', 'noopener,noreferrer');
+      showToast('Saved locally & opened pre-filled GitHub Issue to deliver your feedback.');
+    } else {
+      showToast('Thank you. Your scientific feedback has been recorded.');
+    }
   } else {
     if (errEl) {
       errEl.textContent = res.message || 'Submission failed.';

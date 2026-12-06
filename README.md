@@ -3,17 +3,12 @@
 [![CI / Pytest](https://img.shields.io/badge/pytest-100%25%20hermetic%20passed-brightgreen.svg)](tests/)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/)
 [![NVIDIA NIM](https://img.shields.io/badge/NVIDIA-BioNeMo%20NIM-76B900.svg)](https://build.nvidia.com)
-[![Green Compute](https://img.shields.io/badge/ESG-98.4%25%20Energy%20Cut-047857.svg)](#-enterprise-discovery-capabilities-closing-the-loop)
-[![NIM Blueprint](https://img.shields.io/badge/NVIDIA%20Blueprint-DGX%20Ready-76B900.svg)](#-enterprise-discovery-capabilities-closing-the-loop)
-[![FDA IND](https://img.shields.io/badge/FDA%20IND-21%20CFR%20312%20Automated-blue.svg)](results/FDA_IND_Section2_Briefing_KRAS_G12D.pdf)
-[![Opentrons OT-2](https://img.shields.io/badge/Robotics-Opentrons%20OT--2%20Ready-amber.svg)](results/ot2_synthesis_protocol_KRAS_G12D.py)
-[![Adaptive Resistance](https://img.shields.io/badge/Resistance%20Escape-ESM--2%20%2B%20MolMIM-purple.svg)](src/bionemo_benchmark/agents/resistance_engine.py)
 [![PyPI Version](https://img.shields.io/pypi/v/jorwal-nim.svg?color=blue)](https://pypi.org/project/jorwal-nim/)
 [![npm Version](https://img.shields.io/npm/v/jorwal-nim.svg?color=red)](https://www.npmjs.com/package/jorwal-nim)
 [![ORCID iD](https://img.shields.io/badge/ORCID-0009--0008--8922--3599-A6CE39.svg)](https://orcid.org/0009-0008-8922-3599)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 
-A developer-focused benchmark suite and interactive cockpit evaluating **NVIDIA BioNeMo & NIM (Inference Microservices)** endpoints—including **ESM-2** (embeddings), **ESMFold** (3D structure prediction), **MolMIM** (generative chemistry), and **DiffDock** (molecular docking)—against standard CPU baselines.
+An open-source **NVIDIA BioNeMo & NIM Inference Benchmark Suite** and interactive 3D biocompute cockpit evaluating **ESM-2** (embeddings), **ESMFold** (3D structure prediction), **MolMIM** (generative chemistry), and **DiffDock** (molecular docking)—with **wire-overhead vs. server-compute decomposition**, **3D RDKit pose plausibility checks**, and a **100% hermetic CI/CD test harness**.
 
 ---
 
@@ -241,10 +236,17 @@ All tests execute in isolated environments with comprehensive coverage of valid 
 
 ---
 
-## Benchmark Results & Performance Comparison
+## Benchmark Results & Provenance
 
-The benchmark was evaluated across 5 representative protein targets spanning small peptides, kinase domains, and large viral replication machinery:
+This repository separates **local/cloud execution telemetry** from **H100 reference projections** so every number is auditable:
 
+1. **Local CPU Baseline + NIM Telemetry (`results/benchmark_summary.csv`)**:
+   - `run_benchmark.py` measures real host CPU execution (`facebook/esm2_t6_8M_UR50D`, `cpu_is_mock=False`) across 10 crystallographic protein–ligand complexes (76–932 aa) and decomposes NIM calls into `nim_server_inference_ms` vs. `nim_network_overhead_ms`.
+   - Every row explicitly records `nim_is_mock` and `diffdock_is_mock` (`False` when live `health.api.nvidia.com` responds `200 OK`; `True` when offline `--mock` or endpoint `403`/`404` fallback is active).
+2. **H100 SXM5 vs. EPYC 7763 Reference Profile (`results/benchmark_summary.json`)**:
+   - Marked `is_reference_projection: true` (`basis: "Illustrative"` in `/api/benchmark/speedup`), modeling warm-container TensorRT FP16/FP8 H100 latencies (54.8x arithmetic / 54.1x geometric mean) without WAN overhead for UI and scaling-curve comparison.
+
+### Sample Cloud Run Profile (Wire-Bound vs. Compute-Bound)
 | Complex ID | Target Protein Name | Length | FDA Drug Ligand | MW (g/mol) | CPU Latency | CPU Throughput | NIM GPU Latency | NIM GPU Throughput | Acceleration Factor | DiffDock Top Affinity |
 |:---|:---|:---:|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | `complex_01` | Human Ubiquitin | 76 aa | Aspirin | 180.04 | 25.8 ms | 2,942 tok/s | 45.1 ms | 1,686 tok/s | **0.6x** *(wire-bound)* | -8.62 kcal/mol |
@@ -253,10 +255,9 @@ The benchmark was evaluated across 5 representative protein targets spanning sma
 | `complex_04` | Human EGFR Kinase | 537 aa | Gefitinib | 446.15 | 128.2 ms | 4,187 tok/s | 52.9 ms | 10,161 tok/s | **2.4x** | -7.05 kcal/mol |
 | `complex_05` | SARS-CoV-2 RdRp | 932 aa | Remdesivir | 602.23 | 221.5 ms | 4,207 tok/s | 107.9 ms | 8,640 tok/s | **2.0x** *(compute-bound)* | -10.47 kcal/mol |
 
-### Key Benchmark Insights:
-1. **Network vs. Compute Dominance**: On short peptide targets (e.g., Ubiquitin, 76 aa), HTTP wire latency dominates total runtime. However, on larger macromolecules (e.g., EGFR Kinase 537 aa), GPU TensorRT parallelism achieves over **10,000 tokens/sec** with a **2.4x speedup** over CPU.
-2. **Authentic NVIDIA NIM DiffDock Integration**: All 5 complexes were processed through NVIDIA's live cloud microservice (`https://health.api.nvidia.com/v1/biology/mit/diffdock`), predicting validated multi-pose conformations with high-affinity scores (reaching **-10.47 kcal/mol** for Remdesivir / SARS-CoV-2 RdRp).
-3. **Reproducibility & Fault Tolerance**: When hosted endpoints reach EOL or require offline execution, the framework gracefully engages local high-throughput TensorRT-equivalent profiling, ensuring zero test or pipeline failures in CI/CD.
+### Key Engineering Insights:
+1. **Network vs. Compute Dominance**: On short peptide targets (e.g., Ubiquitin, 76 aa), HTTP wire latency dominates total runtime. On larger macromolecules (537–932 aa), GPU TensorRT parallelism overtakes wire overhead.
+2. **Auditable Fallback & Fault Tolerance**: `NimBioClient` handles HTTP `429` exponential backoff and `403`/`404` endpoint EOLs via deterministic fallback while tagging `nim_is_mock` in CSV outputs so simulated runs are never conflated with live GPU traces.
 
 ---
 

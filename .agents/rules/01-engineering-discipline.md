@@ -28,15 +28,6 @@ description: Core engineering discipline, zero-placeholder law, GitHub Pages rel
   3. Mathematical parity between `results/benchmark_summary.json` and rendered DOM metrics.
 - **Zero-Failure Gate:** If any audit or test returns a non-zero exit code, diagnose the traceback, apply the fix, and re-run until exit code `0` is achieved.
 
-## 5. Response Formatting & Live Telemetry Protocol
-- **Top Status Bar:** Open every response with a concise mission-control status bar:
-  `[PHASE: <Name>] | Workspace: bionemo-nim-benchmark | Status: <ACTIVE / VERIFYING / COMPLETE>`
-- **Live Checklist:** Maintain an explicit status checklist for multi-step tasks:
-  - `[✓]` Completed step
-  - `[▶]` Currently active step
-  - `[ ]` Queued step
-  - `[!]` Blocked / flag step
-- **3-Column File-Diff Summary Table:** Conclude changes with a structured table:
-  | File | Action | Exact Change |
-  | :--- | :---: | :--- |
+## 5. Concise Response & Reporting Discipline
+- **High-Signal Reporting:** Lead with executed changes, exact `file:///` links, and observed `audit_release.py` / `pytest` results (`X passed, Y failed`, exit codes).
 - **Single-Level Bullets:** Format bulleted explanations with clean single-level items (`- **Key:** Value`) and zero blank lines between bullets.

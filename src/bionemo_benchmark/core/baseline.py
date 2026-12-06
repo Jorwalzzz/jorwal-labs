@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_BASELINE_MODEL = "facebook/esm2_t6_8M_UR50D"
 
 
-@dataclass
+@dataclass(slots=True)
 class BaselineProfileResult:
     """Latency, throughput, and memory profiling metrics for CPU baseline inference."""
 
@@ -165,7 +165,7 @@ class LocalCPUBaseline:
                 forward_times.append((t_fwd_end - t_fwd_start) * 1000.0)
                 last_hidden_state = outputs.last_hidden_state
 
-        current_mem, peak_mem = tracemalloc.get_traced_memory()
+        _current_mem, peak_mem = tracemalloc.get_traced_memory()
         tracemalloc.stop()
 
         peak_memory_mb = max(0.01, (peak_mem - start_mem_peak) / (1024.0 * 1024.0))

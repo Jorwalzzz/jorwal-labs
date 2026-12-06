@@ -6,6 +6,7 @@ to simulate 3D receptor-ligand complexes and compute predicted binding free ener
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import time
@@ -79,10 +80,8 @@ class BiophysicsDockingAgent:
         if target.pdb_id and target.pdb_id != "ESMF":
             cached = Path(__file__).resolve().parents[3] / "data" / "pdbs" / f"{target.pdb_id}.pdb"
             if cached.is_file():
-                try:
+                with contextlib.suppress(OSError):
                     pdb_sources.append(cached.read_text(encoding="utf-8", errors="replace"))
-                except OSError:
-                    pass
 
         for pdb_blob in pdb_sources:
             ligand_coords: list[tuple[float, float, float]] = []

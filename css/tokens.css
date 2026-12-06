@@ -11,51 +11,63 @@
      DUAL-CRAFT TOKENS — "Obsidian Instrument" (Dark) & "Editorial Lab Paper" (Light)
      Driven by CSS light-dark() + explicit color-scheme toggle on :root
      ------------------------------------------------------------------------- */
-  color-scheme: dark;
+  color-scheme: light dark;
   --theme-name: "dark";
+  accent-color: var(--color-signal-green);
+  scrollbar-color: light-dark(#94A3B8, #333A48) light-dark(#F1F5F9, #090B0E);
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+    --theme-name: "dark";
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+    --theme-name: "light";
+  }
 
   /* Canvas & Elevated Interactive Surfaces */
-  --color-canvas: light-dark(#F1F5F9, #05070A);
-  --color-surface: light-dark(#FFFFFF, #0B0F17);
-  --color-surface-elevated: light-dark(#F8FAFC, #111722);
-  --color-surface-sunken: light-dark(#E2E8F0, #030508);
-  --color-surface-glass: light-dark(rgba(255, 255, 255, 0.92), rgba(11, 15, 23, 0.88));
-  --color-hud-glass: light-dark(rgba(255, 255, 255, 0.96), rgba(11, 15, 23, 0.94));
-  --color-input: light-dark(#FFFFFF, #0B0F17);
-  --color-code-bg: light-dark(#F8FAFC, #0B1018);
+  --color-canvas: light-dark(#F8FAFC, #090B0E);
+  --color-surface: light-dark(#FFFFFF, #101318);
+  --color-surface-elevated: light-dark(#F1F5F9, #161A22);
+  --color-surface-sunken: light-dark(#E2E8F0, #06080A);
+  --color-surface-glass: light-dark(rgba(255, 255, 255, 0.94), rgba(9, 11, 14, 0.92));
+  --color-hud-glass: light-dark(rgba(255, 255, 255, 0.97), rgba(16, 19, 24, 0.96));
+  --color-input: light-dark(#FFFFFF, #101318);
+  --color-code-bg: light-dark(#F8FAFC, #0C0F14);
   --color-code-ink: light-dark(#0F172A, #E2E8F0);
-  --color-code-muted: light-dark(#475569, #9AA6B2);
-  --color-code-bin: light-dark(#0369A1, #5CE1FF);
+  --color-code-muted: light-dark(#475569, #94A3B8);
+  --color-code-bin: light-dark(#0284C7, #38BDF8);
   --color-code-flag: light-dark(#B45309, #F59E0B);
-  --color-code-pre: light-dark(#0F766E, #A7F3D0);
+  --color-code-pre: light-dark(#0F766E, #6EE7B7);
 
   /* Scientific Precision Hairline Borders */
-  --border-hairline: light-dark(#E2E8F0, rgba(255, 255, 255, 0.09));
-  --border-hairline-bright: light-dark(#CBD5E1, rgba(255, 255, 255, 0.18));
-  --border-hairline-glow: light-dark(rgba(15, 118, 110, 0.35), rgba(118, 245, 162, 0.35));
+  --border-hairline: light-dark(#E2E8F0, #232833);
+  --border-hairline-bright: light-dark(#CBD5E1, #333A48);
+  --border-hairline-glow: light-dark(rgba(15, 118, 110, 0.35), rgba(16, 185, 129, 0.35));
 
   /* High-Contrast Inks (Strictly WCAG AA >= 4.5:1) */
-  --color-ink-primary: light-dark(#0F172A, #F0F6FC);
-  --color-ink-secondary: light-dark(#334155, #9AA6B2);
-  --color-ink-muted: light-dark(#475569, #8B949E);
+  --color-ink-primary: light-dark(#0F172A, #F1F5F9);
+  --color-ink-secondary: light-dark(#334155, #CBD5E1);
+  --color-ink-muted: light-dark(#475569, #94A3B8);
   --color-ink-dim: light-dark(#64748B, #64748B);
 
-  /* Semantic Precision Accents */
-  --color-signal-green: light-dark(#0F766E, #76F5A2);
-  --color-signal-green-bright: light-dark(#0D9488, #3DDC84);
-  --color-on-signal: light-dark(#FFFFFF, #05070A);
-  --color-signal-green-tint: light-dark(rgba(15, 118, 110, 0.10), rgba(118, 245, 162, 0.12));
-  --color-signal-green-dim: light-dark(rgba(15, 118, 110, 0.10), rgba(118, 245, 162, 0.12));
-  --color-signal-green-border: light-dark(rgba(15, 118, 110, 0.32), rgba(118, 245, 162, 0.35));
+  /* Semantic Precision Accents (Restrained, Zero-Neon) */
+  --color-signal-green: light-dark(#0F766E, #34D399);
+  --color-signal-green-bright: light-dark(#0D9488, #10B981);
+  --color-on-signal: light-dark(#FFFFFF, #06110D);
+  --color-signal-green-tint: light-dark(rgba(15, 118, 110, 0.10), rgba(16, 185, 129, 0.12));
+  --color-signal-green-dim: light-dark(rgba(15, 118, 110, 0.10), rgba(16, 185, 129, 0.12));
+  --color-signal-green-border: light-dark(rgba(15, 118, 110, 0.32), rgba(52, 211, 153, 0.32));
 
-  --color-cold-cyan: light-dark(#0284C7, #5CE1FF);
-  --color-cold-cyan-bright: light-dark(#0369A1, #38BDF8);
-  --color-cold-cyan-tint: light-dark(rgba(2, 132, 199, 0.08), rgba(92, 225, 255, 0.12));
-  --color-cold-cyan-border: light-dark(rgba(2, 132, 199, 0.30), rgba(92, 225, 255, 0.35));
+  --color-cold-cyan: light-dark(#0284C7, #38BDF8);
+  --color-cold-cyan-bright: light-dark(#0369A1, #0EA5E9);
+  --color-cold-cyan-tint: light-dark(rgba(2, 132, 199, 0.08), rgba(56, 189, 248, 0.10));
+  --color-cold-cyan-border: light-dark(rgba(2, 132, 199, 0.30), rgba(56, 189, 248, 0.30));
 
-  --color-ember-cpu: light-dark(#D9531E, #FF8A4C);
-  --color-ember-cpu-tint: light-dark(rgba(217, 83, 30, 0.08), rgba(255, 138, 76, 0.14));
-  --color-ember-cpu-border: light-dark(rgba(217, 83, 30, 0.30), rgba(255, 138, 76, 0.35));
+  --color-ember-cpu: light-dark(#D97706, #F59E0B);
+  --color-ember-cpu-tint: light-dark(rgba(217, 119, 6, 0.08), rgba(245, 158, 11, 0.12));
+  --color-ember-cpu-border: light-dark(rgba(217, 119, 6, 0.30), rgba(245, 158, 11, 0.32));
 
   --color-amber-warn: light-dark(#B45309, #F59E0B);
   --color-amber-warn-tint: light-dark(rgba(180, 83, 9, 0.08), rgba(245, 158, 11, 0.12));
@@ -76,26 +88,34 @@
   --font-body: var(--font-sans);
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Scale Contrast */
+  /* Scale Contrast (3 body steps below hero + display hero) */
   --text-hero-numeral: clamp(5rem, 12vw, 11rem);
-  --text-section-title: clamp(2.25rem, 5vw, 4.5rem);
-  --text-subhead: clamp(1.1rem, 2vw, 1.35rem);
+  --text-section-title: clamp(1.75rem, 3.2vw, 2.5rem);
+  --text-subhead: clamp(1rem, 1.5vw, 1.15rem);
+  --text-body: 1rem;
+  --text-meta: 0.8125rem;
+  --header-height: 4.5rem;
 
   /* Spacing Scale */
-  --space-section-gap: clamp(3.5rem, 6vw, 5.5rem);
+  --space-section-gap: clamp(2.75rem, 4.5vw, 4rem);
   --space-gutter: clamp(1rem, 4vw, 2.5rem);
 
-  /* Specular Top-Rim & Hairline Elevation */
-  --shadow-rim: inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.06));
-  --shadow-surface: light-dark(0 1px 2px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.06)), 0 0 0 1px var(--border-hairline);
-  --shadow-glass-nav: light-dark(0 4px 16px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.08) 0 8px 24px rgba(0, 0, 0, 0.45)), 0 0 0 1px var(--border-hairline);
-  --shadow-flash: 0 0 28px light-dark(rgba(15, 118, 110, 0.14), rgba(118, 245, 162, 0.22));
+  /* Crisp Hairline Elevation (Zero Neon Glow) */
+  --shadow-rim: none;
+  --shadow-surface: light-dark(0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(0, 0, 0, 0.28));
+  --shadow-glass-nav: none;
+  --shadow-flash: none;
 
   /* Motion Timing Curve */
   --ease-precision: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-fast: 180ms;
   --dur-med: 320ms;
   --dur-slow: 750ms;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --theme-name: "dark";
 }
 
 :root[data-theme="light"] {
@@ -129,7 +149,6 @@
   height: 5px;
   border-radius: 50%;
   background: currentColor;
-  box-shadow: 0 0 6px currentColor;
 }
 
 .badge-illustrative {

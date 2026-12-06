@@ -1,7 +1,7 @@
 @echo off
 setlocal
 title BioNeMo Agentic Scientist - Local Setup
-set "ZIP_URL=https://github.com/Jorwalzzz/bionemo-nim-benchmark/archive/refs/heads/main.zip"
+set "ZIP_URL=https://github.com/Jorwalzzz/jorwal-labs/archive/refs/heads/main.zip"
 
 echo ======================================================================
 echo   JORWAL NIM — BioNeMo Agentic Scientist - Local Offline Setup

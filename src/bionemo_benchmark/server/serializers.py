@@ -149,10 +149,7 @@ def _is_origin_allowlisted(raw_url: str) -> bool:
         return True
 
     # Permit exact verified HTTPS deployment origins on standard HTTPS port only
-    if scheme == "https" and port is None and hostname in _EXACT_ALLOWED_HTTPS_HOSTS:
-        return True
-
-    return False
+    return bool(scheme == "https" and port is None and hostname in _EXACT_ALLOWED_HTTPS_HOSTS)
 
 
 def verify_request_origin(request: Request) -> bool:

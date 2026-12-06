@@ -12,8 +12,8 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
-from playwright.sync_api import sync_playwright
 from rdkit import Chem
 from rdkit.Chem import AllChem
 
@@ -21,11 +21,13 @@ from bionemo_benchmark.core.models import RetrosynthesisPlan, RetrosynthesisStep
 from bionemo_benchmark.domain.robot_protocol import generate_ot2_protocol
 from bionemo_benchmark.server.app import app
 
+sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: object) -> None:
         return
 
 

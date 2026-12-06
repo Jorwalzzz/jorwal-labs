@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "bionemo-local": {
+      "command": "C:\\Users\\jorwa\\Documents\\antigravity\\BIONEMO\\.venv\\Scripts\\python.exe",
+      "args": [
+        "C:\\Users\\jorwa\\Documents\\antigravity\\BIONEMO\\tools\\bionemo_mcp_server.py"
+      ],
+      "env": {
+        "PYTHONPATH": "C:\\Users\\jorwa\\Documents\\antigravity\\BIONEMO\\src"
+      },
+      "enabledTools": [
+        "bionemo_validate_sequence",
+        "bionemo_sanitize_smiles",
+        "bionemo_query_esm2_embedding",
+        "bionemo_query_diffdock",
+        "bionemo_run_benchmark",
+        "bionemo_fetch_rcsb_pdb",
+        "bionemo_query_esmfold",
+        "bionemo_compare_known_inhibitors",
+        "bionemo_screen_medchem",
+        "bionemo_validate_pose",
+        "bionemo_plan_retrosynthesis"
+      ],
+      "disabled": false
+    }
+  }
+}

@@ -57,7 +57,7 @@ class TestDrArisThorneBiophysics:
             parent_smiles="CC",
             admet_verdict="PASS",
         )
-        docked, msg = agent.dock_candidates([cand], target)
+        docked, _msg = agent.dock_candidates([cand], target)
         assert len(docked) == 1
         assert docked[0].binding_affinity < 0.0
         assert hasattr(docked[0], "strain_energy")

@@ -28,7 +28,7 @@ from bionemo_benchmark.domain.pose_validation import PosePlausibilityValidator
 from bionemo_benchmark.infra.security_sentinel import SafeSanitizer
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-while PROJECT_ROOT != PROJECT_ROOT.parent and not (PROJECT_ROOT / "pyproject.toml").exists():
+while PROJECT_ROOT.parent != PROJECT_ROOT and not (PROJECT_ROOT / "pyproject.toml").exists():
     PROJECT_ROOT = PROJECT_ROOT.parent
 
 try:
@@ -278,7 +278,7 @@ def bionemo_fetch_rcsb_pdb(pdb_id: str) -> dict[str, Any]:
             return {"valid": False, "error": f"Failed to download PDB {clean_id} from RCSB: HTTP {response.status_code}"}
         raw_pdb = response.text
     except Exception as exc:
-        return {"valid": False, "error": f"Failed to download PDB {clean_id} from RCSB: {str(exc)}"}
+        return {"valid": False, "error": f"Failed to download PDB {clean_id} from RCSB: {exc!s}"}
         
     clean_pdb = sanitize_pdb_atom_records(raw_pdb)
     atom_lines = [line for line in clean_pdb.splitlines() if line.startswith("ATOM  ")]
@@ -359,7 +359,7 @@ def bionemo_query_esmfold(sequence: str, mock: bool = True) -> dict[str, Any]:
             "data": data,
         }
     except Exception as exc:
-        return {"valid": False, "error": f"NIM ESMFold call failed: {str(exc)}"}
+        return {"valid": False, "error": f"NIM ESMFold call failed: {exc!s}"}
 
 
 @mcp.tool()

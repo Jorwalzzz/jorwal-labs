@@ -8,10 +8,10 @@ from bionemo_benchmark.reporting.nvidia_showcase import (
 from bionemo_benchmark.reporting.visualizer import plot_chemical_leads_grid, plot_pareto_frontier
 
 __all__ = [
-    "generate_ind_pdf",
-    "plot_pareto_frontier",
-    "plot_chemical_leads_grid",
+    "BioNeMoBlueprintGenerator",
     "GreenComputeProfiler",
     "MultiGpuScalingEngine",
-    "BioNeMoBlueprintGenerator",
+    "generate_ind_pdf",
+    "plot_chemical_leads_grid",
+    "plot_pareto_frontier",
 ]

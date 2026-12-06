@@ -247,7 +247,7 @@ namespace JorwalNimSetup
                     {
                         try
                         {
-                            wc.DownloadFile("https://github.com/Jorwalzzz/bionemo-nim-benchmark/archive/refs/heads/main.zip", zipPath);
+                            wc.DownloadFile("https://github.com/Jorwalzzz/jorwal-labs/archive/refs/heads/main.zip", zipPath);
                         }
                         catch
                         {
@@ -308,6 +308,10 @@ namespace JorwalNimSetup
                     proc.BeginOutputReadLine();
                     proc.BeginErrorReadLine();
                     proc.WaitForExit();
+                    if (proc.ExitCode != 0)
+                    {
+                        throw new InvalidOperationException("install.bat exited with code " + proc.ExitCode);
+                    }
                 }
 
                 SetStatus("Creating shortcuts...", 90);
@@ -370,13 +374,19 @@ namespace JorwalNimSetup
 
         private static void CopyDirectory(string sourceDir, string targetDir)
         {
-            foreach (string dir in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+            string normalizedSource = Path.GetFullPath(sourceDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            int prefixLen = normalizedSource.Length + 1;
+            foreach (string dir in Directory.GetDirectories(normalizedSource, "*", SearchOption.AllDirectories))
             {
-                Directory.CreateDirectory(dir.Replace(sourceDir, targetDir));
+                string rel = dir.Substring(prefixLen);
+                Directory.CreateDirectory(Path.Combine(targetDir, rel));
             }
-            foreach (string file in Directory.GetFiles(sourceDir, "*.*", SearchOption.AllDirectories))
+            foreach (string file in Directory.GetFiles(normalizedSource, "*.*", SearchOption.AllDirectories))
             {
-                string dest = file.Replace(sourceDir, targetDir);
+                string rel = file.Substring(prefixLen);
+                string dest = Path.Combine(targetDir, rel);
+                string destParent = Path.GetDirectoryName(dest);
+                if (!string.IsNullOrEmpty(destParent)) Directory.CreateDirectory(destParent);
                 File.Copy(file, dest, true);
             }
         }

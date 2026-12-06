@@ -40,7 +40,7 @@ logger = logging.getLogger("Orchestrator")
 class AgenticScientistOrchestrator:
     def __init__(
         self,
-        api_key: str = None,
+        api_key: str | None = None,
         mock: bool = True,
         on_message_callback: Callable[[AgentMessage], None] | None = None,
         on_council_dialogue: Callable[[CouncilMessage], None] | None = None,

@@ -8,11 +8,14 @@
 param(
     [string]$InstallDir = "$env:USERPROFILE\jorwal-nim",
     [int]$Port = 8000,
+    [string]$PythonVersion = "3.14",
     [switch]$NoBrowser
 )
 
 $ErrorActionPreference = "Stop"
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+}
 
 function Write-Step {
     param([string]$Num, [string]$Title)
@@ -68,7 +71,7 @@ if ($CurrentDir -and (Test-Path (Join-Path $CurrentDir "serve_cockpit.py"))) {
         if ($HasGit) {
             Write-Info "Cloning via git..."
             try {
-                git clone https://github.com/Jorwalzzz/bionemo-nim-benchmark.git $TargetDir
+                git clone https://github.com/Jorwalzzz/jorwal-labs.git $TargetDir
             } catch {
                 git clone https://github.com/Jorwalzzz/bionemo-agentic-scientist.git $TargetDir
             }
@@ -76,10 +79,14 @@ if ($CurrentDir -and (Test-Path (Join-Path $CurrentDir "serve_cockpit.py"))) {
             Write-Info "Git not detected. Downloading package zip archive..."
             $ZipPath = Join-Path $env:TEMP "jorwal-nim.zip"
             $ExtractPath = Join-Path $env:TEMP "jorwal-nim-extract"
+            $IwrParams = @{ OutFile = $ZipPath }
+            if ($PSVersionTable.PSVersion.Major -lt 6) {
+                $IwrParams["UseBasicParsing"] = $true
+            }
             try {
-                Invoke-WebRequest -Uri "https://github.com/Jorwalzzz/bionemo-nim-benchmark/archive/refs/heads/main.zip" -OutFile $ZipPath -UseBasicParsing
+                Invoke-WebRequest -Uri "https://github.com/Jorwalzzz/jorwal-labs/archive/refs/heads/main.zip" @IwrParams
             } catch {
-                Invoke-WebRequest -Uri "https://github.com/Jorwalzzz/bionemo-agentic-scientist/archive/refs/heads/main.zip" -OutFile $ZipPath -UseBasicParsing
+                Invoke-WebRequest -Uri "https://github.com/Jorwalzzz/bionemo-agentic-scientist/archive/refs/heads/main.zip" @IwrParams
             }
             Expand-Archive -Path $ZipPath -DestinationPath $ExtractPath -Force
             $SubFolder = Get-ChildItem -Path $ExtractPath | Where-Object { $_.PSIsContainer } | Select-Object -First 1
@@ -123,8 +130,8 @@ $VenvPython = Join-Path $TargetDir ".venv\Scripts\python.exe"
 
 if (-not (Test-Path $VenvPython)) {
     if ($UvCmd) {
-        Write-Info "Creating virtual environment using uv (Python 3.12)..."
-        & uv venv --python 3.12 (Join-Path $TargetDir ".venv")
+        Write-Info "Creating virtual environment using uv (Python $PythonVersion)..."
+        & uv venv --python $PythonVersion (Join-Path $TargetDir ".venv")
     } else {
         # Try system Python
         $PyLauncher = Get-Command py -ErrorAction SilentlyContinue
@@ -134,7 +141,7 @@ if (-not (Test-Path $VenvPython)) {
         if ($PyLauncher) {
             Write-Info "Trying Python launcher (py -3)..."
             try {
-                & py -3.12 -m venv (Join-Path $TargetDir ".venv") 2>$null
+                & py "-$PythonVersion" -m venv (Join-Path $TargetDir ".venv") 2>$null
                 if (Test-Path $VenvPython) { $Created = $true }
             } catch {}
             if (-not $Created) {
@@ -154,7 +161,7 @@ if (-not (Test-Path $VenvPython)) {
         }
 
         if (-not $Created) {
-            Write-Info "Bootstrapping Astral uv package manager for autonomous Python 3.12..."
+            Write-Info "Bootstrapping Astral uv package manager for autonomous Python $PythonVersion..."
             Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
             if (Test-Path "$env:USERPROFILE\.cargo\bin\uv.exe") {
                 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
@@ -164,8 +171,8 @@ if (-not (Test-Path $VenvPython)) {
             }
             $UvCmd = Get-Command uv -ErrorAction SilentlyContinue
             if ($UvCmd) {
-                Write-Info "Provisioning standalone Python 3.12 runtime..."
-                & uv venv --python 3.12 (Join-Path $TargetDir ".venv")
+                Write-Info "Provisioning standalone Python $PythonVersion runtime..."
+                & uv venv --python $PythonVersion (Join-Path $TargetDir ".venv")
             }
         }
     }
@@ -173,7 +180,7 @@ if (-not (Test-Path $VenvPython)) {
 
 if (-not (Test-Path $VenvPython)) {
     Write-Host "`n[ERROR] Could not initialize Python virtual environment." -ForegroundColor Red
-    Write-Host "Please install Python 3.10-3.12 from https://www.python.org/downloads/ or run:" -ForegroundColor Yellow
+    Write-Host "Please install Python 3.12+ from https://www.python.org/downloads/ or run:" -ForegroundColor Yellow
     Write-Host "irm https://astral.sh/uv/install.ps1 | iex" -ForegroundColor Yellow
     exit 1
 }
@@ -252,5 +259,8 @@ Write-Host "  Setup Complete! Launching JORWAL NIM Cockpit..." -ForegroundColor 
 Write-Host "  URL: http://localhost:$Port" -ForegroundColor White
 Write-Host "==============================================================================" -ForegroundColor Green
 
-$OpenArg = if ($NoBrowser) { "" } else { "--open" }
-& $VenvPython (Join-Path $TargetDir "serve_cockpit.py") --port $Port $OpenArg
+$LaunchArgs = @("--port", $Port)
+if (-not $NoBrowser) {
+    $LaunchArgs += "--open"
+}
+& $VenvPython (Join-Path $TargetDir "serve_cockpit.py") @LaunchArgs

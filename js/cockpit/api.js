@@ -232,15 +232,8 @@ export function fixEmailTypo(inputId, correctedEmail, feedbackId) {
   }
 }
 
-export function escapeHtml(s) {
-  return String(s ?? '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  }[c]));
-}
+import { escapeHtml } from '../shared/dom-utils.js';
+export { escapeHtml };
 
 export async function hashPasswordSHA256(password) {
   try {
@@ -390,10 +383,16 @@ export class ClientAuthManager {
     this.isStaticHost = !backendUp;
     if (backendUp) {
       try {
+        const hpVal = document.getElementById('authLoginHp')?.value || '';
         const res = await fetch('./api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' },
-          body: JSON.stringify({ email, password })
+          body: JSON.stringify({
+            email,
+            password,
+            website: hpVal,
+            _form_rendered_at: window._bionemoModalRenderedAt || undefined
+          })
         });
         if (res.ok) {
           const data = await res.json();
@@ -481,18 +480,26 @@ export class ClientAuthManager {
     if (!email || !email.includes('@')) {
       return { success: false, message: 'Valid email address required.' };
     }
-    if (password.length < 6) {
-      return { success: false, message: 'Password must be at least 6 characters.' };
+    if (password.length < 8 || !/[a-zA-Z]/.test(password) || !/\d/.test(password)) {
+      return { success: false, message: 'Password must be at least 8 characters with letters and numbers.' };
     }
 
     const backendUp = await probeBackendHealth();
     this.isStaticHost = !backendUp;
     if (backendUp) {
       try {
+        const hpVal = document.getElementById('authRegHp')?.value || '';
         const res = await fetch('./api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' },
-          body: JSON.stringify({ full_name: fullName, organization, email, password })
+          body: JSON.stringify({
+            full_name: fullName,
+            organization,
+            email,
+            password,
+            website: hpVal,
+            _form_rendered_at: window._bionemoModalRenderedAt || undefined
+          })
         });
         if (res.ok) {
           const data = await res.json();
@@ -560,25 +567,33 @@ export class ClientAuthManager {
   }
 
   async submitFeedback(payload) {
-    if (!this.user) {
-      return { success: false, message: 'Authentication required to submit feedback.' };
-    }
-
     const backendUp = await probeBackendHealth();
     this.isStaticHost = !backendUp;
     if (backendUp) {
+      if (!this.user) {
+        return { success: false, message: 'Authentication required to submit feedback.' };
+      }
       try {
         const headers = { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' };
         if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+        const hpVal = document.getElementById('feedbackHp')?.value || '';
         const res = await fetch('./api/feedback', {
           method: 'POST',
           headers,
-          body: JSON.stringify(payload)
+          body: JSON.stringify({
+            ...payload,
+            website: hpVal,
+            _form_rendered_at: window._bionemoModalRenderedAt || undefined
+          })
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
           this.recordLocalFeedback(payload);
-          return { success: true, message: data.message || 'Feedback submitted.' };
+          return {
+            success: true,
+            webhook_dispatched: Boolean(data.webhook_dispatched),
+            message: data.message || 'Feedback submitted.'
+          };
         }
         return {
           success: false,
@@ -591,7 +606,23 @@ export class ClientAuthManager {
     }
 
     this.recordLocalFeedback(payload);
-    return { success: true, message: 'Scientific feedback recorded locally (offline demo).' };
+    const issueTitle = `[Feedback] ${payload.category || 'General'} (${payload.rating || 5}/5) - ${payload.target_name || 'KRAS G12D'}`;
+    const issueBody = [
+      `**Target Complex:** ${payload.target_name || 'KRAS G12D'}`,
+      `**Category:** ${payload.category || 'General'}`,
+      `**Rating:** ${payload.rating || 5}/5`,
+      `**Researcher:** ${this.user ? `${this.user.full_name} (${this.user.organization || 'Independent'})` : 'Static Web Visitor'}`,
+      '',
+      '**Observations:**',
+      payload.comments || ''
+    ].join('\n');
+    const githubIssueUrl = `https://github.com/Jorwalzzz/jorwal-labs/issues/new?title=${encodeURIComponent(issueTitle)}&body=${encodeURIComponent(issueBody)}`;
+    return {
+      success: true,
+      is_static: true,
+      github_issue_url: githubIssueUrl,
+      message: 'Saved locally. Opening pre-filled GitHub Issue to deliver your feedback.'
+    };
   }
 
   recordLocalFeedback(payload) {
@@ -601,9 +632,9 @@ export class ClientAuthManager {
       const entry = {
         id: `fb-${Math.random().toString(36).substring(2, 8)}`,
         timestamp: Math.floor(Date.now() / 1000),
-        user_email: this.user.email,
-        full_name: this.user.full_name,
-        organization: this.user.organization,
+        user_email: this.user ? this.user.email : 'visitor@static-preview',
+        full_name: this.user ? this.user.full_name : 'Static Visitor',
+        organization: this.user ? this.user.organization : 'Public Web',
         category: payload.category || 'General',
         rating: payload.rating || 5,
         comments: payload.comments || '',
@@ -860,7 +891,7 @@ export async function runDiscovery() {
     const el = document.getElementById(id);
     if (el) el.textContent = '…';
   });
-  document.getElementById('agentLog').innerHTML = '';
+  document.getElementById('agentLog').replaceChildren();
   document.getElementById('leadsContainer').innerHTML = '<div class="text-center text-gray-600 text-xs py-4">Preparing autonomous discovery pipeline...</div>';
   resetAgents();
   document.getElementById('progressBar').style.width = '5%';
@@ -1224,7 +1255,7 @@ export async function runDiscovery() {
   // ─ Stage 1: Target Scout ─
   
   if (backendData && backendData.council_dialogues && backendData.council_dialogues.length > 0 && streamedDialogues.length === 0) {
-    document.getElementById('agentLog').innerHTML = '';
+    document.getElementById('agentLog').replaceChildren();
     for (const d of backendData.council_dialogues) {
       const isVeto = d.intent === 'VETO';
       const isClear = d.intent === 'CLEARANCE';

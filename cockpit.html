@@ -31,128 +31,44 @@
 <script src="./vendor/3Dmol-min.js" integrity="sha384-NM1C3ZcjJAUuea4z5P0F1LXCE0n/gamcTJqFiwNDn4QYgPMSRAcbKj2mWZZYt43t" crossorigin="anonymous" data-fallback-src="https://3Dmol.org/build/3Dmol-min.js" defer></script>
 <script src="./vendor/chart.umd.min.js" integrity="sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g" crossorigin="anonymous" data-fallback-src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" defer></script>
 </head>
-<body class="bg-grid">
+<body>
 <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-emerald-600 focus:text-white focus:rounded-md focus:shadow-lg focus:outline-none">Skip to main cockpit workspace</a>
 <!-- ═══════════════════════════════════════════════ HEADER ══════════════ -->
 <header class="glass sticky top-0 z-50 border-b border-surface-border">
   <div class="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-6 min-h-14 py-2">
     <!-- Logo & Brand -->
     <div class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-lg overflow-hidden border border-emerald-500/40 shadow-md shadow-emerald-500/20 flex items-center justify-center bg-[#04070c]">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="32" height="32" class="w-8 h-8 block" style="width: 32px; height: 32px; min-width: 32px; min-height: 32px;" fill="none">
-  <defs>
-    <!-- Background Gradient -->
-    <radialGradient id="plateGlow" cx="50%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#0f1923"/>
-      <stop offset="100%" stop-color="#05080c"/>
-    </radialGradient>
-
-    <!-- Emerald / NVIDIA Green to Quantum Cyan Gradient -->
-    <linearGradient id="helixGradA" x1="15%" y1="10%" x2="85%" y2="90%">
-      <stop offset="0%" stop-color="#76B900"/>
-      <stop offset="50%" stop-color="#10B981"/>
-      <stop offset="100%" stop-color="#06B6D4"/>
-    </linearGradient>
-
-    <linearGradient id="helixGradB" x1="85%" y1="15%" x2="20%" y2="95%">
-      <stop offset="0%" stop-color="#00F0FF"/>
-      <stop offset="60%" stop-color="#10B981"/>
-      <stop offset="100%" stop-color="#76B900"/>
-    </linearGradient>
-
-    <!-- Neon Rim Stroke Gradient -->
-    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#76B900" stop-opacity="0.8"/>
-      <stop offset="40%" stop-color="#10B981" stop-opacity="0.3"/>
-      <stop offset="100%" stop-color="#00F0FF" stop-opacity="0.6"/>
-    </linearGradient>
-
-    <!-- Glow Filter for active site -->
-    <filter id="coreGlow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="3" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-  </defs>
-
-  <!-- Base Squircle Plate -->
-  <rect x="6" y="6" width="108" height="108" rx="26" fill="url(#plateGlow)" stroke="url(#rimGrad)" stroke-width="1.75"/>
-
-  <!-- Subtle Hexagonal Ambient Grid Lines in Background -->
-  <path d="M60 20 L86 35 L86 65 L60 80 L34 65 L34 35 Z" stroke="#76B900" stroke-opacity="0.08" stroke-width="1.5" fill="none"/>
-  <path d="M60 28 L78 38.5 L78 59.5 L60 70 L42 59.5 L42 38.5 Z" stroke="#00F0FF" stroke-opacity="0.06" stroke-width="1" fill="none"/>
-
-  <!-- Chiral Macromolecular Fold (Continuous Tensor Ribbon Loop) -->
-  <!-- Loop Strand 1: Upper Right to Lower Left sweeping fold -->
-  <path d="M60 24 C78 24, 94 38, 94 56 C94 72, 82 86, 68 88 C54 90, 42 82, 38 72 C34 62, 40 50, 52 46 C64 42, 74 48, 76 58 C78 68, 70 76, 60 76 C50 76, 44 68, 44 60"
-        stroke="url(#helixGradA)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.95"/>
-
-  <!-- Loop Strand 2: Overlapping Inverse Chiral Ribbon for 3D Depth -->
-  <path d="M60 24 C44 24, 26 38, 26 56 C26 70, 36 84, 52 88 C66 91, 78 84, 82 72 C86 60, 78 48, 66 44 C56 41, 46 48, 44 56"
-        stroke="url(#helixGradB)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.85"/>
-
-  <!-- Precision Geometric Nodes (Macromolecular Catalytic Coordinate Vertices) -->
-  <!-- Top Node -->
-  <circle cx="60" cy="24" r="4.5" fill="#76B900" filter="url(#coreGlow)"/>
-  <circle cx="60" cy="24" r="2" fill="#FFFFFF"/>
-
-  <!-- Right Node -->
-  <circle cx="94" cy="56" r="4" fill="#10B981" filter="url(#coreGlow)"/>
-  <circle cx="94" cy="56" r="1.8" fill="#FFFFFF"/>
-
-  <!-- Left Node -->
-  <circle cx="26" cy="56" r="4" fill="#00F0FF" filter="url(#coreGlow)"/>
-  <circle cx="26" cy="56" r="1.8" fill="#FFFFFF"/>
-
-  <!-- Bottom Fold Intersect -->
-  <circle cx="60" cy="88" r="3.5" fill="#76B900" filter="url(#coreGlow)"/>
-  <circle cx="60" cy="88" r="1.5" fill="#FFFFFF"/>
-
-  <!-- Active Catalytic Site Core: Glowing Ligand Diamond in the pocket center -->
-  <g transform="translate(60, 58) rotate(45)">
-    <rect x="-5" y="-5" width="10" height="10" rx="2" fill="#00F0FF" filter="url(#coreGlow)" opacity="0.9"/>
-    <rect x="-2" y="-2" width="4" height="4" rx="0.5" fill="#FFFFFF"/>
-  </g>
-
-  <!-- Micro Coordinate Crosshairs -->
-  <line x1="60" y1="46" x2="60" y2="50" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1"/>
-  <line x1="60" y1="66" x2="60" y2="70" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1"/>
-  <line x1="48" y1="58" x2="52" y2="58" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1"/>
-  <line x1="68" y1="58" x2="72" y2="58" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1"/>
-</svg>
+      <div class="w-8 h-8 rounded-lg border border-surface-border flex items-center justify-center bg-surface-elevated text-emerald-400">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2L4 6.5v11L12 22l8-4.5v-11L12 2z"/>
+          <circle cx="12" cy="12" r="3"/>
+          <path stroke-linecap="round" d="M12 2v7M12 15v7M4 6.5l5.4 3.1M14.6 14.4L20 17.5M20 6.5l-5.4 3.1M9.4 14.4L4 17.5"/>
+        </svg>
       </div>
-      <h1 class="font-extrabold text-sm tracking-wide text-white m-0">JORWAL <span class="font-mono" style="background: linear-gradient(135deg, #76b900, #00f1fd); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">NIM</span></h1>
-      <span class="hidden md:flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded border border-emerald-500/25 bg-emerald-500/10 text-emerald-300 shadow-sm shadow-emerald-500/10">
-        <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      <h1 class="font-extrabold text-sm tracking-wide text-white m-0">JORWAL <span class="font-mono text-emerald-400">NIM</span></h1>
+      <span class="hidden md:flex items-center gap-1.5 text-xs font-mono text-gray-300 ml-2 pl-2 border-l border-surface-border">
+        <svg class="w-3.5 h-3.5 shrink-0 text-emerald-400" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
         <span>BioNeMo Benchmark Cockpit</span>
       </span>
-      <span class="hidden lg:inline-flex items-center gap-1.5 text-[11px] text-gray-400 font-mono ml-2 pl-2 border-l border-gray-700"><span>Architected by <strong class="text-gray-200">Aarav Jorwal (@Jorwalzzz)</strong></span></span>
+      <span class="hidden lg:inline-flex items-center gap-1.5 text-xs text-gray-400 font-mono ml-2 pl-2 border-l border-surface-border"><span>Architected by <strong class="text-gray-200">Aarav Jorwal (@Jorwalzzz)</strong></span></span>
     </div>
 
     <!-- Center: Platform Status -->
-    <div id="trialBadge" class="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs" style="background: rgba(118,185,0,0.06); border: 1px solid rgba(118,185,0,0.2);">
-      <div class="relative flex items-center justify-center">
-        <span id="trialDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
-        <span class="absolute w-4 h-4 rounded-full bg-emerald-400/25 animate-ping"></span>
-      </div>
-      <span id="trialText" class="text-gray-300 font-medium">Interactive Discovery Studio • Full Pipeline Active</span>
+    <div id="trialBadge" class="hidden md:flex items-center gap-2 px-3 py-1 rounded-full text-xs border border-surface-border bg-surface-elevated">
+      <span id="trialDot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+      <span id="trialText" class="text-gray-300 font-medium">Interactive Discovery Studio · Full Pipeline Active</span>
     </div>
 
     <!-- Right: CTA + Status -->
     <div class="flex flex-wrap items-center gap-2 sm:gap-3 max-w-full">
       <div id="runtimeModeStatus" class="hidden md:flex items-center gap-1.5 text-xs text-gray-400">
-        <div class="relative flex items-center justify-center">
-          <span class="w-1.5 h-1.5 rounded-full bg-green-400"></span>
-          <span class="absolute w-3 h-3 rounded-full bg-green-400/25 animate-ping"></span>
-        </div>
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
         <span id="runtimeModeLabel">Simulation Mode (No API Key)</span>
       </div>
-      <a href="./index.html" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-300 hover:text-white bg-surface-elevated border border-surface-border transition-all">
+      <a href="./index.html" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-300 hover:text-white bg-surface-elevated border border-surface-border transition-colors">
         <span>← Benchmark Overview</span>
       </a>
-      <button type="button" id="themeToggleBtn" aria-label="Toggle Light or Dark Theme" title="Toggle Light or Dark Theme" class="p-1.5 rounded-lg text-gray-300 hover:text-white bg-surface-elevated border border-surface-border transition-all">
+      <button type="button" id="themeToggleBtn" aria-label="Toggle Light or Dark Theme" title="Toggle Light or Dark Theme" class="p-1.5 rounded-lg text-gray-300 hover:text-white bg-surface-elevated border border-surface-border transition-colors">
         <span id="themeToggleIcon" class="flex items-center justify-center w-4 h-4">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
         </span>
@@ -165,21 +81,21 @@
         <span class="w-1.5 h-1.5 rounded-full bg-nvidia-green"></span>
         <span>Benchmark</span>
       </button>
-      <button type="button" aria-label="Submit Feedback" id="feedbackNavBtn" data-action="open-feedback-modal" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 hover:bg-cyan-500/20 flex items-center gap-1.5 transition-all">
+      <button type="button" aria-label="Submit Feedback" id="feedbackNavBtn" data-action="open-feedback-modal" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 hover:bg-cyan-500/20 flex items-center gap-1.5 transition-colors">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
         <span>Feedback</span>
       </button>
       <div id="ownerAccessContainer" class="hidden items-center gap-2" style="display: none;"></div>
       <div id="staticDemoContainer" class="hidden items-center gap-2" style="display: none;">
-        <button type="button" aria-label="Static Demo Mode Information" id="staticDemoPill" data-action="open-static-demo-modal" class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 flex items-center gap-1.5 transition-all cursor-pointer">
+        <button type="button" aria-label="Static Demo Mode Information" id="staticDemoPill" data-action="open-static-demo-modal" class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 flex items-center gap-1.5 transition-colors cursor-pointer">
           <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
           <span>STATIC DEMO MODE</span>
         </button>
       </div>
       <div id="authHudContainer" class="flex items-center gap-2">
-        <button type="button" aria-label="Sign In or Register" id="authBtn" data-action="open-auth-modal" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 border border-emerald-400/40 shadow-sm flex items-center gap-1.5 transition-all">
+        <button type="button" aria-label="Sign In or Register" id="authBtn" data-action="open-auth-modal" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 border border-emerald-400/40 shadow-sm flex items-center gap-1.5 transition-colors">
           <span>Sign In</span>
-          <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-black/30 border border-white/20">5 Runs/Day</span>
+          <span class="text-xs font-mono px-1.5 py-0.5 rounded bg-black/30 border border-white/20">5 Runs/Day</span>
         </button>
       </div>
       <button type="button" aria-label="Desktop App Status & Developer Letter" id="fullAppNavBtn" data-action="open-install-modal" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 flex items-center gap-1.5 transition-colors">
@@ -206,7 +122,7 @@
   </div>
 
   <div class="w-full bg-surface-elevated rounded-full h-1.5 mb-3 overflow-hidden">
-    <div id="tourProgressBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 20%;"></div>
+    <div id="tourProgressBar" class="h-full bg-emerald-500 transition-colors duration-300" style="width: 20%;"></div>
   </div>
 
   <h3 id="tourStepTitle" class="text-sm font-bold text-white mb-2.5 font-sans flex items-center gap-1.5">
@@ -261,14 +177,14 @@
             <span id="targetModeBadge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">PRESET</span>
           </div>
           <div class="grid grid-cols-3 gap-1 bg-surface-elevated p-1 rounded-lg border border-surface-border mb-2.5">
-            <button aria-label="Switch to target presets" type="button" data-action="switch-target-tab" data-arg="presets" id="tabBtnPresets" class="py-1 text-[11px] font-bold rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-all">Presets</button>
-            <button aria-label="Switch to RCSB PDB target input" type="button" data-action="switch-target-tab" data-arg="rcsb" id="tabBtnRcsb" class="py-1 text-[11px] font-semibold rounded text-gray-400 hover:text-white transition-all">RCSB PDB</button>
-            <button aria-label="Switch to ESMFold de novo folding" type="button" data-action="switch-target-tab" data-arg="esmfold" id="tabBtnEsmfold" class="py-1 text-[11px] font-semibold rounded text-gray-400 hover:text-white transition-all">ESMFold</button>
+            <button aria-label="Switch to target presets" type="button" data-action="switch-target-tab" data-arg="presets" id="tabBtnPresets" class="py-1.5 text-xs font-bold rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-colors">Presets</button>
+            <button aria-label="Switch to RCSB PDB target input" type="button" data-action="switch-target-tab" data-arg="rcsb" id="tabBtnRcsb" class="py-1.5 text-xs font-semibold rounded text-gray-400 hover:text-white transition-colors">RCSB PDB</button>
+            <button aria-label="Switch to ESMFold de novo folding" type="button" data-action="switch-target-tab" data-arg="esmfold" id="tabBtnEsmfold" class="py-1.5 text-xs font-semibold rounded text-gray-400 hover:text-white transition-colors">ESMFold</button>
           </div>
 
           <!-- Tab 1: Presets -->
           <div id="targetTabPresets">
-            <select id="targetSelect" aria-label="Target Selection" class="w-full text-xs rounded-lg px-3 py-2.5 font-medium bg-surface-elevated border border-surface-border text-gray-200 focus:outline-none focus:ring-2 transition-all" data-change-action="update-target-info">
+            <select id="targetSelect" aria-label="Target Selection" class="w-full text-xs rounded-lg px-3 py-2.5 font-medium bg-surface-elevated border border-surface-border text-gray-200 focus:outline-none focus:ring-2 transition-colors" data-change-action="update-target-info">
               <optgroup label="Repo Benchmark Core">
                 <option value="7RPZ" selected>KRAS G12D (7RPZ · MRTX1133)</option>
                 <option value="4MNE">BRAF V600E (4MNE · Vemurafenib)</option>
@@ -379,7 +295,7 @@
 </div>
 
       <!-- Auth Required Lock Banner (Shown when not signed in) -->
-      <div id="authRequiredBanner" class="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 mb-3 space-y-2 transition-all">
+      <div id="authRequiredBanner" class="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 mb-3 space-y-2 transition-colors">
         <div class="flex items-center justify-between font-bold text-amber-300">
           <span class="flex items-center gap-1.5">
             <span>Sign-In Required to Run</span>
@@ -389,7 +305,7 @@
         <p class="text-[11px] text-gray-300 leading-snug">
           Autonomous discovery requires a verified researcher session. Daily quotas refresh at 3:00 PM IST (09:30 UTC).
         </p>
-        <button type="button" data-action="open-auth-modal" data-arg="Please sign in or register to launch discovery runs." class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5">
+        <button type="button" data-action="open-auth-modal" data-arg="Please sign in or register to launch discovery runs." class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-colors flex items-center justify-center gap-1.5">
           <span>Sign In / Register to Unlock</span>
         </button>
       </div>
@@ -476,22 +392,22 @@
 
     <!-- KPI Row -->
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 p-4 border-b border-surface-border">
-      <div class="glass rounded-xl p-3 kpi-accent-green">
+      <div class="glass rounded-lg p-3">
         <div class="text-[10px] text-gray-400 uppercase tracking-wider mb-1 font-semibold">Top Lead ΔG</div>
-        <div class="tele-num text-glow-green" id="kpiAffinity" style="color: var(--nvidia-green);">—</div>
+        <div class="tele-num" id="kpiAffinity" style="color: var(--nvidia-green);">—</div>
         <div class="text-[10px] text-gray-500 font-mono">kcal/mol</div>
       </div>
-      <div class="glass rounded-xl p-3 kpi-accent-cyan">
+      <div class="glass rounded-lg p-3">
         <div class="text-[10px] text-gray-400 uppercase tracking-wider mb-1 font-semibold">QED Score</div>
         <div class="tele-num" id="kpiQed" style="color: var(--cyber-cyan);">—</div>
         <div class="text-[10px] text-gray-500 font-mono">drug-likeness</div>
       </div>
-      <div class="glass rounded-xl p-3 kpi-accent-purple">
+      <div class="glass rounded-lg p-3">
         <div class="text-[10px] text-gray-400 uppercase tracking-wider mb-1 font-semibold">Screened</div>
-        <div class="tele-num text-purple-400" id="kpiScreened">—</div>
+        <div class="tele-num text-gray-100" id="kpiScreened">—</div>
         <div class="text-[10px] text-gray-500 font-mono">candidates</div>
       </div>
-      <div class="glass rounded-xl p-3 kpi-accent-amber">
+      <div class="glass rounded-lg p-3">
         <div class="text-[10px] text-gray-400 uppercase tracking-wider mb-1 font-semibold">Pareto Leads</div>
         <div class="tele-num text-amber-400" id="kpiPareto">—</div>
         <div class="text-[10px] text-gray-500 font-mono">non-dominated</div>
@@ -502,37 +418,34 @@
     <div class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-0 overflow-hidden">
 
       <!-- LEFT: Agent Log Stream -->
-      <div class="flex flex-col border-r border-surface-border overflow-hidden">
+      <div class="flex flex-col border-r border-surface-border overflow-hidden min-w-0">
         <!-- Provenance Status Banner -->
-        <div id="provenanceBanner" class="px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between text-[11px] font-mono">
-          <div class="flex items-center gap-2 min-w-0">
+        <div id="provenanceBanner" class="px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between gap-2 text-[11px] font-mono">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
             <span id="provenanceDot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
-            <span id="provenanceBadge" class="font-bold text-amber-400 shrink-0">OFFLINE DEMO · CLIENT SIMULATION (NOT LIVE NIM)</span>
-            <span id="provenanceDetail" class="text-gray-400 truncate hidden sm:inline">(Local simulation; metrics illustrative. Run `python serve_cockpit.py` for live NIM)</span>
+            <span id="provenanceBadge" class="font-bold text-amber-400 truncate">OFFLINE DEMO · CLIENT SIMULATION (NOT LIVE NIM)</span>
+            <span id="provenanceDetail" class="text-gray-400 truncate hidden xl:inline">(Local simulation; metrics illustrative. Run `python serve_cockpit.py` for live NIM)</span>
           </div>
-          <button id="viewReceiptBtn" aria-label="View raw execution provenance receipt" type="button" data-action="open-raw-receipt" class="ml-2 px-2 py-0.5 rounded text-[10px] font-semibold bg-white/5 hover:bg-white/10 text-gray-300 border border-gray-700/60 shrink-0 transition-colors">
+          <button id="viewReceiptBtn" aria-label="View raw execution provenance receipt" type="button" data-action="open-raw-receipt" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-white/5 hover:bg-white/10 text-gray-300 border border-gray-700/60 shrink-0 transition-colors">
             View Raw JSON
           </button>
         </div>
         <div class="flex items-center justify-between px-4 py-3 border-b border-surface-border">
           <div class="flex items-center gap-2">
-            <div class="w-2 h-2 rounded-full animate-pulse" id="streamDot" style="background: #374151;"></div>
+            <div class="w-2 h-2 rounded-full" id="streamDot" style="background: #374151;"></div>
             <span class="text-xs font-semibold text-gray-300">Multi-Agent Thought Stream</span>
           </div>
           <span class="text-[10px] font-mono text-gray-600" id="streamTimestamp">--:--:--</span>
         </div>
         <div id="agentLog" class="flex-1 overflow-y-auto p-4 space-y-3 text-xs font-mono">
           <div class="flex flex-col items-center justify-center h-full min-h-[220px] gap-3 select-none text-center py-8">
-            <div class="relative w-12 h-12 flex items-center justify-center">
-              <div class="absolute inset-0 rounded-full border-2 border-emerald-500/20 animate-ping"></div>
-              <div class="absolute inset-1 rounded-full border border-emerald-500/40 animate-spin" style="animation-duration: 4s;"></div>
-              <svg class="w-6 h-6 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 15c6.667-6 13.333 0 20-6"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/></svg>
+            <div class="w-10 h-10 rounded-lg border border-surface-border bg-surface-elevated flex items-center justify-center">
+              <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 15c6.667-6 13.333 0 20-6"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/></svg>
             </div>
             <div class="text-xs text-gray-400 font-sans leading-relaxed">
               Select a target and click<br/>
-              <strong class="font-bold text-emerald-400">Run Autonomous Discovery</strong>
+              <strong class="font-semibold text-gray-200">Run Autonomous Discovery</strong>
             </div>
-            <div class="w-24 h-px bg-gradient-to-r from-transparent via-emerald-500/40 to-transparent animate-pulse"></div>
           </div>
         </div>
       </div>
@@ -543,11 +456,12 @@
         <div class="p-4 border-b border-surface-border">
           <div class="flex items-center justify-between mb-3">
             <span class="text-xs font-semibold text-gray-300">Pareto Frontier (Affinity vs. Drug-Likeness)</span>
-            <span class="badge-green">Multi-Objective</span>
+            <span class="text-xs font-mono text-gray-400">Multi-Objective</span>
           </div>
           <div style="height: 200px;">
-            <canvas id="paretoChart"></canvas>
+            <canvas id="paretoChart" aria-label="Pareto frontier scatter plot comparing binding affinity and QED drug-likeness" aria-describedby="paretoChartSummary"></canvas>
           </div>
+          <p id="paretoChartSummary" class="sr-only">Scatter plot comparing candidate binding affinity (kcal/mol) against drug-likeness (QED). Pareto-optimal candidates appear as emerald diamonds; dominated candidates appear as slate circles.</p>
         </div>
 
         <!-- Lead Cards -->
@@ -580,11 +494,10 @@
       <div class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-4">Lead Dossier</div>
       <div id="dossierPanel">
         <div class="flex flex-col items-center justify-center py-12 gap-4 select-none">
-          <div class="relative flex items-center justify-center">
-            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500/10 to-cyan-500/5 border border-emerald-500/20 flex items-center justify-center shadow-lg shadow-emerald-500/5 text-emerald-400">
-              <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></svg>
+          <div class="flex items-center justify-center">
+            <div class="w-14 h-14 rounded-xl border border-surface-border bg-surface-elevated flex items-center justify-center text-emerald-400">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></svg>
             </div>
-            <div class="absolute -inset-2 rounded-2xl border border-emerald-500/10 animate-ping" style="animation-duration: 3s;"></div>
           </div>
           <div class="text-center space-y-1">
             <div class="text-xs font-semibold text-gray-300">Select a Lead Candidate</div>
@@ -598,9 +511,9 @@
 
 <!-- ═══════════════════════════════════════════════ DESKTOP APP STATUS & APOLOGY MODAL ════════ -->
 <dialog id="installModal" class="modal-dialog" aria-labelledby="modalTitle" data-backdrop-close="close-install-modal">
-  <div class="modal-card max-w-xl p-0 animate-fade-up overflow-hidden" style="background: #0d1117; border: 1px solid rgba(245, 158, 11, 0.4); box-shadow: 0 25px 60px rgba(0,0,0,0.85);">
+  <div class="modal-card max-w-xl p-0 animate-fade-up overflow-hidden">
     <!-- Modal Header -->
-    <div class="p-5 border-b border-surface-border flex items-center justify-between bg-[#161b22] modal-header-band">
+    <div class="p-5 border-b border-surface-border flex items-center justify-between modal-header-band">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-300">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
@@ -620,8 +533,8 @@
     <div class="p-6 space-y-4 text-xs">
       <div class="space-y-2">
         <div class="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">Quick Local Installation (Python / Git)</div>
-        <pre class="p-3 rounded-xl bg-[#010409] border border-surface-border text-emerald-300 font-mono text-[11px] overflow-x-auto select-all whitespace-pre">git clone https://github.com/Jorwalzzz/bionemo-nim-benchmark.git
-cd bionemo-nim-benchmark
+        <pre class="p-3 rounded-xl bg-[#010409] border border-surface-border text-emerald-300 font-mono text-[11px] overflow-x-auto select-all whitespace-pre">git clone https://github.com/Jorwalzzz/jorwal-labs.git
+cd jorwal-labs
 pip install -e .
 python serve_cockpit.py</pre>
       </div>
@@ -653,7 +566,7 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
 
       <!-- Footer CTA -->
       <div class="pt-2 flex justify-between items-center">
-        <a href="https://github.com/Jorwalzzz/bionemo-nim-benchmark" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-semibold flex items-center gap-1.5 border border-white/10 transition-colors">
+        <a href="https://github.com/Jorwalzzz/jorwal-labs" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-semibold flex items-center gap-1.5 border border-white/10 transition-colors">
           <span>View Repository on GitHub</span>
         </a>
         <button type="button" aria-label="Close dialog" data-action="close-install-modal" class="px-5 py-2 rounded-lg bg-surface-elevated text-white text-xs font-semibold hover:bg-white/10 transition-colors">
@@ -1019,7 +932,7 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
       </div>
       <div class="flex items-center justify-end gap-2 pt-2">
         <button type="button" data-action="close-owner-modal" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-semibold">Cancel</button>
-        <button type="button" id="ownerLoginBtn" data-action="submit-owner-login" class="px-4 py-1.5 rounded-lg bg-nvidia-green hover:brightness-110 text-black text-xs font-bold transition-all shadow-md">Authenticate</button>
+        <button type="button" id="ownerLoginBtn" data-action="submit-owner-login" class="px-4 py-1.5 rounded-lg bg-nvidia-green hover:brightness-110 text-black text-xs font-bold transition-colors shadow-md">Authenticate</button>
       </div>
     </div>
   </div>
@@ -1052,8 +965,8 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
     <div class="p-6 space-y-4">
       <!-- Tabs -->
       <div class="flex rounded-lg bg-black/40 p-1 border border-surface-border">
-        <button type="button" id="authTabLogin" data-action="switch-auth-tab" data-arg="login" class="flex-1 py-1.5 text-xs font-bold rounded-md bg-emerald-600 text-white transition-all">Sign In</button>
-        <button type="button" id="authTabRegister" data-action="switch-auth-tab" data-arg="register" class="flex-1 py-1.5 text-xs font-semibold rounded-md text-gray-400 hover:text-white transition-all">Register New</button>
+        <button type="button" id="authTabLogin" data-action="switch-auth-tab" data-arg="login" class="flex-1 py-1.5 text-xs font-bold rounded-md bg-emerald-600 text-white transition-colors">Sign In</button>
+        <button type="button" id="authTabRegister" data-action="switch-auth-tab" data-arg="register" class="flex-1 py-1.5 text-xs font-semibold rounded-md text-gray-400 hover:text-white transition-colors">Register New</button>
       </div>
 
       <!-- Quick Evaluator 1-Click Button -->
@@ -1061,7 +974,7 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
         <div class="text-[11px] text-purple-300 font-semibold mb-1 flex items-center gap-1.5">
           <span>Instant Reviewer Access:</span>
         </div>
-        <button type="button" data-action="demo-login" class="w-full py-2 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2">
+        <button type="button" data-action="demo-login" class="w-full py-2 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold transition-colors shadow-md flex items-center justify-center gap-2">
           <span>1-Click Evaluator Sign In</span>
           <span class="text-[10px] font-mono text-purple-200 bg-black/30 px-1.5 py-0.5 rounded">evaluator@bionemo.org</span>
         </button>
@@ -1069,42 +982,49 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
 
       <!-- Login Form -->
       <form id="authLoginForm" data-submit-action="auth-login" class="space-y-3">
+        <label for="authLoginHp" class="hidden" aria-hidden="true">Website</label>
+        <input type="text" name="website" id="authLoginHp" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" value="" />
+        <div id="authStaticNotice" class="hidden p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 leading-snug">
+          Static Preview Mode: Accounts created here are stored only in this browser. Run <code class="font-mono text-amber-100">python serve_cockpit.py</code> for server-backed SQLite + scrypt authentication.
+        </div>
         <div>
           <label for="authLoginEmail" class="block text-xs font-semibold text-gray-300 mb-1">Email Address</label>
-          <input type="email" id="authLoginEmail" required placeholder="dr.smith@institution.edu" data-input-action="email-validation" data-feedback-id="authLoginEmailFeedback" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
+          <input type="email" id="authLoginEmail" required autocomplete="email" placeholder="dr.smith@institution.edu" data-input-action="email-validation" data-feedback-id="authLoginEmailFeedback" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
           <div id="authLoginEmailFeedback" class="mt-1 text-[11px] font-mono hidden"></div>
         </div>
         <div>
           <label for="authLoginPassword" class="block text-xs font-semibold text-gray-300 mb-1">Password</label>
-          <input type="password" id="authLoginPassword" required placeholder="••••••••" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
+          <input type="password" id="authLoginPassword" required autocomplete="current-password" placeholder="••••••••" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
         </div>
-        <div id="authLoginError" class="text-xs text-red-400 hidden"></div>
-        <button type="submit" id="authLoginSubmitBtn" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md">
+        <div id="authLoginError" role="alert" tabindex="-1" class="text-xs text-red-400 hidden"></div>
+        <button type="submit" id="authLoginSubmitBtn" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shadow-md">
           Sign In to Workspace
         </button>
       </form>
 
       <!-- Register Form -->
       <form id="authRegisterForm" data-submit-action="auth-register" class="space-y-3 hidden" style="display: none;">
+        <label for="authRegHp" class="hidden" aria-hidden="true">Website</label>
+        <input type="text" name="website" id="authRegHp" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" value="" />
         <div>
           <label for="authRegName" class="block text-xs font-semibold text-gray-300 mb-1">Full Name</label>
-          <input type="text" id="authRegName" required placeholder="Dr. Jane Doe" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
+          <input type="text" id="authRegName" required autocomplete="name" placeholder="Dr. Jane Doe" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
         </div>
         <div>
           <label for="authRegOrg" class="block text-xs font-semibold text-gray-300 mb-1">Institution / Organization</label>
-          <input type="text" id="authRegOrg" required placeholder="Stanford Bioengineering / Independent" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
+          <input type="text" id="authRegOrg" required autocomplete="organization" placeholder="Stanford Bioengineering / Independent" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
         </div>
         <div>
           <label for="authRegEmail" class="block text-xs font-semibold text-gray-300 mb-1">Email Address</label>
-          <input type="email" id="authRegEmail" required placeholder="dr.doe@stanford.edu" data-input-action="email-validation" data-feedback-id="authRegEmailFeedback" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
+          <input type="email" id="authRegEmail" required autocomplete="email" placeholder="dr.doe@stanford.edu" data-input-action="email-validation" data-feedback-id="authRegEmailFeedback" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
           <div id="authRegEmailFeedback" class="mt-1 text-[11px] font-mono hidden"></div>
         </div>
         <div>
-          <label for="authRegPassword" class="block text-xs font-semibold text-gray-300 mb-1">Password (Min 6 characters)</label>
-          <input type="password" id="authRegPassword" required minlength="6" placeholder="••••••••" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
+          <label for="authRegPassword" class="block text-xs font-semibold text-gray-300 mb-1">Password (Min 8 chars, letters + numbers)</label>
+          <input type="password" id="authRegPassword" required minlength="8" autocomplete="new-password" placeholder="••••••••" class="w-full px-3 py-2 rounded-lg bg-black/50 border border-surface-border text-white text-xs focus:outline-none focus:border-emerald-500" />
         </div>
-        <div id="authRegError" class="text-xs text-red-400 hidden"></div>
-        <button type="submit" id="authRegSubmitBtn" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md">
+        <div id="authRegError" role="alert" tabindex="-1" class="text-xs text-red-400 hidden"></div>
+        <button type="submit" id="authRegSubmitBtn" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shadow-md">
           Create Researcher Account
         </button>
       </form>
@@ -1153,7 +1073,7 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
         <p class="text-xs text-gray-400 leading-relaxed">
           Deploy the open-source CLI or Desktop App locally on your GPU/CPU workstation for 100% unlimited, unmetered discovery campaigns with your own NVIDIA API key.
         </p>
-        <button type="button" data-action="open-quota-and-install" class="w-full py-2 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-semibold border border-white/20 transition-all flex items-center justify-center gap-1.5">
+        <button type="button" data-action="open-quota-and-install" class="w-full py-2 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-semibold border border-white/20 transition-colors flex items-center justify-center gap-1.5">
           <span>View Desktop App &amp; Local Setup</span>
         </button>
       </div>
@@ -1193,6 +1113,8 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
     </div>
 
     <form id="feedbackForm" data-submit-action="feedback-submit" class="p-6 space-y-4">
+      <label for="feedbackHp" class="hidden" aria-hidden="true">Website</label>
+      <input type="text" name="website" id="feedbackHp" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" value="" />
       <div>
         <label for="feedbackTargetComplex" class="block text-xs font-semibold text-gray-300 mb-1">Target Evaluation Complex</label>
         <input type="text" id="feedbackTargetComplex" readonly class="w-full px-3 py-2 rounded-lg bg-black/40 border border-surface-border text-gray-300 font-mono text-xs focus:outline-none" value="KRAS G12D (PDB: 7RPZ)" />
@@ -1233,7 +1155,7 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
         <button type="button" data-action="close-feedback-modal" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-semibold">
           Cancel
         </button>
-        <button type="submit" id="feedbackSubmitBtn" class="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-bold shadow-md transition-all">
+        <button type="submit" id="feedbackSubmitBtn" class="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-bold shadow-md transition-colors">
           Submit Scientific Feedback
         </button>
       </div>

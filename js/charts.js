@@ -106,8 +106,8 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
           <circle cx="${xGpu.toFixed(1)}" cy="${y}" r="6" class="dumbbell-point-gpu" />
           <text x="${xGpu.toFixed(1)}" y="${y + 20}" font-family="var(--font-mono)" font-size="10" fill="var(--color-signal-green)" text-anchor="middle">${b.gpu_latency_s >= 1 ? b.gpu_latency_s.toFixed(2) : b.gpu_latency_s.toFixed(3)}s</text>
 
-          <!-- CPU Node (Ember) -->
-          <circle cx="${xCpu.toFixed(1)}" cy="${y}" r="6" class="dumbbell-point-cpu" />
+          <!-- CPU Node (Ember Diamond for non-color shape differentiation) -->
+          <polygon points="${xCpu.toFixed(1)},${y - 6} ${(xCpu + 6).toFixed(1)},${y} ${xCpu.toFixed(1)},${y + 6} ${(xCpu - 6).toFixed(1)},${y}" class="dumbbell-point-cpu" />
           <text x="${xCpu.toFixed(1)}" y="${y + 20}" font-family="var(--font-mono)" font-size="10" fill="#FF8A4C" text-anchor="middle">${b.cpu_latency_s.toFixed(1)}s</text>
 
           <!-- Right Speedup Badge -->

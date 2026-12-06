@@ -11,6 +11,7 @@ Provides:
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import ipaddress
@@ -139,10 +140,8 @@ def _get_or_create_secret_key(data_dir: str | None = None) -> bytes:
         f.write(key)
     os.replace(tmp_path, target_file)
     if os.name != "nt":
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(target_file, 0o600)
-        except OSError:
-            pass
     return key
 
 
@@ -322,10 +321,8 @@ class TrialLimiter:
                     )
                 conn.execute("COMMIT")
             except Exception as exc:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 logger.warning("Legacy trial ledger JSON migration skipped: %s", exc)
             finally:
                 conn.close()
@@ -662,10 +659,8 @@ class TrialLimiter:
                 )
                 conn.execute("COMMIT")
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()
@@ -694,10 +689,8 @@ class TrialLimiter:
                 conn.execute("DELETE FROM trial_subnets WHERE subnet = ?", (subnet,))
                 conn.execute("COMMIT")
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()
@@ -719,10 +712,8 @@ class TrialLimiter:
                     conn.execute(f"DELETE FROM {table}")  # nosec B608
                 conn.execute("COMMIT")
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()

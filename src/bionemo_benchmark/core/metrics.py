@@ -135,8 +135,8 @@ class BenchmarkReporter:
         # Prepare grouped bar data
         df_sorted = self.df.sort_values(by="residue_count").reset_index(drop=True)
         labels = [
-            f"{row['target_name'][:18]}...\n({row['residue_count']} aa)"
-            for _, row in df_sorted.iterrows()
+            f"{str(name)[:18]}...\n({count} aa)"
+            for name, count in zip(df_sorted["target_name"], df_sorted["residue_count"], strict=True)
         ]
 
         x = np.arange(len(labels))

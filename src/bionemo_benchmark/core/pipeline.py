@@ -25,7 +25,7 @@ from bionemo_benchmark.domain.pdb_utils import resolve_protein_structure
 logger = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(slots=True)
 class LigandValidationResult:
     """Chemical validation and property extraction results from RDKit."""
 
@@ -42,7 +42,7 @@ class LigandValidationResult:
     num_rotatable_bonds: int | None = None
 
 
-@dataclass
+@dataclass(slots=True)
 class ComplexBenchmarkRecord:
     """Consolidated benchmark evaluation record for a single protein-ligand complex."""
 
@@ -85,6 +85,7 @@ class ComplexBenchmarkRecord:
     diffdock_top_affinity_kcal_mol: float
     diffdock_top_confidence: float
     diffdock_is_mock: bool
+    nim_latency_source: str = "unknown"
 
     def to_dict(self) -> dict[str, Any]:
         """Converts the record into a flat dictionary suitable for Pandas DataFrame export."""
@@ -123,6 +124,7 @@ class ComplexBenchmarkRecord:
             "diffdock_top_affinity_kcal_mol": self.diffdock_top_affinity_kcal_mol,
             "diffdock_top_confidence": self.diffdock_top_confidence,
             "diffdock_is_mock": self.diffdock_is_mock,
+            "nim_latency_source": self.nim_latency_source,
         }
 
 
@@ -344,6 +346,7 @@ class BenchmarkPipeline:
             diffdock_top_affinity_kcal_mol=diffdock_resp.top_affinity_kcal_mol,
             diffdock_top_confidence=top_conf,
             diffdock_is_mock=diffdock_resp.is_mock,
+            nim_latency_source=nim_esm_resp.latency.latency_source,
         )
 
     def run_suite(

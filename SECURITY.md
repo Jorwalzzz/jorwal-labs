@@ -46,7 +46,7 @@ This repository implements automated biocomputational pipelines and interactive 
 We take security and biocomputational safety seriously. If you identify a vulnerability or security bypass:
 
 1. **Do not create a public issue or pull request.**
-2. Report the vulnerability privately via **[GitHub Security Advisories](https://github.com/Jorwalzzz/bionemo-nim-benchmark/security/advisories/new)**.
+2. Report the vulnerability privately via **[GitHub Security Advisories](https://github.com/Jorwalzzz/jorwal-labs/security/advisories/new)**.
 3. Alternatively, email the maintainers directly at `contact@jorwal.dev` with the subject `[SECURITY] BioNeMo Benchmark Vulnerability Report`.
 
 ### What to Include

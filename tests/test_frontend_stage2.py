@@ -30,11 +30,12 @@ from pathlib import Path
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
-from playwright.sync_api import sync_playwright
 
 import run_benchmark
 from bionemo_benchmark.infra.auth_manager import VALID_FEEDBACK_CATEGORIES
 from bionemo_benchmark.server.app import app
+
+sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 

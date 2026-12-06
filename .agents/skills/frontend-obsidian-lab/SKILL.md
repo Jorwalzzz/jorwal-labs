@@ -1,29 +1,34 @@
 ---
 name: frontend-obsidian-lab
-description: "Enforce the Bio-Precision Obsidian Lab design system for bionemo-nim-benchmark UI interfaces: #05070A canvas, #76F5A2 signal green, #5CE1FF bio-cyan, #FF8A4C CPU ember, Space Grotesk / Inter Tight / JetBrains Mono typography with tabular-nums, WCAG 2.2 AA contrast, zero-emoji inline SVG iconography, strictly relative paths (./...), and 1440x900 / 390x844 responsive viewport verification."
+description: "Enforce the Precision Scientific Workbench design system for bionemo-nim-benchmark UI interfaces: restrained neutral surface stepping, muted semantic accents without neon glows, anti-AI-slop layout guardrails, Space Grotesk / Inter Tight / JetBrains Mono typography with tabular-nums, WCAG 2.2 AA contrast, zero-emoji inline SVG iconography, strictly relative paths (./...), and 1440x900 / 390x844 responsive viewport verification."
 ---
 
-# Bio-Precision Obsidian Lab Design System
+# Precision Scientific Workbench Design System
 
 This skill governs all frontend interface development, styling, and visual audit procedures for `index.html`, `cockpit.html`, and custom UI components within the `bionemo-nim-benchmark` project.
 
 ## 1. Color Palette Tokens
 
-The UI strictly adheres to the dark, high-contrast "Obsidian Lab" palette:
+The UI adheres to a restrained, publication-grade neutral palette (90% neutral ink/surface, 10% semantic accent). Avoid neon glows and multi-color rainbow borders:
 
 | Token Name | Hex Code | Semantic Role | Usage Guidance |
 | :--- | :--- | :--- | :--- |
-| **Canvas** | `#05070A` | Deepest Background | Primary `<body>` and full-viewport background |
-| **Surface Dark** | `#0D1117` | Card & Panel Background | Benchmark cards, metric pods, container surfaces |
-| **Surface Elevated** | `#161B22` | Header / Dropdown Surface | Sticky navbars, active tabs, modal dialogues |
-| **Surface Alt** | `#101620` | Sub-panel / Data Table Rows | Alternating data rows, terminal consoles, code pods |
-| **Border Slate** | `#30363D` | Default Structural Borders | Outer card borders, table dividers, card boundaries |
-| **Signal Green** | `#76F5A2` | Bio / NIM / Measured Data | GPU inference speeds, passing tests, measured metrics |
-| **Signal Green Dark** | `#10B981` | Accent Green / Badges | Solid measured badges, speedup highlights |
-| **Bio Cyan** | `#5CE1FF` | Interactive / Structure / Active | 3D viewer toggles, active filter tabs, primary CTA links |
-| **CPU Ember** | `#FF8A4C` | Baseline / Warning / Illustrative | CPU latency bars, projected figures, illustrative badges |
-| **Text Primary** | `#F0F6FC` | High-contrast Heading / Ink | Card headings, headline numbers, bold labels |
-| **Text Secondary** | `#8B949E` | Muted Subtext / Metadata | Unit labels, timestamps, benchmark descriptions |
+| **Canvas** | `#090B0E` (Light: `#F8FAFC`) | Deepest Background | Primary `<body>` and full-viewport background |
+| **Surface** | `#101318` (Light: `#FFFFFF`) | Card & Panel Background | Benchmark panels, workspace panes, tables |
+| **Surface Elevated** | `#161A22` (Light: `#F1F5F9`) | Header / Active Surface | Flush sticky headers, active tabs, dialogs |
+| **Border Hairline** | `#232833` (Light: `#E2E8F0`) | Structural Borders | Crisp 1px panel dividers and table rules |
+| **Signal Green** | `#10B981` / `#34D399` | Measured GPU / NIM Data | Measured badges, GPU bars, primary actions (no text/box neon glow) |
+| **Bio Cyan** | `#38BDF8` (Light: `#0284C7`) | Interactive Focus & Links | Active tabs, focus rings, secondary technical links |
+| **CPU Ember** | `#F59E0B` / `#D97706` | Baseline / Illustrative | CPU baseline bars, dashed illustrative badges |
+| **Text Primary** | `#F1F5F9` (Light: `#0F172A`) | High-contrast Ink | Headings, table figures, labels |
+| **Text Secondary** | `#94A3B8` (Light: `#475569`) | Muted Metadata | Units, citations, benchmark notes |
+
+## 1b. Anti-AI-Slop Architectural Guardrails (Mandatory)
+- **No Decorative Noise:** Never add ambient radial blooms (`.ambient-bloom`), film grain overlays, background hero grids, or neon `box-shadow` glows.
+- **Flush Architectural Navigation:** Use a full-width, flush top bar with a `1px` bottom border—never a floating centered pill navbar.
+- **Editorial Copy & Hierarchy:** Never use `01` + `Title // Subtitle` slash headings or repeat the same headline statistic across consecutive bands. Lead with concise scientific specs and data-dense tables/charts.
+- **Non-Blocking Workspace:** Never auto-open onboarding/tour modals on initial page load; expose them via an explicit header button. Ensure status banners and action buttons use non-overlapping flex/grid layouts with `min-width: 0`.
+- **Native OS Cursor:** Never override the pointer with custom SVG reticle cursors.
 
 ## 2. Typography & Numeric Precision
 - **Display & Headings:** `Space Grotesk`, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif. Used for headline titles, hero statistics, section headers.

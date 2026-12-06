@@ -74,8 +74,7 @@
 
 .pipeline-node-card.stage-amber:hover,
 .pipeline-node-card.stage-amber.active {
-  border-color: #F59E0B;
-  box-shadow: 0 0 16px rgba(245, 158, 11, 0.2);
+  border-color: var(--color-amber-warn);
 }
 
 .node-stage-numeral {
@@ -413,7 +412,7 @@
   flex-direction: column;
   gap: 0.75rem;
   text-decoration: none;
-  transition: all 0.2s ease;
+  transition: transform 0.2s ease, border-color 0.2s ease;
 }
 
 .deliverable-card:hover {

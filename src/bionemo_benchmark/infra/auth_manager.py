@@ -13,6 +13,7 @@ Provides:
 from __future__ import annotations
 
 import base64
+import contextlib
 import datetime
 import hashlib
 import hmac
@@ -451,10 +452,8 @@ class AuthManager:
                                 )
                             conn.execute("COMMIT")
                     except Exception as exc:
-                        try:
+                        with contextlib.suppress(sqlite3.Error):
                             conn.execute("ROLLBACK")
-                        except sqlite3.Error:
-                            pass
                         logger.warning("Legacy auth JSON migration skipped: %s", exc)
 
                 fb_count = conn.execute("SELECT COUNT(*) FROM feedback_submissions").fetchone()[0]
@@ -495,10 +494,8 @@ class AuthManager:
                                 )
                             conn.execute("COMMIT")
                     except Exception as exc:
-                        try:
+                        with contextlib.suppress(sqlite3.Error):
                             conn.execute("ROLLBACK")
-                        except sqlite3.Error:
-                            pass
                         logger.warning("Legacy feedback JSON migration skipped: %s", exc)
             finally:
                 conn.close()
@@ -546,10 +543,8 @@ class AuthManager:
                 )
                 conn.execute("COMMIT")
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()
@@ -668,10 +663,8 @@ class AuthManager:
                     )
                 conn.execute("COMMIT")
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()
@@ -693,10 +686,8 @@ class AuthManager:
                 conn.execute("COMMIT")
                 return int(row["token_version"]) if row else 0
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()
@@ -723,10 +714,8 @@ class AuthManager:
                 conn.execute("COMMIT")
                 return cur.rowcount > 0
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()
@@ -749,10 +738,8 @@ class AuthManager:
                 conn.execute("COMMIT")
                 return cur.rowcount > 0
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()
@@ -858,8 +845,10 @@ class AuthManager:
         is_valid, msg, _, _ = validate_email_address(email_clean)
         if not is_valid:
             return False, None, msg
-        if not password or len(password) < 6:
-            return False, None, "Password must be at least 6 characters."
+        if not password or len(password) < 8:
+            return False, None, "Password must be at least 8 characters."
+        if not any(ch.isalpha() for ch in password) or not any(ch.isdigit() for ch in password):
+            return False, None, "Password must include at least one letter and one number."
 
         canon = canonicalize_email(email_clean)
         user_id = f"user-{secrets.token_hex(8)}"
@@ -907,16 +896,12 @@ class AuthManager:
                 )
                 conn.execute("COMMIT")
             except sqlite3.IntegrityError:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 return False, None, "An account with this email already exists."
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()
@@ -1170,10 +1155,8 @@ class AuthManager:
                     reservation_id=reservation_id,
                 )
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()
@@ -1212,10 +1195,8 @@ class AuthManager:
                 conn.execute("COMMIT")
                 return True
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()
@@ -1239,10 +1220,8 @@ class AuthManager:
                 conn.execute("COMMIT")
                 return cur.rowcount > 0
             except Exception:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 raise
             finally:
                 conn.close()
@@ -1322,10 +1301,8 @@ class AuthManager:
                 )
                 conn.execute("COMMIT")
             except Exception as exc:
-                try:
+                with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                except sqlite3.Error:
-                    pass
                 return False, {}, f"Failed to record feedback: {exc}"
             finally:
                 conn.close()
@@ -1346,6 +1323,43 @@ class AuthManager:
                     ORDER BY timestamp DESC
                     """,
                     (user_id,),
+                ).fetchall()
+            finally:
+                conn.close()
+
+        return [
+            {
+                "id": row["feedback_id"],
+                "feedback_id": row["feedback_id"],
+                "timestamp": row["timestamp"],
+                "user_id": row["user_id"],
+                "email": row["email"],
+                "full_name": row["full_name"],
+                "organization": row["organization"],
+                "category": row["category"],
+                "rating": row["rating"],
+                "comments": row["comments"],
+                "target_complex": row["target_complex"],
+                "client_ip": row["client_ip"],
+            }
+            for row in rows
+        ]
+
+    def get_all_feedback(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Retrieve recent feedback submissions across all researchers for owner review."""
+        safe_limit = max(1, min(int(limit), 500))
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    """
+                    SELECT feedback_id, user_id, email, full_name, organization,
+                           category, rating, comments, target_complex, client_ip, timestamp
+                    FROM feedback_submissions
+                    ORDER BY timestamp DESC
+                    LIMIT ?
+                    """,
+                    (safe_limit,),
                 ).fetchall()
             finally:
                 conn.close()

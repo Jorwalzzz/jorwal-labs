@@ -68,11 +68,12 @@ class StageProvenance(BaseModel):
                 raise ValueError(
                     f"Stage '{self.stage_name}' marked FALLBACK requires a non-empty fallback_reason."
                 )
-        elif self.status == StageStatus.MOCK:
-            if self.nim_request_id is not None or self.http_status is not None:
-                raise ValueError(
-                    f"Stage '{self.stage_name}' marked MOCK cannot carry live nim_request_id or http_status."
-                )
+        elif self.status == StageStatus.MOCK and (
+            self.nim_request_id is not None or self.http_status is not None
+        ):
+            raise ValueError(
+                f"Stage '{self.stage_name}' marked MOCK cannot carry live nim_request_id or http_status."
+            )
         return self
 
 

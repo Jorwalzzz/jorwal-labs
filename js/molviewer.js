@@ -402,7 +402,7 @@ async function init() {
   mobileGuardEl = document.getElementById('mobile-touch-guard');
   mobileExitBtn = document.getElementById('btn-mobile-exit-3d');
 
-  containerEl.innerHTML = '';
+  containerEl.replaceChildren();
   viewer = $3Dmol.createViewer(containerEl, {
     backgroundColor: getThemeCanvasColor(),
     antialias: true,

@@ -16,7 +16,7 @@ from bionemo_benchmark.infra.owner_security import (
     OwnerPolicy,
     owner_security_manager,
 )
-from bionemo_benchmark.server.serializers import verify_request_origin
+from bionemo_benchmark.server.serializers import auth_manager, verify_request_origin
 
 logger = logging.getLogger("OwnerRoutes")
 router: APIRouter = APIRouter(prefix="/api/owner", tags=["Owner Access"])
@@ -151,3 +151,22 @@ def owner_logout(request: Request) -> Response:
     resp = JSONResponse(content={"success": True, "message": "Owner session cleared."})
     resp.delete_cookie(key=OWNER_COOKIE_NAME, path="/", httponly=True, samesite="strict")
     return resp
+
+
+@router.get("/feedback")
+def owner_list_feedback(
+    request: Request,
+    limit: int = 100,
+    policy: OwnerPolicy = Depends(get_trial_policy),
+) -> Response:
+    """Lists all researcher feedback submissions for authenticated localhost owner."""
+    if not policy.is_owner:
+        return JSONResponse(
+            status_code=403,
+            content={
+                "error": "OWNER_REQUIRED",
+                "message": "Owner Access Mode authentication required.",
+            },
+        )
+    items = auth_manager.get_all_feedback(limit=limit)
+    return JSONResponse({"feedback": items, "count": len(items)})

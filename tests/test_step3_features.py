@@ -11,7 +11,9 @@ import socketserver
 import threading
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+import pytest
+
+sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 

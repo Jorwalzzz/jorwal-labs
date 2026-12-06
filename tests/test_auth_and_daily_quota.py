@@ -22,7 +22,7 @@ def auth_mgr():
 class TestAuthManager:
     def test_default_evaluator_account_exists(self, auth_mgr):
         """Default evaluator account is auto-provisioned."""
-        ok, res, msg = auth_mgr.authenticate_user("evaluator@bionemo.org", "DemoResearcher2026!")
+        ok, res, _msg = auth_mgr.authenticate_user("evaluator@bionemo.org", "DemoResearcher2026!")
         assert ok is True
         assert res["email"] == "evaluator@bionemo.org"
         assert res["quota"]["daily_limit"] == 5
@@ -30,7 +30,7 @@ class TestAuthManager:
 
     def test_user_registration_and_login(self, auth_mgr):
         """Standard researcher registration and login flow."""
-        ok, user, msg = auth_mgr.register_user(
+        ok, user, _msg = auth_mgr.register_user(
             email="dr.curie@radium.org",
             password="StrongPassword123!",
             full_name="Marie Curie",
@@ -60,10 +60,10 @@ class TestAuthManager:
         assert "already exists" in msg.lower()
 
     def test_invalid_password_rejected(self, auth_mgr):
-        """Passwords under 6 characters are rejected."""
+        """Passwords under 8 characters are rejected."""
         ok, _, msg = auth_mgr.register_user("valid@email.com", "123")
         assert ok is False
-        assert "at least 6 characters" in msg
+        assert "at least 8 characters" in msg
 
     def test_invalid_email_format_rejected(self, auth_mgr):
         """Malformed email strings are rejected."""
@@ -73,7 +73,7 @@ class TestAuthManager:
 
     def test_5_runs_quota_consumption(self, auth_mgr):
         """User can execute exactly 5 runs; the 6th run is denied."""
-        ok, user, _ = auth_mgr.register_user("tester@bionemo.org", "TestPass123!")
+        _ok, user, _ = auth_mgr.register_user("tester@bionemo.org", "TestPass123!")
         uid = user["user_id"]
 
         # Consume 5 runs
@@ -97,7 +97,7 @@ class TestAuthManager:
         Advancing timestamp past 3:00 PM IST (09:30 UTC) automatically
         resets the quota back to 5 runs without data loss.
         """
-        ok, user, _ = auth_mgr.register_user("rollover@bionemo.org", "TestPass123!")
+        _ok, user, _ = auth_mgr.register_user("rollover@bionemo.org", "TestPass123!")
         uid = user["user_id"]
 
         # Base timestamp: 2026-11-01 14:00:00 IST (08:30:00 UTC) -> 1 hour before reset

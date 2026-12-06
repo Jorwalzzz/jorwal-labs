@@ -160,7 +160,7 @@ class TestCockpitScientificIntegrityPlaywright:
     """Browser-level verification of clean idle launch state, target isolation, and receipt modal."""
 
     def test_browser_clean_idle_state_and_receipt_modal(self, live_server_url):
-        from playwright.sync_api import sync_playwright
+        sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)

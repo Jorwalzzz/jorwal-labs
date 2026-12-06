@@ -192,7 +192,7 @@ async def api_redock(request: Request) -> Any:
     if auth_err is not None:
         return auth_err
 
-    session_id, signed_token, fp_hash, client_ip, _ = get_client_identifiers(request)
+    session_id, _signed_token, fp_hash, client_ip, _ = get_client_identifiers(request)
     usage = trial_limiter.check_usage(session_id, fp_hash, client_ip)
     if usage.get("is_locked", False):
         if reservation_id:
@@ -461,7 +461,7 @@ async def api_resistance_evolve(request: Request) -> Response:
     if auth_err is not None:
         return auth_err
 
-    session_id, signed_token, fp_hash, client_ip, _ = get_client_identifiers(request)
+    session_id, _signed_token, fp_hash, client_ip, _ = get_client_identifiers(request)
     usage = trial_limiter.check_usage(session_id, fp_hash, client_ip)
     if usage.get("is_locked", False):
         if reservation_id:

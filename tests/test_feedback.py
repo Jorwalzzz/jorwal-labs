@@ -88,15 +88,15 @@ class TestFeedbackSubmissions:
 
     def test_rating_clamped_between_1_and_5(self, auth_mgr):
         """Ratings below 1 or above 5 are safely clamped."""
-        ok, user, _ = auth_mgr.register_user("eval@mit.edu", "Secret1234!")
+        _ok, user, _ = auth_mgr.register_user("eval@mit.edu", "Secret1234!")
         uid = user["user_id"]
 
-        ok, entry_high, _ = auth_mgr.submit_feedback(
+        _ok, entry_high, _ = auth_mgr.submit_feedback(
             user_id=uid, category="General", rating=10, comments="Superb"
         )
         assert entry_high["rating"] == 5
 
-        ok, entry_low, _ = auth_mgr.submit_feedback(
+        _ok, entry_low, _ = auth_mgr.submit_feedback(
             user_id=uid, category="General", rating=-2, comments="Sub-par"
         )
         assert entry_low["rating"] == 1

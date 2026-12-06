@@ -12,7 +12,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+import pytest
+
+sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -31,7 +33,7 @@ def _wait_for_health(base_url: str, timeout_s: float = 15.0) -> dict[str, object
             with urllib.request.urlopen(f"{base_url}/api/health", timeout=2.0) as resp:  # nosec B310
                 if resp.status == 200:
                     return json.loads(resp.read().decode("utf-8"))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             last_err = exc
         time.sleep(0.25)
     raise RuntimeError(f"Live FastAPI server failed health check within {timeout_s}s: {last_err}")
@@ -53,7 +55,7 @@ def test_live_fastapi_cockpit_e2e() -> None:
     env["DISABLE_TRIAL_LIMIT"] = "true"
     env["USE_MOCK"] = "true"
 
-    proc = subprocess.Popen(  # noqa: S603
+    proc = subprocess.Popen(
         [
             sys.executable,
             "-m",

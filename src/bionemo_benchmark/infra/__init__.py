@@ -9,10 +9,10 @@ from bionemo_benchmark.infra.security_sentinel import (
 from bionemo_benchmark.infra.trial_limiter import TrialLimiter
 
 __all__ = [
-    "SwarmMessageBus",
     "BiosecurityScreener",
     "SafeSanitizer",
     "SecretScrubber",
+    "SwarmMessageBus",
     "TokenBucketRateLimiter",
     "TrialLimiter",
 ]

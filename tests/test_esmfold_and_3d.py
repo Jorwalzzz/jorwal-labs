@@ -45,7 +45,7 @@ def test_scout_target_auto_routes_sequence():
     scout = TargetScoutAgent(mock=True)
     seq = "MTEYKLVVVGAGDVGKSALTIQLIQNHFVDEYDPTIEDSYRKQVVIDGETCLLDILDTAGQEEYSAM"
 
-    profile, msg = scout.scout_target(seq)
+    profile, _msg = scout.scout_target(seq)
     assert profile.is_esmfold is True
     assert profile.mean_plddt > 0.0
     assert len(profile.pdb_text) > 500

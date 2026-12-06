@@ -120,12 +120,11 @@ export async function probeBackendHealth(timeoutMs = 1500, force = false) {
   }
 
   _probePromise = (async () => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const signal = AbortSignal.timeout(timeoutMs);
     try {
       const headRes = await fetch('./cockpit.html', {
         method: 'HEAD',
-        signal: controller.signal
+        signal
       });
       if ((headRes.headers.get('X-BioNeMo-Backend') || '').toLowerCase() !== 'fastapi') {
         _cachedBackendUp = false;
@@ -135,7 +134,7 @@ export async function probeBackendHealth(timeoutMs = 1500, force = false) {
       const res = await fetch('./api/health', {
         method: 'GET',
         headers: { Accept: 'application/json' },
-        signal: controller.signal
+        signal
       });
       if (!res.ok) {
         _cachedBackendUp = false;
@@ -151,7 +150,6 @@ export async function probeBackendHealth(timeoutMs = 1500, force = false) {
       _cachedBackendHealth = null;
       return false;
     } finally {
-      clearTimeout(timer);
       _probePromise = null;
     }
   })();

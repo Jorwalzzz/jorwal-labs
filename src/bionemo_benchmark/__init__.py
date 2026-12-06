@@ -10,9 +10,9 @@ from bionemo_benchmark.core.pipeline import BenchmarkPipeline
 from bionemo_benchmark.domain.pdb_utils import fetch_rcsb_pdb, resolve_protein_structure
 
 __all__ = [
-    "NimBioClient",
-    "BenchmarkPipeline",
     "AgenticScientistOrchestrator",
-    "resolve_protein_structure",
+    "BenchmarkPipeline",
+    "NimBioClient",
     "fetch_rcsb_pdb",
+    "resolve_protein_structure",
 ]

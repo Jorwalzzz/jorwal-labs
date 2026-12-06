@@ -50,20 +50,41 @@
   outline-offset: 2px;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { max-width: 100%; overflow-x: hidden; }
-body { font-family: var(--font-sans, 'Inter Tight', sans-serif); background: var(--surface-base); color: var(--color-ink-primary, #e6edf3); min-height: 100vh; position: relative; transition: background-color 0.2s ease, color 0.2s ease; }
+html, body { max-width: 100%; overflow-x: hidden; scroll-padding-top: 4rem; }
+
+@media (pointer: coarse) {
+  button,
+  select,
+  [role="tab"] {
+    min-height: 44px;
+  }
+}
+body { font-family: var(--font-sans, 'Inter Tight', sans-serif); background: var(--surface-base); color: var(--color-ink-primary, #e6edf3); min-block-size: 100dvb; position: relative; transition: background-color 0.2s ease, color 0.2s ease; }
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid CanvasText;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, .btn-cta):active {
+    scale: 0.97;
+  }
+}
+
+@media (forced-colors: active) {
+  .glass,
+  .glass-bright,
+  .lead-card,
+  .modal-card {
+    border: 1px solid CanvasText;
+  }
+}
 body.modal-open { overflow: hidden; }
 
-/* Subtle static ambient backdrop (zero continuous animation) */
+/* Clean, zero-noise instrument canvas */
 body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 60% 40% at 10% 0%, rgba(16, 185, 129, 0.05) 0%, transparent 60%),
-    radial-gradient(ellipse 50% 35% at 90% 20%, rgba(6, 182, 212, 0.04) 0%, transparent 55%);
+  display: none;
 }
 
 h1, h2, h3, h4, .font-heading { font-family: var(--font-display, 'Space Grotesk', sans-serif); }
@@ -80,9 +101,9 @@ h1, h2, h3, h4, .font-heading { font-family: var(--font-display, 'Space Grotesk'
   box-shadow: var(--shadow-surface);
 }
 
-.glow-green { box-shadow: 0 0 12px rgba(16, 185, 129, 0.16); }
-.glow-green-intense { box-shadow: 0 0 18px rgba(16, 185, 129, 0.28); }
-.glow-cyan { box-shadow: 0 0 12px rgba(6, 182, 212, 0.14); }
+.glow-green { box-shadow: none; }
+.glow-green-intense { box-shadow: none; }
+.glow-cyan { box-shadow: none; }
 .text-glow-green { text-shadow: none; }
 .text-glow-cyan { text-shadow: none; }
 .border-glow { border-color: rgba(16, 185, 129, 0.38); }
@@ -102,7 +123,7 @@ h1, h2, h3, h4, .font-heading { font-family: var(--font-display, 'Space Grotesk'
   border-right-color: rgba(118,185,0,0.7);
   animation: agentSpin 0.9s linear infinite;
 }
-.agent-ring.done { background: var(--nvidia-green); box-shadow: 0 0 10px rgba(118,185,0,0.6); }
+.agent-ring.done { background: var(--nvidia-green); }
 .agent-ring.waiting {
   background: rgba(245,158,11,0.2);
   border: 2px solid #f59e0b;
@@ -112,23 +133,13 @@ h1, h2, h3, h4, .font-heading { font-family: var(--font-display, 'Space Grotesk'
 /* Progress bar */
 .progress-fill {
   transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-  background: linear-gradient(90deg, var(--nvidia-green), var(--cyber-cyan));
+  background: var(--color-signal-green);
   position: relative;
   overflow: hidden;
-}
-.progress-fill::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
-  animation: progressShimmer 2s linear infinite;
 }
 
 /* Chart canvas */
 #paretoChart { max-height: 250px; }
-
-/* Scan line overlay for HUD feel */
-.scanlines { background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px); pointer-events: none; }
 
 /* CTA button */
 .btn-cta {
@@ -136,25 +147,11 @@ h1, h2, h3, h4, .font-heading { font-family: var(--font-display, 'Space Grotesk'
   color: var(--color-on-signal);
   position: relative;
   overflow: hidden;
-  box-shadow: var(--shadow-rim);
-}
-.btn-cta::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.18) 50%, transparent 60%);
-  transform: translateX(-100%);
-  pointer-events: none;
+  transition: background-color 150ms ease-out, scale 150ms ease-out;
 }
 .btn-cta:hover {
-  background: linear-gradient(135deg, #8fd600, #5c9800);
-  transform: translateY(-1px);
-  box-shadow: 0 8px 25px rgba(118,185,0,0.4);
+  background: var(--color-signal-green-bright);
 }
-.btn-cta:hover::after {
-  animation: shimmerSweep 0.65s ease forwards;
-}
-.btn-cta:active { transform: translateY(0); }
 
 /* Modal */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 1000; display: flex; align-items: center; justify-content: center; }
@@ -325,24 +322,17 @@ h1, h2, h3, h4, .font-heading { font-family: var(--font-display, 'Space Grotesk'
 @keyframes agentSpin {
   to { transform: rotate(360deg); }
 }
-@keyframes shimmerSweep {
-  to { transform: translateX(100%); }
-}
-@keyframes progressShimmer {
-  0%   { transform: translateX(-100%); }
-  100% { transform: translateX(200%); }
-}
-@keyframes floatY {
-  0%, 100% { transform: translateY(0); }
-  50%       { transform: translateY(-6px); }
-}
-@keyframes scanH {
-  0%   { transform: translateX(-100%); }
-  100% { transform: translateX(200%); }
-}
 @keyframes fadeInUp {
   from { opacity: 0; transform: translateY(12px); }
   to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Scroll stability for workbench panes */
+aside,
+.modal-card,
+#agentLog {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 /* Warm Paper Light Theme Overrides for Cockpit Workstation */
@@ -460,8 +450,21 @@ dialog.modal-dialog {
   border: none;
   background: transparent;
   max-width: 95vw;
-  max-height: 92vh;
+  max-height: 92dvb;
   overflow: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.modal-dialog[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition: opacity 180ms ease-out, transform 180ms ease-out, overlay 180ms allow-discrete, display 180ms allow-discrete;
+  }
+  @starting-style {
+    dialog.modal-dialog[open] {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
 }
 dialog.modal-dialog > .modal-card {
   width: 92vw;

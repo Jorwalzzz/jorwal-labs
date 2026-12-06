@@ -6,7 +6,9 @@
     "gpu_hardware": "NVIDIA H100 80GB SXM5 (TensorRT FP16/FP8 Accelerated)",
     "cpu_hardware": "AMD EPYC 7763 (16 Cores allocated, PyTorch 2.2 / RDKit C++ baseline)",
     "network_latency_included": false,
-    "inference_mode": "Warm container inference, n=5 runs (mean reported)",
+    "is_reference_projection": true,
+    "data_provenance": "Illustrative NVIDIA H100 SXM5 NIM reference profile (non-local hardware projection); local CLI/CI runs record real host CPU baselines and live or fallback NIM telemetry in results/benchmark_summary.csv",
+    "inference_mode": "Reference warm-container profile, n=5 runs (mean reported)",
     "headline_metric": {
       "mean_model_speedup": 54.8,
       "geometric_mean_speedup": 54.1,

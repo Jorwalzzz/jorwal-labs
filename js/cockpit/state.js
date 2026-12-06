@@ -41,13 +41,12 @@ export async function probeBackendHealth(timeoutMs = 1500, force = false) {
   if (_healthProbePromise) return _healthProbePromise;
 
   _healthProbePromise = (async () => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const signal = AbortSignal.timeout(timeoutMs);
     try {
       // Probe static/server header first via HEAD to avoid browser 404 console errors on static servers
       const headRes = await fetch('./cockpit.html', {
         method: 'HEAD',
-        signal: controller.signal
+        signal
       });
       if ((headRes.headers.get('X-BioNeMo-Backend') || '').toLowerCase() !== 'fastapi') {
         isBackendAvailable = false;
@@ -58,7 +57,7 @@ export async function probeBackendHealth(timeoutMs = 1500, force = false) {
       const res = await fetch('./api/health', {
         method: 'GET',
         headers: { 'Accept': 'application/json' },
-        signal: controller.signal
+        signal
       });
       if (!res.ok) {
         isBackendAvailable = false;
@@ -71,7 +70,6 @@ export async function probeBackendHealth(timeoutMs = 1500, force = false) {
       isBackendAvailable = false;
       backendHealth = null;
     } finally {
-      clearTimeout(timer);
       hasProbedBackend = true;
       isLocalServer = isLoopbackHost && isBackendAvailable;
       state.isBackendAvailable = isBackendAvailable;

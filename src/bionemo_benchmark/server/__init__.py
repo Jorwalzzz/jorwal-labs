@@ -14,11 +14,11 @@ from bionemo_benchmark.server.serializers import (
 
 __all__ = [
     "app",
-    "main",
     "client_ip",
+    "gate_run",
+    "get_authenticated_user",
+    "get_hardware_speedup_benchmark",
+    "main",
     "sanitize_target_query",
     "verify_request_origin",
-    "get_authenticated_user",
-    "gate_run",
-    "get_hardware_speedup_benchmark",
 ]

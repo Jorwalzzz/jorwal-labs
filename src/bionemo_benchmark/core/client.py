@@ -57,7 +57,7 @@ NVCF_STATUS_BASE_URL = "https://api.nvcf.nvidia.com/v2/nvcf/pexec/status"
 _NVCF_REQID_RE = re.compile(r"^[A-Za-z0-9\-_.]{1,128}$")
 
 
-@dataclass
+@dataclass(slots=True)
 class LatencyProfile:
     """Latency metrics breakdown in milliseconds."""
 
@@ -67,9 +67,10 @@ class LatencyProfile:
     status_code: int = 200
     retries_count: int = 0
     request_id: str | None = None
+    latency_source: str = "unknown"
 
 
-@dataclass
+@dataclass(slots=True)
 class ESM2Response:
     """Standardized response from ESM-2 embedding endpoint."""
 
@@ -82,7 +83,7 @@ class ESM2Response:
     raw_response: dict[str, Any] = field(default_factory=dict)
 
 
-@dataclass
+@dataclass(slots=True)
 class DiffDockPose:
     """A predicted molecular docking pose and affinity."""
 
@@ -93,7 +94,7 @@ class DiffDockPose:
     sdf_data: str | None = None
 
 
-@dataclass
+@dataclass(slots=True)
 class DiffDockResponse:
     """Standardized response from DiffDock docking endpoint."""
 
@@ -106,7 +107,7 @@ class DiffDockResponse:
     raw_response: dict[str, Any] = field(default_factory=dict)
 
 
-@dataclass
+@dataclass(slots=True)
 class GenMolResponse:
     """Standardized response from NVIDIA NIM GenMol generative chemistry endpoint."""
 
@@ -118,7 +119,7 @@ class GenMolResponse:
     raw_response: dict[str, Any] = field(default_factory=dict)
 
 
-@dataclass
+@dataclass(slots=True)
 class Boltz2Response:
     """Standardized response from NVIDIA NIM Boltz-2 biomolecular co-folding endpoint."""
 
@@ -268,6 +269,7 @@ class NimBioClient:
                             network_overhead_ms=round(total_latency_ms, 2),
                             status_code=resp.status_code,
                             retries_count=attempt,
+                            latency_source="http_429_exhausted",
                         )
 
                     retry_after_hdr = resp.headers.get("Retry-After")
@@ -289,6 +291,7 @@ class NimBioClient:
                     continue
 
                 server_inference_ms = None
+                latency_source = "estimated_75_25_fallback"
                 for hdr_key in [
                     "x-inference-time",
                     "nv-latency-ms",
@@ -297,6 +300,7 @@ class NimBioClient:
                     if hdr_key in resp.headers:
                         try:
                             server_inference_ms = float(resp.headers[hdr_key])
+                            latency_source = f"header:{hdr_key}"
                             break
                         except (ValueError, TypeError):
                             pass
@@ -321,6 +325,7 @@ class NimBioClient:
                     status_code=resp.status_code,
                     retries_count=attempt,
                     request_id=live_req_id,
+                    latency_source=latency_source,
                 )
                 if resp.status_code == 202:
                     req_id = (
@@ -382,6 +387,7 @@ class NimBioClient:
             network_overhead_ms=round(network_ms, 2),
             status_code=200,
             retries_count=0,
+            latency_source="mock_simulation",
         )
 
         random.seed(hash(clean_seq) % (2**31 - 1))
@@ -466,6 +472,11 @@ class NimBioClient:
                     resp.status_code,
                     resp.reason,
                 )
+                if _STRICT_MODE or os.environ.get("NIM_BENCHMARK_STRICT", "0").strip() == "1":
+                    raise RuntimeError(
+                        f"NIM ESM-2 API returned HTTP {resp.status_code}. "
+                        "Refusing to return simulated data in STRICT mode (NIM_BENCHMARK_STRICT=1)."
+                    )
                 return self._simulate_esm2_response(clean_seq, seq_len)
 
         except Exception as e:
@@ -495,6 +506,7 @@ class NimBioClient:
             network_overhead_ms=round(net_ms, 2),
             status_code=200,
             retries_count=0,
+            latency_source="mock_simulation",
         )
 
         base_affinity = -7.5 - (hash(ligand_smiles) % 30) / 10.0
@@ -567,6 +579,7 @@ class NimBioClient:
                     status_code=resp.status_code,
                     retries_count=retries_count,
                     request_id=live_req_id,
+                    latency_source="nvcf_polling_estimated",
                 )
 
         assert last_resp is not None
@@ -578,6 +591,7 @@ class NimBioClient:
             status_code=last_resp.status_code,
             retries_count=retries_count,
             request_id=req_id,
+            latency_source="nvcf_polling_timeout",
         )
 
     def _simulate_genmol_response(self, smiles: str, num_molecules: int) -> GenMolResponse:
@@ -595,6 +609,7 @@ class NimBioClient:
                 network_overhead_ms=7.4,
                 status_code=200,
                 retries_count=0,
+                latency_source="mock_simulation",
             ),
             model="nvidia/genmol",
             is_mock=True,
@@ -687,6 +702,7 @@ class NimBioClient:
                 network_overhead_ms=9.0,
                 status_code=200,
                 retries_count=0,
+                latency_source="mock_simulation",
             ),
             model="mit/boltz2",
             is_mock=True,
@@ -802,7 +818,13 @@ class NimBioClient:
                     break
 
         if not pdb_text or not pdb_text.strip():
-            # Generate synthetic CA atom backbone if no PDB provided
+            strict = _STRICT_MODE or os.environ.get("NIM_BENCHMARK_STRICT", "0").strip() == "1"
+            if strict:
+                raise RuntimeError(
+                    "Strict mode (NIM_BENCHMARK_STRICT=1) requires a valid 3D protein_pdb "
+                    "for DiffDock; refusing synthetic 1D CA backbone fallback."
+                )
+            # Generate synthetic CA atom backbone if no PDB provided (non-strict fallback only)
             lines = []
             clean_seq = self.validate_protein_sequence(protein_sequence)
             for i, aa in enumerate(clean_seq[:100], start=1):

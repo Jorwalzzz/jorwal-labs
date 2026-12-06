@@ -219,7 +219,7 @@ def test_nvidia_multigpu_scaling_endpoint(client):
     assert len(data["scaling_nodes"]) == 4
 
     # Verify linear-like scaling at 8 GPUs
-    eight_gpu = [n for n in data["scaling_nodes"] if n["gpu_count"] == 8][0]
+    eight_gpu = next(n for n in data["scaling_nodes"] if n["gpu_count"] == 8)
     assert eight_gpu["scaling_factor"] >= 7.0
     assert eight_gpu["efficiency_pct"] >= 90.0
 
