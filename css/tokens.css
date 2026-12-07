@@ -83,10 +83,10 @@
   --ambient-bloom-secondary: radial-gradient(circle 500px at 80% 25%, light-dark(rgba(2, 132, 199, 0.04), rgba(92, 225, 255, 0.06)), transparent 55%);
 
   /* Typography System */
-  --font-display: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-sans: 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Instrument Sans', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-body: var(--font-sans);
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Scale Contrast (3 body steps below hero + display hero) */
   --text-hero-numeral: clamp(5rem, 12vw, 11rem);
@@ -148,7 +148,8 @@
   content: '';
   width: 5px;
   height: 5px;
-  border-radius: 50%;
+  border-radius: 1px;
+  transform: rotate(45deg);
   background: currentColor;
 }
 

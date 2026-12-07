@@ -692,12 +692,11 @@ export class ClientAuthManager {
       `;
     } else {
       const shortEmail = this.user.email.length > 20 ? this.user.email.substring(0, 18) + '...' : this.user.email;
-      const pillColor = quota.runs_remaining > 0 ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-red-500/15 text-red-300 border-red-500/40 animate-pulse';
+      const pillColor = quota.runs_remaining > 0 ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-red-500/15 text-red-300 border-red-500/40';
 
       container.innerHTML = `
         <div class="flex items-center gap-2">
           <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs font-mono text-gray-300">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
             <span title="${escapeHtml(this.user.email)}">${escapeHtml(shortEmail)}</span>
           </div>
 
@@ -895,7 +894,8 @@ export async function runDiscovery() {
   document.getElementById('leadsContainer').innerHTML = '<div class="text-center text-gray-600 text-xs py-4">Preparing autonomous discovery pipeline...</div>';
   resetAgents();
   document.getElementById('progressBar').style.width = '5%';
-  document.getElementById('streamDot').style.background = '#10B981';
+  const streamDotStart = document.getElementById('streamDot');
+  if (streamDotStart) streamDotStart.style.background = '#10B981';
   document.getElementById('runBtn').disabled = true;
   document.getElementById('runLabel').textContent = 'Running Pipeline...';
 
@@ -927,7 +927,8 @@ export async function runDiscovery() {
 
       if (res.status === 401) {
         authBlocked = true;
-        document.getElementById('streamDot').style.background = '#ef4444';
+        const streamDot401 = document.getElementById('streamDot');
+        if (streamDot401) streamDot401.style.background = '#ef4444';
         openAuthModal('Session authentication required before launching a discovery run.');
         return;
       }
@@ -935,7 +936,8 @@ export async function runDiscovery() {
       if (res.status === 403 || res.status === 429) {
         authBlocked = true;
         const errData = await res.json().catch(() => ({}));
-        document.getElementById('streamDot').style.background = '#ef4444';
+        const streamDot429 = document.getElementById('streamDot');
+        if (streamDot429) streamDot429.style.background = '#ef4444';
         updateTrialUI({ runs_used: errData.runs_used || 5, runs_remaining: 0, is_locked: true, max_runs: 5 });
         showToast(errData.message || 'Daily quota limit exceeded.');
         return;
@@ -1351,7 +1353,8 @@ export async function runDiscovery() {
   } catch (err) {
     if (err && err.name === 'AbortError') return;
     console.error('Autonomous Discovery Execution Error:', err);
-    document.getElementById('streamDot').style.background = '#ef4444';
+    const streamDotErr = document.getElementById('streamDot');
+    if (streamDotErr) streamDotErr.style.background = '#ef4444';
     document.getElementById('leadsContainer').innerHTML = `<div class="p-4 rounded-xl bg-red-950/30 border border-red-500/30 text-xs text-red-300 text-center">Discovery execution failed: ${escapeHtml(err.message || 'Server error')}. Click Retry to run again.</div>`;
     showToast(`Discovery error: ${err.message || 'Execution failed'}`);
   } finally {

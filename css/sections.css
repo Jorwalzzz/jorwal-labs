@@ -205,17 +205,18 @@
   color: var(--color-ink-primary);
 }
 
-.track-indicator-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.track-indicator-swatch {
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
+  display: inline-block;
 }
 
-.dot-cpu {
+.swatch-cpu {
   background: var(--color-ember-cpu);
 }
 
-.dot-gpu {
+.swatch-gpu {
   background: var(--color-signal-green);
 }
 

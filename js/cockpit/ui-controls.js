@@ -653,7 +653,6 @@ export function selectLead(i) {
       <div class="rounded-xl overflow-hidden border border-surface-border bg-surface-card relative">
         <div class="p-2 border-b border-surface-border flex items-center justify-between bg-surface-elevated">
           <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
             <span class="text-[10px] font-bold font-mono text-cyan-300">3D Docked Complex</span>
           </div>
           <div class="flex items-center gap-1">
@@ -666,8 +665,8 @@ export function selectLead(i) {
         <div id="molViewer3D" style="width: 100%; height: 210px; position: relative;"></div>
         <div class="p-1.5 bg-surface-elevated border-t border-surface-border flex items-center justify-between text-[9px] text-gray-400">
           <div class="flex items-center gap-2">
-            <span><span class="inline-block w-1.5 h-1.5 rounded-full bg-cyan-400"></span> Pocket</span>
-            <span><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Pose</span>
+            <span><span class="inline-block w-2.5 h-0.5 align-middle bg-cyan-400"></span> Pocket</span>
+            <span><span class="inline-block w-2.5 h-0.5 align-middle bg-emerald-400"></span> Pose</span>
           </div>
           <span id="viewer3dBadge" class="font-mono text-emerald-400 font-bold">DiffDock 3D</span>
         </div>
@@ -1067,7 +1066,7 @@ export function updateProvenanceBanner(provenance) {
   const isLive = provenance && provenance.mode === 'LIVE_NVIDIA_NIM';
   if (isLive) {
     banner.className = 'px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/30 flex items-center justify-between gap-3 text-xs font-mono min-w-0';
-    if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+    if (dot) dot.className = 'hidden';
     if (badge) {
       badge.className = 'font-semibold text-emerald-400 truncate min-w-0';
       badge.textContent = 'LIVE · NVIDIA NIM BACKEND';
@@ -1080,7 +1079,7 @@ export function updateProvenanceBanner(provenance) {
     }
   } else {
     banner.className = 'px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between gap-3 text-xs font-mono min-w-0';
-    if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+    if (dot) dot.className = 'hidden';
     if (badge) {
       badge.className = 'font-semibold text-amber-400 truncate min-w-0';
       badge.textContent = 'OFFLINE DEMO · CLIENT SIMULATION (NOT LIVE NIM)';

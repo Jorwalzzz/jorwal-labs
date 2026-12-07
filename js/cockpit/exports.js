@@ -793,7 +793,7 @@ export async function runResistanceStressTest() {
   const statusBadge = document.getElementById('resStatusBadge');
   if (statusBadge) {
     statusBadge.textContent = 'COMPUTING...';
-    statusBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 animate-pulse';
+    statusBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300';
   }
 
   try {

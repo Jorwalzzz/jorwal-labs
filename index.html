@@ -30,7 +30,7 @@
   <!-- Preconnect & Font Stylesheets (Non-Blocking) -->
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"/>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Instrument+Sans:wght@500;600;700&display=swap"/>
 
   <!-- Pre-Paint Theme Initializer (Synchronous Classic Script, Zero FOUC) -->
   <script src="./js/theme-init.js"></script>
@@ -239,7 +239,6 @@
               <div class="race-track">
                 <div class="track-header">
                   <div class="track-label">
-                    <span class="track-indicator-dot dot-cpu"></span>
                     <span>AMD EPYC 7763 (16 Cores Pinned)</span>
                   </div>
                   <span id="timer-cpu" class="track-timer">68.40s / 68.40s</span>
@@ -254,7 +253,6 @@
               <div class="race-track">
                 <div class="track-header">
                   <div class="track-label">
-                    <span class="track-indicator-dot dot-gpu"></span>
                     <span>NVIDIA H100 80GB SXM5 NIM (TensorRT)</span>
                   </div>
                   <span id="timer-gpu" class="track-timer" style="color:var(--color-signal-green);">1.15s / 1.15s</span>
@@ -344,11 +342,11 @@
           </div>
           <div class="chart-legend">
             <div class="chart-legend-item">
-              <span class="track-indicator-dot dot-gpu"></span>
+              <span class="track-indicator-swatch swatch-gpu"></span>
               <span>NVIDIA H100 NIM (FP16/FP8)</span>
             </div>
             <div class="chart-legend-item">
-              <span class="track-indicator-dot dot-cpu"></span>
+              <span class="track-indicator-swatch swatch-cpu"></span>
               <span>AMD EPYC 7763 (16-Core CPU)</span>
             </div>
           </div>
@@ -809,10 +807,9 @@
 
       <!-- Horizontal Telemetry Conduits & Node Grid -->
       <div class="pipeline-flow-container">
-        <!-- Connecting SVG Conduits with Bioluminescent Pulse -->
+        <!-- Connecting SVG Conduits -->
         <svg class="pipeline-conduit-svg" viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true">
           <line x1="50" y1="12" x2="950" y2="12" class="conduit-line" />
-          <circle cx="50" cy="12" r="4.5" class="pulse-ball" />
         </svg>
 
         <!-- 5 Interactive Stage Nodes -->

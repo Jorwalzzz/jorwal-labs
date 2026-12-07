@@ -76,14 +76,14 @@ export function renderPareto() {
         scales: {
           x: {
             title: { display: true, text: 'Binding Affinity ΔG (kcal/mol)', color: '#6b7280', font: { size: 10 } },
-            ticks: { color: '#6b7280', font: { size: 10, family: 'JetBrains Mono' } },
+            ticks: { color: '#6b7280', font: { size: 10, family: 'IBM Plex Mono' } },
             grid: { color: 'rgba(33,38,45,0.8)' },
             min: -14,
             max: -6
           },
           y: {
             title: { display: true, text: 'QED Score', color: '#6b7280', font: { size: 10 } },
-            ticks: { color: '#6b7280', font: { size: 10, family: 'JetBrains Mono' } },
+            ticks: { color: '#6b7280', font: { size: 10, family: 'IBM Plex Mono' } },
             grid: { color: 'rgba(33,38,45,0.8)' },
             min: 0,
             max: 1
@@ -126,7 +126,7 @@ export function renderPareto() {
       responsive: true, maintainAspectRatio: false,
       animation: { duration: 400, easing: 'easeOutCubic' },
       plugins: {
-        legend: { labels: { usePointStyle: true, color: tc.legend, font: { size: 11, family: 'Inter Tight' }, boxWidth: 10 } },
+        legend: { labels: { usePointStyle: true, color: tc.legend, font: { size: 11, family: 'IBM Plex Sans' }, boxWidth: 10 } },
         tooltip: {
           callbacks: {
             label: (ctx) => {
@@ -134,12 +134,12 @@ export function renderPareto() {
               return ` ${d.label}: ΔG=${d.x}, QED=${d.y}`;
             }
           },
-          backgroundColor: tc.tooltipBg, borderColor: tc.tooltipBorder, borderWidth: 1, titleColor: tc.tooltipTitle, bodyColor: tc.tooltipBody, bodyFont: { family: 'JetBrains Mono', size: 11 }
+          backgroundColor: tc.tooltipBg, borderColor: tc.tooltipBorder, borderWidth: 1, titleColor: tc.tooltipTitle, bodyColor: tc.tooltipBody, bodyFont: { family: 'IBM Plex Mono', size: 11 }
         }
       },
       scales: {
-        x: { title: { display: true, text: 'Binding Affinity ΔG (kcal/mol)', color: tc.tick, font: { size: 10 } }, ticks: { color: tc.tick, font: { size: 10, family: 'JetBrains Mono' } }, grid: { color: tc.grid } },
-        y: { title: { display: true, text: 'QED Score', color: tc.tick, font: { size: 10 } }, ticks: { color: tc.tick, font: { size: 10, family: 'JetBrains Mono' } }, grid: { color: tc.grid } }
+        x: { title: { display: true, text: 'Binding Affinity ΔG (kcal/mol)', color: tc.tick, font: { size: 10 } }, ticks: { color: tc.tick, font: { size: 10, family: 'IBM Plex Mono' } }, grid: { color: tc.grid } },
+        y: { title: { display: true, text: 'QED Score', color: tc.tick, font: { size: 10 } }, ticks: { color: tc.tick, font: { size: 10, family: 'IBM Plex Mono' } }, grid: { color: tc.grid } }
       }
     }
   });

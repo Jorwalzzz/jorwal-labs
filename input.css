@@ -3,10 +3,10 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Inter Tight", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --font-heading: "Space Grotesk", sans-serif;
-  --font-display: "Space Grotesk", sans-serif;
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-heading: "Instrument Sans", "IBM Plex Sans", sans-serif;
+  --font-display: "Instrument Sans", "IBM Plex Sans", sans-serif;
 
   --color-nvidia-green: #76b900;
   --color-nvidia-bright: #a3e635;
