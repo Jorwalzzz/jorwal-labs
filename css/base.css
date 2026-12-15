@@ -118,6 +118,11 @@ p, .font-sans {
   text-wrap: pretty;
 }
 
+.section-narrative code,
+.matrix-table code {
+  overflow-wrap: anywhere;
+}
+
 /* Strict Tabular Numerals for Scientific Precision */
 .font-mono,
 code,
