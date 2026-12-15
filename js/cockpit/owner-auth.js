@@ -144,10 +144,6 @@ export function renderOwnerHUD(ownerId) {
 
     const badge = document.createElement('div');
     badge.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-mono font-bold shadow-sm';
-    
-    const dot = document.createElement('span');
-    dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
-    badge.appendChild(dot);
 
     const label = document.createElement('span');
     label.textContent = 'OWNER · UNLIMITED';

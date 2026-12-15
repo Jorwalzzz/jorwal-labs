@@ -10,7 +10,9 @@
 <script src="./js/frame-guard.js"></script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>NVIDIA BioNeMo Benchmark Cockpit — Interactive 3D Discovery Studio</title>
+<title>NVIDIA BioNeMo Benchmark Cockpit | 3D Discovery Studio</title>
+<meta name="author" content="Aarav Jorwal (@Jorwalzzz)"/>
+<link rel="author" href="https://github.com/Jorwalzzz"/>
 <meta name="description" content="Interactive 3D molecular cockpit for target-to-lead modeling and benchmarking with NVIDIA BioNeMo NIMs. Built by Aarav Jorwal (@Jorwalzzz)."/>
 <meta property="og:title" content="NVIDIA BioNeMo Benchmark Cockpit"/>
 <meta property="og:description" content="Interactive 3D molecular modeling cockpit for target-to-lead modeling and benchmarking with NVIDIA BioNeMo NIMs."/>
@@ -23,7 +25,7 @@
 <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Instrument+Sans:wght@500;600;700&display=swap" rel="stylesheet"/>
 <script src="./js/theme-init.js"></script>
 <link rel="stylesheet" href="./css/tokens.css?v=20261129b"/>
 <link rel="stylesheet" href="./app.min.css?v=20261129b"/>
@@ -33,7 +35,7 @@
 </head>
 <body>
 <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-emerald-600 focus:text-white focus:rounded-md focus:shadow-lg focus:outline-none">Skip to main cockpit workspace</a>
-<!-- ═══════════════════════════════════════════════ HEADER ══════════════ -->
+<!-- Header toolbar -->
 <header class="glass sticky top-0 z-50 border-b border-surface-border">
   <div class="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-6 min-h-14 py-2">
     <!-- Logo & Brand -->
@@ -54,7 +56,6 @@
     <!-- Right: Calm Workstation Toolbar -->
     <div class="flex flex-wrap items-center gap-2 max-w-full">
       <div id="runtimeModeStatus" class="hidden md:flex items-center gap-1.5 text-xs text-gray-400 mr-1">
-        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
         <span id="runtimeModeLabel" class="whitespace-nowrap">Simulation Mode (No API Key)</span>
       </div>
       <a href="./index.html" class="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium btn-ghost whitespace-nowrap">
@@ -93,7 +94,7 @@
 </header>
 
 <!-- Interactive 5-Step Developer Quickstart Card -->
-<dialog id="tourCardModal" aria-label="Developer Quickstart Guide" class="fixed bottom-6 right-6 z-[2500] max-w-xl w-[94%] md:w-[540px] p-5 rounded-2xl border border-surface-border bg-surface-card shadow-2xl animate-fade-up" style="left: auto; top: auto;">
+<dialog id="tourCardModal" aria-label="Developer Quickstart Guide" class="fixed bottom-6 right-6 z-[2500] max-w-xl w-[94%] md:w-[540px] p-5 rounded-2xl border border-surface-border bg-surface-card shadow-2xl" style="left: auto; top: auto;">
   <div class="flex items-center justify-between pb-3 border-b border-surface-border mb-3">
     <div class="flex items-center gap-2.5">
       <div class="w-7 h-7 rounded-lg bg-emerald-600 flex items-center justify-center text-white text-xs font-bold">
@@ -142,7 +143,7 @@
   </div>
 </dialog>
 
-<!-- ═══════════════════════════════════════════════ MAIN GRID ════════════ -->
+<!-- Main workspace grid -->
 <div id="main-content" class="flex flex-col lg:flex-row min-h-[calc(100vh-56px)] lg:h-[calc(100vh-56px)] overflow-y-auto lg:overflow-hidden">
 
   <!-- LEFT SIDEBAR: Control Panel -->
@@ -243,7 +244,7 @@
         <div class="flex items-center justify-between mb-2.5">
           <div class="flex items-center gap-2">
             <div class="w-2 h-2 rounded-full" style="background: var(--nvidia-green);"></div>
-            <span id="targetName" class="text-sm font-bold text-glow-green" style="color: var(--nvidia-green);">KRAS G12D (Switch-II Pocket)</span>
+            <span id="targetName" class="text-sm font-bold" style="color: var(--nvidia-green);">KRAS G12D (Switch-II Pocket)</span>
           </div>
           <span id="targetTelemetryBadge" class="badge-illustrative text-[10px]">Illustrative In Silico</span>
         </div>
@@ -401,7 +402,7 @@
         <!-- Provenance Status Banner -->
         <div id="provenanceBanner" class="px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between gap-3 text-xs font-mono min-w-0">
           <div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
-            <span id="provenanceDot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+            <span id="provenanceDot" class="hidden" aria-hidden="true"></span>
             <span id="provenanceBadge" class="font-semibold text-amber-400 truncate min-w-0">OFFLINE DEMO · CLIENT SIMULATION (NOT LIVE NIM)</span>
             <span id="provenanceDetail" class="text-gray-400 truncate hidden xl:inline">(Local simulation; metrics illustrative. Run `python serve_cockpit.py` for live NIM)</span>
           </div>
@@ -411,7 +412,6 @@
         </div>
         <div class="flex items-center justify-between px-4 py-3 border-b border-surface-border">
           <div class="flex items-center gap-2">
-            <div class="w-2 h-2 rounded-full" id="streamDot" style="background: #374151;"></div>
             <span class="text-xs font-semibold text-gray-300">Multi-Agent Thought Stream</span>
           </div>
           <span class="text-[10px] font-mono text-gray-600" id="streamTimestamp">--:--:--</span>
@@ -488,9 +488,9 @@
   </aside>
 </div>
 
-<!-- ═══════════════════════════════════════════════ DESKTOP APP STATUS & APOLOGY MODAL ════════ -->
+<!-- Local workstation setup modal -->
 <dialog id="installModal" class="modal-dialog" aria-labelledby="modalTitle" data-backdrop-close="close-install-modal">
-  <div class="modal-card max-w-xl p-0 animate-fade-up overflow-hidden">
+  <div class="modal-card max-w-xl p-0 overflow-hidden">
     <!-- Modal Header -->
     <div class="p-5 border-b border-surface-border flex items-center justify-between modal-header-band">
       <div class="flex items-center gap-3">
@@ -539,7 +539,7 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
           <span>Browser Discovery Mode Always Active</span>
         </div>
         <div class="text-gray-400 leading-relaxed text-[11px]">
-          Everything in this Web Studio — 3D molecular visualization, multi-objective Pareto ranking, retrosynthesis steps, and Opentrons robot protocols — runs client-side with zero setup required.
+          3D molecular rendering, multi-objective Pareto ranking, retrosynthesis trees, and Opentrons exports run locally in your browser without backend setup.
         </div>
       </div>
 
@@ -561,12 +561,11 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
 
 
 
-<!-- ═══════════════════════════════════════════════ 3D INSPECTOR MODAL ════════ -->
+<!-- 3D molecular inspector modal -->
 <dialog id="viewer3DModal" class="modal-dialog" aria-labelledby="modal3DTitle" data-backdrop-close="close-3d-modal">
-  <div class="modal-card max-w-4xl p-0 animate-fade-up overflow-hidden" style="background: #0d1117; border: 1px solid #30363d; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8);">
+  <div class="modal-card max-w-4xl p-0 overflow-hidden">
     <div class="p-4 border-b border-surface-border flex items-center justify-between bg-[#161b22]">
       <div class="flex items-center gap-3">
-        <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></div>
         <div>
           <h3 id="modal3DTitle" class="text-sm font-bold text-white font-mono">3D Pocket & Docking Inspector</h3>
           <p id="modal3DSub" class="text-[11px] text-gray-400">Interactive High-Resolution WebGL Visualization</p>
@@ -584,7 +583,7 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
       <div class="flex items-center gap-4">
         <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded bg-cyan-400"></span> Pocket Sidechains (Sticks)</span>
         <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded bg-emerald-400"></span> Docked Conformer Pose</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded bg-gradient-to-r from-blue-400 to-indigo-500"></span> Protein Cartoon</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded bg-indigo-500"></span> Protein Cartoon</span>
       </div>
       <span class="font-mono text-cyan-300 font-semibold" id="modal3DMetrics"></span>
     </div>
@@ -592,13 +591,13 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
 </dialog>
 
 
-<!-- ═══════════════════════════════════════════════ HARDWARE BENCHMARK MODAL ════════ -->
+<!-- Hardware benchmark modal -->
 <dialog id="benchmarkModal" class="modal-dialog" aria-label="NVIDIA H100 vs CPU Speedup Benchmark" data-backdrop-close="close-benchmark-modal">
-  <div class="modal-card max-w-2xl p-0 animate-fade-up overflow-hidden" style="background: #0d1117; border: 1px solid #30363d; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.85);">
+  <div class="modal-card max-w-2xl p-0 overflow-hidden">
     <!-- Modal Header -->
     <div class="p-5 border-b border-surface-border flex items-center justify-between bg-[#161b22] modal-header-band">
       <div class="flex items-center gap-3">
-        <div class="w-8 h-8 rounded-lg flex items-center justify-center glow-green" style="background: linear-gradient(135deg, #76b900, #386b00);">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center bg-emerald-600">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>
         </div>
         <div>
@@ -618,7 +617,7 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
       <div class="grid grid-cols-3 gap-3">
         <div class="p-3.5 rounded-xl bg-[#121822] border border-surface-border">
           <div class="text-[11px] text-gray-400 mb-1">Overall Speedup</div>
-          <div id="bmOverallSpeedup" class="text-2xl font-mono font-extrabold text-glow-green" style="color: var(--nvidia-green);">54.8×</div>
+          <div id="bmOverallSpeedup" class="text-2xl font-mono font-extrabold" style="color: var(--nvidia-green);">54.8×</div>
           <div class="text-[10px] text-gray-500 mt-0.5">Tensor Core Acceleration</div>
         </div>
         <div class="p-3.5 rounded-xl bg-[#121822] border border-surface-border">
@@ -734,12 +733,11 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
   </div>
 </dialog>
 
-<!-- ═══════════════════════════════════════════════ RESISTANCE ESCAPE MODAL ════ -->
+<!-- Adaptive resistance escape modal -->
 <dialog id="resistanceModal" class="modal-dialog" aria-label="Adaptive Resistance Escape Lab" data-backdrop-close="close-resistance-modal">
-  <div class="modal-card max-w-3xl p-0 animate-fade-up overflow-hidden" style="background: #0d1117; border: 1px solid rgba(239, 68, 68, 0.4); box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8), 0 0 40px rgba(239, 68, 68, 0.15);">
+  <div class="modal-card max-w-3xl p-0 overflow-hidden border-red-500/40">
     <div class="p-5 border-b border-surface-border flex items-center justify-between bg-[#161b22] modal-header-band">
       <div class="flex items-center gap-3">
-        <div class="w-3 h-3 rounded-full bg-red-400 animate-pulse"></div>
         <div>
           <h3 class="text-base font-bold text-white flex items-center gap-2">
             <span>Adaptive Resistance Escape Lab</span>
@@ -831,12 +829,11 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
   </div>
 </dialog>
 
-<!-- ═══════════════════════════════════════════════ ROBOT PROTOCOL MODAL ══════ -->
+<!-- Opentrons OT-2 protocol modal -->
 <dialog id="robotProtocolModal" class="modal-dialog" aria-label="Opentrons OT-2 Automated Robotic Protocol" data-backdrop-close="close-robot-modal">
-  <div class="modal-card max-w-4xl p-0 animate-fade-up overflow-hidden" style="background: #0d1117; border: 1px solid rgba(245, 158, 11, 0.4); box-shadow: 0 25px 60px rgba(0,0,0,0.8);">
+  <div class="modal-card max-w-4xl p-0 overflow-hidden border-amber-500/40">
     <div class="p-5 border-b border-surface-border flex items-center justify-between bg-[#161b22] modal-header-band">
       <div class="flex items-center gap-3">
-        <div class="w-3 h-3 rounded-full bg-amber-400 animate-pulse"></div>
         <div>
           <h3 class="text-base font-bold text-white flex items-center gap-2">
             <span>Opentrons OT-2 Automated Robotic Protocol</span>
@@ -885,9 +882,9 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
   </div>
 </dialog>
 
-<!-- ═══════════════════════════════════════════════ OWNER ACCESS MODAL ═══════ -->
+<!-- Owner access modal -->
 <dialog id="ownerModal" class="modal-dialog" aria-label="Owner Access Mode" data-backdrop-close="close-owner-modal">
-  <div class="modal-card max-w-sm p-0 animate-fade-up overflow-hidden" style="background: #0d1117; border: 1px solid rgba(118, 185, 0, 0.4); box-shadow: 0 25px 60px rgba(0,0,0,0.85);">
+  <div class="modal-card max-w-sm p-0 overflow-hidden">
     <div class="p-4 border-b border-surface-border flex items-center justify-between bg-[#161b22] modal-header-band">
       <div class="flex items-center gap-2">
         <h3 class="text-sm font-bold text-white">Owner Access Mode</h3>
@@ -917,9 +914,9 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
   </div>
 </dialog>
 
-<!-- ═══════════════════════════════════════════════ AUTHENTICATION MODAL ══════ -->
+<!-- Authentication modal -->
 <dialog id="authModal" class="modal-dialog" aria-labelledby="authModalTitle" data-backdrop-close="close-auth-modal">
-  <div class="modal-card max-w-md p-0 animate-fade-up overflow-hidden">
+  <div class="modal-card max-w-md p-0 overflow-hidden">
     <div class="p-5 border-b border-surface-border flex items-center justify-between modal-header-band">
       <div class="flex items-center gap-3">
         <div class="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold text-sm">
@@ -937,7 +934,6 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
 
     <!-- Sync Notice Banner -->
     <div class="px-5 py-2.5 bg-emerald-950/30 border-b border-emerald-500/20 text-xs text-emerald-300 flex items-center gap-2">
-      <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
       <span>Daily quota: <strong>5 runs / 24 hours</strong>. Synchronized reset at <strong>3:00 PM IST (09:30 UTC)</strong>.</span>
     </div>
 
@@ -949,13 +945,13 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
       </div>
 
       <!-- Quick Evaluator 1-Click Button -->
-      <div class="p-3 rounded-xl bg-purple-950/20 border border-purple-500/30">
-        <div class="text-[11px] text-purple-300 font-semibold mb-1 flex items-center gap-1.5">
+      <div class="p-3 rounded-xl bg-surface-elevated border border-surface-border">
+        <div class="text-[11px] text-gray-300 font-semibold mb-1 flex items-center gap-1.5">
           <span>Instant Reviewer Access:</span>
         </div>
-        <button type="button" data-action="demo-login" class="w-full py-2 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold transition-colors shadow-md flex items-center justify-center gap-2">
+        <button type="button" data-action="demo-login" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-2">
           <span>1-Click Evaluator Sign In</span>
-          <span class="text-[10px] font-mono text-purple-200 bg-black/30 px-1.5 py-0.5 rounded">evaluator@bionemo.org</span>
+          <span class="text-[10px] font-mono text-emerald-100 bg-black/30 px-1.5 py-0.5 rounded">evaluator@bionemo.org</span>
         </button>
       </div>
 
@@ -1011,9 +1007,9 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
   </div>
 </dialog>
 
-<!-- ═══════════════════════════════════════════════ QUOTA EXHAUSTED MODAL ══════ -->
+<!-- Quota exhausted modal -->
 <dialog id="quotaExhaustedModal" class="modal-dialog" aria-label="Daily Discovery Quota Reached" data-backdrop-close="close-quota-modal">
-  <div class="modal-card max-w-md p-0 animate-fade-up overflow-hidden" style="background: #0d1117; border: 1px solid rgba(239, 68, 68, 0.4); box-shadow: 0 25px 60px rgba(0,0,0,0.85);">
+  <div class="modal-card max-w-md p-0 overflow-hidden border-red-500/40">
     <div class="p-5 border-b border-surface-border flex items-center justify-between bg-[#161b22] modal-header-band">
       <div class="flex items-center gap-3">
         <div class="w-8 h-8 rounded-lg bg-red-500/20 border border-red-500/40 flex items-center justify-center text-red-400 font-bold text-sm">
@@ -1064,9 +1060,9 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
   </div>
 </dialog>
 
-<!-- ═══════════════════════════════════════════════ AUTHENTICATED FEEDBACK MODAL ══════ -->
+<!-- Scientific feedback modal -->
 <dialog id="feedbackModal" class="modal-dialog" aria-label="Scientific Feedback and Evaluation" data-backdrop-close="close-feedback-modal">
-  <div class="modal-card max-w-lg p-0 animate-fade-up overflow-hidden" style="background: #0d1117; border: 1px solid rgba(6, 182, 212, 0.4); box-shadow: 0 25px 60px rgba(0,0,0,0.85);">
+  <div class="modal-card max-w-lg p-0 overflow-hidden">
     <div class="p-5 border-b border-surface-border flex items-center justify-between bg-[#161b22] modal-header-band">
       <div class="flex items-center gap-3">
         <div class="w-8 h-8 rounded-lg bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 font-bold text-sm">
@@ -1134,7 +1130,7 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
         <button type="button" data-action="close-feedback-modal" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-semibold">
           Cancel
         </button>
-        <button type="submit" id="feedbackSubmitBtn" class="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-bold shadow-md transition-colors">
+        <button type="submit" id="feedbackSubmitBtn" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors">
           Submit Scientific Feedback
         </button>
       </div>
@@ -1148,9 +1144,9 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
   </div>
 </dialog>
 
-<!-- ═══════════════════════════════════════════════ RAW RECEIPT MODAL ═════════ -->
+<!-- Execution provenance modal -->
 <dialog id="rawReceiptModal" class="modal-dialog" aria-label="Execution Provenance and Raw Receipt" data-backdrop-close="close-raw-receipt">
-  <div class="modal-card max-w-2xl p-0 animate-fade-up overflow-hidden" style="background: #0d1117; border: 1px solid rgba(16, 185, 129, 0.4); box-shadow: 0 25px 60px rgba(0,0,0,0.85);">
+  <div class="modal-card max-w-2xl p-0 overflow-hidden">
     <div class="p-4 border-b border-surface-border flex items-center justify-between bg-[#161b22] modal-header-band">
       <div class="flex items-center gap-2">
         <h3 class="text-sm font-bold text-white">Execution Provenance &amp; Raw Receipt</h3>
@@ -1172,19 +1168,18 @@ docker run --rm -p 8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-cockpit</pre>
   </div>
 </dialog>
 
-<!-- ═══════════════════════════════════════════════ STATIC DEMO MODAL ════════ -->
+<!-- Static web preview modal -->
 <dialog id="staticDemoModal" class="modal-dialog" aria-label="Static Web Preview Mode" data-backdrop-close="close-static-demo-modal">
-  <div class="modal-card max-w-md p-0 animate-fade-up overflow-hidden">
+  <div class="modal-card max-w-md p-0 overflow-hidden">
     <div class="p-4 border-b border-surface-border flex items-center justify-between modal-header-band">
       <div class="flex items-center gap-2">
-        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
         <h3 class="text-sm font-bold">Static Web Preview Mode</h3>
       </div>
       <button type="button" aria-label="Close static demo dialog" data-action="close-static-demo-modal" class="text-gray-400 hover:text-white text-lg p-1 leading-none">&times;</button>
     </div>
     <div class="p-5 space-y-4">
       <p class="text-xs text-gray-300 leading-relaxed">
-        You are viewing the hosted static preview. Discovery campaigns run via verified client-side simulations unless connected to a live FastAPI + NIM backend.
+        You are viewing the hosted static preview. Discovery campaigns run via deterministic client-side reference simulations unless connected to a live FastAPI + NIM backend.
       </p>
       <div class="p-3 rounded-lg cockpit-subcard">
         <div class="text-xs text-gray-400 uppercase font-mono mb-1.5">Connect a live NVIDIA NIM backend:</div>

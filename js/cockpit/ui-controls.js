@@ -408,7 +408,6 @@ export function logEntry(labelTag, agent, role, text, color) {
   const safeColor = /^#[a-fA-F0-9]{3,8}$|^var\(--[a-zA-Z0-9-]+\)$/.test(color || '') ? color : '#76b900';
 
   const wrapper = document.createElement('div');
-  wrapper.className = 'animate-fade-up';
 
   const card = document.createElement('div');
   card.className = 'flex items-start gap-2.5 p-2.5 rounded-lg cockpit-subcard';
@@ -635,7 +634,7 @@ export function selectLead(i) {
 
   const isSimulated = Boolean(lead.is_simulated || lead.provenance === 'SIMULATED');
   panel.innerHTML = `
-    <div class="space-y-3 animate-fade-up">
+    <div class="space-y-3">
       <div class="p-3 rounded-xl" style="background: rgba(118,185,0,0.06); border: 1px solid rgba(118,185,0,0.2);">
         <div class="flex items-center justify-between mb-1">
           <div class="font-mono font-bold text-sm text-white">${safeLeadId}</div>
@@ -653,7 +652,6 @@ export function selectLead(i) {
       <div class="rounded-xl overflow-hidden border border-surface-border bg-surface-card relative">
         <div class="p-2 border-b border-surface-border flex items-center justify-between bg-surface-elevated">
           <div class="flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
             <span class="text-[10px] font-bold font-mono text-cyan-300">3D Docked Complex</span>
           </div>
           <div class="flex items-center gap-1">
@@ -666,8 +664,8 @@ export function selectLead(i) {
         <div id="molViewer3D" style="width: 100%; height: 210px; position: relative;"></div>
         <div class="p-1.5 bg-surface-elevated border-t border-surface-border flex items-center justify-between text-[9px] text-gray-400">
           <div class="flex items-center gap-2">
-            <span><span class="inline-block w-1.5 h-1.5 rounded-full bg-cyan-400"></span> Pocket</span>
-            <span><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Pose</span>
+            <span><span class="inline-block w-2.5 h-0.5 align-middle bg-cyan-400"></span> Pocket</span>
+            <span><span class="inline-block w-2.5 h-0.5 align-middle bg-emerald-400"></span> Pose</span>
           </div>
           <span id="viewer3dBadge" class="font-mono text-emerald-400 font-bold">DiffDock 3D</span>
         </div>
@@ -733,7 +731,7 @@ export function selectLead(i) {
       <div class="space-y-1 text-xs">
         <div class="flex justify-between py-1 border-b border-surface-border">
           <span class="text-gray-400">Binding Affinity (ΔG)</span>
-          <span class="font-mono font-bold text-glow-green" style="color: var(--nvidia-green);">${lead.affinity.toFixed(2)} kcal/mol</span>
+          <span class="font-mono font-bold" style="color: var(--nvidia-green);">${lead.affinity.toFixed(2)} kcal/mol</span>
         </div>
         <div class="flex justify-between py-1 border-b border-surface-border">
           <span class="text-gray-400">Drug-likeness (QED)</span>
@@ -1067,7 +1065,7 @@ export function updateProvenanceBanner(provenance) {
   const isLive = provenance && provenance.mode === 'LIVE_NVIDIA_NIM';
   if (isLive) {
     banner.className = 'px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/30 flex items-center justify-between gap-3 text-xs font-mono min-w-0';
-    if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+    if (dot) dot.className = 'hidden';
     if (badge) {
       badge.className = 'font-semibold text-emerald-400 truncate min-w-0';
       badge.textContent = 'LIVE · NVIDIA NIM BACKEND';
@@ -1080,7 +1078,7 @@ export function updateProvenanceBanner(provenance) {
     }
   } else {
     banner.className = 'px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between gap-3 text-xs font-mono min-w-0';
-    if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+    if (dot) dot.className = 'hidden';
     if (badge) {
       badge.className = 'font-semibold text-amber-400 truncate min-w-0';
       badge.textContent = 'OFFLINE DEMO · CLIENT SIMULATION (NOT LIVE NIM)';

@@ -685,19 +685,18 @@ export class ClientAuthManager {
 
     if (!this.user) {
       container.innerHTML = `
-        <button type="button" id="authBtn" data-action="open-auth-modal" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 border border-emerald-400/40 shadow-sm flex items-center gap-1.5 transition-all">
+        <button type="button" id="authBtn" data-action="open-auth-modal" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-500/40 flex items-center gap-1.5 transition-colors">
           <span>Sign In</span>
           <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-black/40 border border-white/20">5 Runs/Day</span>
         </button>
       `;
     } else {
       const shortEmail = this.user.email.length > 20 ? this.user.email.substring(0, 18) + '...' : this.user.email;
-      const pillColor = quota.runs_remaining > 0 ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-red-500/15 text-red-300 border-red-500/40 animate-pulse';
+      const pillColor = quota.runs_remaining > 0 ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-red-500/15 text-red-300 border-red-500/40';
 
       container.innerHTML = `
         <div class="flex items-center gap-2">
           <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs font-mono text-gray-300">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
             <span title="${escapeHtml(this.user.email)}">${escapeHtml(shortEmail)}</span>
           </div>
 
@@ -743,7 +742,7 @@ export class ClientAuthManager {
       } else if (!this.user) {
         runBtn.dataset.action = 'open-auth-modal';
         runBtn.dataset.arg = 'Sign-In Required: Please sign in or register to launch autonomous discovery (5 free runs/day).';
-        runBtn.className = 'w-full text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4 bg-gradient-to-r from-amber-600 to-emerald-700 hover:from-amber-500 hover:to-emerald-600 shadow-lg border border-amber-400/40 cursor-pointer transition-all';
+        runBtn.className = 'w-full text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4 bg-amber-600 hover:bg-amber-500 border border-amber-500/40 cursor-pointer transition-colors';
         if (runLabel) runLabel.innerHTML = 'Sign In to Run Discovery <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/40 border border-white/20">5 Runs/Day Free</span>';
       } else {
         runBtn.className = 'btn-cta w-full text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4';
@@ -895,7 +894,8 @@ export async function runDiscovery() {
   document.getElementById('leadsContainer').innerHTML = '<div class="text-center text-gray-600 text-xs py-4">Preparing autonomous discovery pipeline...</div>';
   resetAgents();
   document.getElementById('progressBar').style.width = '5%';
-  document.getElementById('streamDot').style.background = '#10B981';
+  const streamDotStart = document.getElementById('streamDot');
+  if (streamDotStart) streamDotStart.style.background = '#10B981';
   document.getElementById('runBtn').disabled = true;
   document.getElementById('runLabel').textContent = 'Running Pipeline...';
 
@@ -927,7 +927,8 @@ export async function runDiscovery() {
 
       if (res.status === 401) {
         authBlocked = true;
-        document.getElementById('streamDot').style.background = '#ef4444';
+        const streamDot401 = document.getElementById('streamDot');
+        if (streamDot401) streamDot401.style.background = '#ef4444';
         openAuthModal('Session authentication required before launching a discovery run.');
         return;
       }
@@ -935,7 +936,8 @@ export async function runDiscovery() {
       if (res.status === 403 || res.status === 429) {
         authBlocked = true;
         const errData = await res.json().catch(() => ({}));
-        document.getElementById('streamDot').style.background = '#ef4444';
+        const streamDot429 = document.getElementById('streamDot');
+        if (streamDot429) streamDot429.style.background = '#ef4444';
         updateTrialUI({ runs_used: errData.runs_used || 5, runs_remaining: 0, is_locked: true, max_runs: 5 });
         showToast(errData.message || 'Daily quota limit exceeded.');
         return;
@@ -1273,7 +1275,7 @@ export async function runDiscovery() {
       const isConsensus = d.intent === 'CONSENSUS';
       const badgeColor = isVeto ? '#ef4444' : isClear ? '#10b981' : isConsensus ? '#f59e0b' : '#0284c7';
       const entry = document.createElement('div');
-      entry.className = 'p-2.5 rounded-lg cockpit-subcard text-xs animate-fade-up';
+      entry.className = 'p-2.5 rounded-lg cockpit-subcard text-xs';
       entry.style.borderLeft = `2px solid ${badgeColor}`;
       entry.innerHTML = `
         <div class="flex items-center justify-between mb-1">
@@ -1351,7 +1353,8 @@ export async function runDiscovery() {
   } catch (err) {
     if (err && err.name === 'AbortError') return;
     console.error('Autonomous Discovery Execution Error:', err);
-    document.getElementById('streamDot').style.background = '#ef4444';
+    const streamDotErr = document.getElementById('streamDot');
+    if (streamDotErr) streamDotErr.style.background = '#ef4444';
     document.getElementById('leadsContainer').innerHTML = `<div class="p-4 rounded-xl bg-red-950/30 border border-red-500/30 text-xs text-red-300 text-center">Discovery execution failed: ${escapeHtml(err.message || 'Server error')}. Click Retry to run again.</div>`;
     showToast(`Discovery error: ${err.message || 'Execution failed'}`);
   } finally {

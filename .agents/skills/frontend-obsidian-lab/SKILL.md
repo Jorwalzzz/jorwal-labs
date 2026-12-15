@@ -1,6 +1,6 @@
 ---
 name: frontend-obsidian-lab
-description: "Enforce the Precision Scientific Workbench design system for bionemo-nim-benchmark UI interfaces: restrained neutral surface stepping, muted semantic accents without neon glows, anti-AI-slop layout guardrails, Space Grotesk / Inter Tight / JetBrains Mono typography with tabular-nums, WCAG 2.2 AA contrast, zero-emoji inline SVG iconography, strictly relative paths (./...), and 1440x900 / 390x844 responsive viewport verification."
+description: "Enforce the Precision Scientific Workbench design system for bionemo-nim-benchmark UI interfaces: restrained neutral surface stepping, muted semantic accents without neon glows, anti-AI-slop layout guardrails, Instrument Sans / IBM Plex Sans / IBM Plex Mono typography with tabular-nums, WCAG 2.2 AA contrast, zero-emoji inline SVG iconography, strictly relative paths (./...), and 1440x900 / 390x844 responsive viewport verification."
 ---
 
 # Precision Scientific Workbench Design System
@@ -29,11 +29,12 @@ The UI adheres to a restrained, publication-grade neutral palette (90% neutral i
 - **Editorial Copy & Hierarchy:** Never use `01` + `Title // Subtitle` slash headings or repeat the same headline statistic across consecutive bands. Lead with concise scientific specs and data-dense tables/charts.
 - **Non-Blocking Workspace:** Never auto-open onboarding/tour modals on initial page load; expose them via an explicit header button. Ensure status banners and action buttons use non-overlapping flex/grid layouts with `min-width: 0`.
 - **Native OS Cursor:** Never override the pointer with custom SVG reticle cursors.
+- **5-Layer Audit Workflow:** For prose, rhetorical crutches, code/DOM hygiene, and provenance checks, activate `.agents/skills/anti-ai-detection-web/SKILL.md`.
 
 ## 2. Typography & Numeric Precision
-- **Display & Headings:** `Space Grotesk`, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif. Used for headline titles, hero statistics, section headers.
-- **Interface & Prose:** `Inter Tight`, `Inter`, -apple-system, BlinkMacSystemFont, sans-serif. Used for body text, button labels, documentation, tooltip copy.
-- **Metrics, Latency & Code:** `JetBrains Mono`, ui-monospace, SFMono-Regular, Menlo, monospace.
+- **Display & Headings:** `Instrument Sans`, `IBM Plex Sans`, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif. Used for headline titles, hero statistics, section headers.
+- **Interface & Prose:** `IBM Plex Sans`, -apple-system, BlinkMacSystemFont, sans-serif. Used for body text, button labels, documentation, tooltip copy.
+- **Metrics, Latency & Code:** `IBM Plex Mono`, ui-monospace, SFMono-Regular, Menlo, monospace.
 - **Mandatory Tabular Alignment:** All numeric values, latencies, speedups, and table cells must enforce `font-variant-numeric: tabular-nums;` to prevent layout jitter during dynamic updates.
 
 ## 3. Strict Zero-Emoji Iconography Rule
