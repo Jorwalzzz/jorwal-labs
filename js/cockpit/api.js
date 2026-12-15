@@ -685,7 +685,7 @@ export class ClientAuthManager {
 
     if (!this.user) {
       container.innerHTML = `
-        <button type="button" id="authBtn" data-action="open-auth-modal" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 border border-emerald-400/40 shadow-sm flex items-center gap-1.5 transition-all">
+        <button type="button" id="authBtn" data-action="open-auth-modal" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-500/40 flex items-center gap-1.5 transition-colors">
           <span>Sign In</span>
           <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-black/40 border border-white/20">5 Runs/Day</span>
         </button>
@@ -742,7 +742,7 @@ export class ClientAuthManager {
       } else if (!this.user) {
         runBtn.dataset.action = 'open-auth-modal';
         runBtn.dataset.arg = 'Sign-In Required: Please sign in or register to launch autonomous discovery (5 free runs/day).';
-        runBtn.className = 'w-full text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4 bg-gradient-to-r from-amber-600 to-emerald-700 hover:from-amber-500 hover:to-emerald-600 shadow-lg border border-amber-400/40 cursor-pointer transition-all';
+        runBtn.className = 'w-full text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4 bg-amber-600 hover:bg-amber-500 border border-amber-500/40 cursor-pointer transition-colors';
         if (runLabel) runLabel.innerHTML = 'Sign In to Run Discovery <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/40 border border-white/20">5 Runs/Day Free</span>';
       } else {
         runBtn.className = 'btn-cta w-full text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4';
@@ -1275,7 +1275,7 @@ export async function runDiscovery() {
       const isConsensus = d.intent === 'CONSENSUS';
       const badgeColor = isVeto ? '#ef4444' : isClear ? '#10b981' : isConsensus ? '#f59e0b' : '#0284c7';
       const entry = document.createElement('div');
-      entry.className = 'p-2.5 rounded-lg cockpit-subcard text-xs animate-fade-up';
+      entry.className = 'p-2.5 rounded-lg cockpit-subcard text-xs';
       entry.style.borderLeft = `2px solid ${badgeColor}`;
       entry.innerHTML = `
         <div class="flex items-center justify-between mb-1">
