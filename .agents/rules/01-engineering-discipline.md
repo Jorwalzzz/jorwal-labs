@@ -31,3 +31,7 @@ description: Core engineering discipline, zero-placeholder law, GitHub Pages rel
 ## 5. Concise Response & Reporting Discipline
 - **High-Signal Reporting:** Lead with executed changes, exact `file:///` links, and observed `audit_release.py` / `pytest` results (`X passed, Y failed`, exit codes).
 - **Single-Level Bullets:** Format bulleted explanations with clean single-level items (`- **Key:** Value`) and zero blank lines between bullets.
+
+## 6. Authentic Authorship & Production Web Hygiene
+- **Prose & Rhetoric:** Avoid LLM rhetorical crutches ("Not just X—it's Y", participial filler tails, uniform 2-sentence section summaries) and cliché vocabulary (`unlock`, `seamless`, `robust`, `landscape`, `elevate`, `supercharge`). Ground web copy in concrete files, parameters, and limitations.
+- **Epistemic & Code Hygiene:** Enforce strict parity between UI badges and underlying data artifacts. Never leave agent scaffolding banner comments, dead hidden CSS rules, inline-style drift overriding design tokens, neon/gradient AI-slop buttons, or silent mock-fallback error handlers in production code.

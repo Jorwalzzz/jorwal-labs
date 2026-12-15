@@ -408,7 +408,6 @@ export function logEntry(labelTag, agent, role, text, color) {
   const safeColor = /^#[a-fA-F0-9]{3,8}$|^var\(--[a-zA-Z0-9-]+\)$/.test(color || '') ? color : '#76b900';
 
   const wrapper = document.createElement('div');
-  wrapper.className = 'animate-fade-up';
 
   const card = document.createElement('div');
   card.className = 'flex items-start gap-2.5 p-2.5 rounded-lg cockpit-subcard';
@@ -635,7 +634,7 @@ export function selectLead(i) {
 
   const isSimulated = Boolean(lead.is_simulated || lead.provenance === 'SIMULATED');
   panel.innerHTML = `
-    <div class="space-y-3 animate-fade-up">
+    <div class="space-y-3">
       <div class="p-3 rounded-xl" style="background: rgba(118,185,0,0.06); border: 1px solid rgba(118,185,0,0.2);">
         <div class="flex items-center justify-between mb-1">
           <div class="font-mono font-bold text-sm text-white">${safeLeadId}</div>
@@ -732,7 +731,7 @@ export function selectLead(i) {
       <div class="space-y-1 text-xs">
         <div class="flex justify-between py-1 border-b border-surface-border">
           <span class="text-gray-400">Binding Affinity (ΔG)</span>
-          <span class="font-mono font-bold text-glow-green" style="color: var(--nvidia-green);">${lead.affinity.toFixed(2)} kcal/mol</span>
+          <span class="font-mono font-bold" style="color: var(--nvidia-green);">${lead.affinity.toFixed(2)} kcal/mol</span>
         </div>
         <div class="flex justify-between py-1 border-b border-surface-border">
           <span class="text-gray-400">Drug-likeness (QED)</span>

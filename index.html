@@ -9,8 +9,10 @@
   <meta name="referrer" content="strict-origin-when-cross-origin"/>
   <script src="./js/frame-guard.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>NVIDIA BioNeMo & NIM Inference Benchmark — Time Collapsing Discovery Studio</title>
-  <meta name="description" content="Publication-grade empirical benchmark comparing NVIDIA BioNeMo NIM microservices (H100 SXM5) against CPU compute baselines. 54.8x mean acceleration."/>
+  <title>NVIDIA BioNeMo &amp; NIM Inference Benchmark | Discovery Studio</title>
+  <meta name="author" content="Aarav Jorwal (@Jorwalzzz)"/>
+  <link rel="author" href="https://github.com/Jorwalzzz"/>
+  <meta name="description" content="Benchmark comparing NVIDIA BioNeMo NIM reference profiles (H100 SXM5) against pinned 16-core AMD EPYC 7763 CPU baselines across five structural biology workloads."/>
   
   <!-- OpenGraph & Twitter Social Cards -->
   <meta property="og:title" content="NVIDIA BioNeMo & NIM Inference Benchmark"/>
@@ -66,7 +68,7 @@
   <a href="#hero" class="sr-only focus:not-sr-only">Skip to Hero Content</a>
   <a href="#benchmarks" class="sr-only focus:not-sr-only">Skip to Benchmark Explorer</a>
 
-  <!-- FLUSH ARCHITECTURAL HEADER NAVIGATION -->
+  <!-- Header navigation -->
   <header class="nav-wrapper">
     <nav class="pill-nav" aria-label="Main Navigation">
       <!-- Brand Wordmark -->
@@ -128,7 +130,7 @@
     </nav>
   </header>
 
-  <!-- HERO BENCHMARK OVERVIEW -->
+  <!-- Hero benchmark overview -->
   <section id="hero" class="hero-stage">
     <div class="hero-stage-stack">
       <div class="hero-header-block">
@@ -137,7 +139,7 @@
         </h1>
 
         <p class="hero-subhead">
-          Empirical H100 SXM5 NIM vs. EPYC 7763 runtime profiling and atomic coordinate parity across five structural biology models.
+          Reference H100 SXM5 NIM vs. 16-core EPYC 7763 runtime comparison and atomic RMSD parity across five structural biology models.
         </p>
 
         <div class="hero-actions">
@@ -202,14 +204,14 @@
   </section>
 
   <main>
-    <!-- SECTION 01: PINNED SCROLL-SCRUBBED "TIME COLLAPSING" RACE -->
+    <!-- Runtime latency race -->
     <section id="race" class="stage-section">
       <div class="section-grid-12">
         <!-- Editorial Left Column -->
         <div class="section-editorial-col">
           <h2 class="section-title">Runtime Latency Comparison</h2>
           <p class="section-narrative">
-            Side-by-side execution profiling of 16-core AMD EPYC 7763 CPU workers against TensorRT FP16/FP8 NVIDIA NIM microservices across five structural biology workloads.
+            Compares 16-core AMD EPYC 7763 workers pinned via <code>numactl</code> against TensorRT FP16/FP8 NIM reference timings. Scrub the timeline below to inspect when each workload finishes.
           </p>
 
           <!-- Workload Selector Pills -->
@@ -298,12 +300,12 @@
       </div>
     </section>
 
-    <!-- SECTION 02: BENCHMARK MATRIX & LOG-SCALE DUMBBELL CHART -->
+    <!-- Benchmark matrix and dumbbell plot -->
     <section id="benchmarks" class="stage-section">
       <div style="margin-bottom: 2.5rem;">
         <h2 class="section-title">Microservice Benchmark Matrix</h2>
         <p class="section-narrative" style="max-width:760px;">
-          Logarithmic latency comparison spanning from sub-100ms token PLM embeddings to 3-minute multi-domain macromolecular polymer folding. Every metric represents the mean of n=5 warm container executions with strict output parity.
+          Latencies span two orders of magnitude, from 80 ms ESM-2 embeddings to 185 s OpenFold CPU runs. Each entry in <code>results/benchmark_summary.json</code> reports the warm-container mean over n=5 iterations (CV &lt; 2.4%, cold start excluded).
         </p>
 
         <!-- Collapsible Methodology Strip -->
@@ -366,7 +368,7 @@
             <span>Inspect Full Telemetry Matrix (5 Microservice Records)</span>
           </div>
           <div style="display:flex;align-items:center;gap:0.75rem;">
-            <span class="badge-measured">100% HERMETIC DATA</span>
+            <span class="badge-illustrative">REFERENCE PROFILE (n=5)</span>
             <svg id="drawer-chevron" class="drawer-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
           </div>
         </button>
@@ -429,12 +431,12 @@
       </div>
     </section>
 
-    <!-- SECTION 03: CAMPAIGN SCALE CALCULATOR -->
+    <!-- Campaign scale calculator -->
     <section id="calculator" class="stage-section">
       <div style="margin-bottom: 2.5rem;">
         <h2 class="section-title">Campaign Scale Calculator</h2>
         <p class="section-narrative" style="max-width:760px;">
-          Estimate cumulative wall-clock hours and compute energy saved as virtual screening campaigns scale from pilot validation sets to multi-thousand library runs.
+          Linear extrapolation of wall-clock hours and estimated TDP energy across library sizes from 1,000 to 1,000,000 complexes. Assumes warm-container throughput without queuing or WAN overhead.
         </p>
       </div>
 
@@ -485,7 +487,7 @@
           <div class="calc-kpi-card">
             <div class="calc-kpi-label">Acceleration Factor</div>
             <div id="calc-speedup" class="calc-kpi-value">58.9x</div>
-            <div class="calc-kpi-sub">Empirically Verified Speedup Ratio</div>
+            <div class="calc-kpi-sub">Reference Profile Speedup Ratio</div>
           </div>
           <div class="calc-kpi-card">
             <div class="calc-kpi-label">Estimated Energy Saved</div>
@@ -519,12 +521,12 @@
       </div>
     </section>
 
-    <!-- SECTION 04: CINEMATIC 3D MOLECULAR POSE LAB -->
+    <!-- 3D molecular pose lab -->
     <section id="pose-lab" class="stage-section" style="padding-bottom: 3rem;">
       <div style="margin-bottom: 1.5rem;">
         <h2 class="section-title">Structural Pose Inspection</h2>
         <p class="section-narrative" style="max-width:760px;margin-bottom:0.75rem;">
-          Interactive 3D structural viewer for crystallographic receptor pockets, DiffDock ligand conformations, translucent binding surfaces, and predicted hydrogen-bond contacts.
+          Inspect crystallographic pockets (RCSB PDB 8AZV, 4MNE, 7BQY) alongside DiffDock ligand conformers and solvent-accessible surfaces. WebGL initializes lazily on scroll or button interaction to keep initial load lightweight.
         </p>
       </div>
 
@@ -559,7 +561,7 @@
           <!-- Mobile Touch Guard (<768px) -->
           <div id="mobile-touch-guard" class="mobile-touch-guard">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--color-signal-green);"><path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/></svg>
-            <span style="font-family:var(--font-sans);font-size:0.8125rem;font-weight:600;color:var(--color-ink-primary);">Unlock 3D Orbit</span>
+            <span style="font-family:var(--font-sans);font-size:0.8125rem;font-weight:600;color:var(--color-ink-primary);">Enable 3D Orbit</span>
           </div>
           <button type="button" id="btn-mobile-exit-3d" class="btn-mobile-exit-3d" aria-label="Exit 3D Interaction">
             <span>&times; Exit 3D</span>
@@ -701,12 +703,12 @@
       </div>
     </section>
 
-    <!-- SECTION 05: LEAD CANDIDATE EVALUATOR & PARETO SCATTER -->
+    <!-- Lead candidate evaluator and Pareto scatter -->
     <section id="lead-eval" class="stage-section">
       <div style="margin-bottom: 2.5rem;">
         <h2 class="section-title">ADMET Auditor &amp; Pareto Frontier</h2>
         <p class="section-narrative" style="max-width:760px;">
-          Multi-parameter candidate evaluation balancing binding affinity, synthetic accessibility, drug-likeness (QED), and Rule of 5 parameters. Inspect the non-dominated Pareto frontier or upload custom screening libraries for immediate client-side visualization.
+          Rank candidate series jointly on DiffDock affinity, QED, SAScore, and Lipinski Rule of 5 violations. Drop a local CSV or JSON export below to recompute non-dominated Pareto leads client-side via <code>FileReader</code> without uploading data.
         </p>
       </div>
 
@@ -796,12 +798,12 @@
       </div>
     </section>
 
-    <!-- SECTION 06: ANIMATED 5-STAGE PIPELINE FLOW & SCHEMA INSPECTOR -->
+    <!-- Pipeline flow and schema inspector -->
     <section id="pipeline" class="stage-section">
       <div style="margin-bottom: 2rem;">
         <h2 class="section-title">Agentic Discovery Pipeline</h2>
         <p class="section-narrative" style="max-width:780px;">
-          Autonomous closed-loop orchestration connecting canonical sequence validation, BioNeMo NIM inference, score-based diffusion docking, ADMET filtering, and robotics protocol export. Click any stage to inspect its data contract schema and resilience policies.
+          Five-stage workflow wiring FASTA/SMILES sanitization, NIM inference, diffusion pose scoring, RDKit ADMET checks, and OT-2 export. Select any stage node to inspect its JSON Schema v7 input/output contract and retry bounds.
         </p>
       </div>
 
@@ -877,12 +879,12 @@
       </div>
     </section>
 
-    <!-- SECTION 07: FOUR NIM PILLARS & TWO-PANE CLI BUILDER -->
+    <!-- NIM model pillars and CLI builder -->
     <section id="cli" class="stage-section">
       <div style="margin-bottom: 2.5rem;">
         <h2 class="section-title">Four NIM Pillars &amp; CLI Flag Builder</h2>
         <p class="section-narrative" style="max-width:780px;">
-          Engineered for rapid laboratory reproducibility. Explore the performance characteristics of core BioNeMo models, then configure synthesis flags in the two-pane CLI generator to reproduce benchmark runs locally or against hosted cloud endpoints.
+          Reference specs for the four core NIM containers alongside an interactive builder for <code>run_benchmark.py</code>. Use <code>--mock</code> to test output parsing and exit codes without an NVIDIA API key.
         </p>
       </div>
 
@@ -1031,12 +1033,12 @@
       </div>
     </section>
 
-    <!-- SECTION 08: DELIVERABLES, OPENTRONS OT-2 & ROADMAP -->
+    <!-- Deliverables, OT-2 protocol, and implementation status -->
     <section id="ot2" class="stage-section">
       <div style="margin-bottom: 2.5rem;">
         <h2 class="section-title">Opentrons OT-2 Synthesis Protocol</h2>
         <p class="section-narrative" style="max-width:780px;">
-          Automated wet-lab export converts nominated lead sets directly into Opentrons API v2.15 Python protocols for liquid handling and serial dilution assays.
+          Exports nominated lead series into an illustrative Opentrons API v2.15 serial-dilution script (<code>results/ot2_synthesis_protocol_KRAS_G12D.py</code>). Wet-lab execution requires independent chemist review and deck calibration.
         </p>
       </div>
 
@@ -1197,54 +1199,58 @@ def run(protocol: protocol_api.ProtocolContext):
         </div>
       </div>
 
-      <!-- Deployment Roadmap Strip -->
+      <!-- Implementation and deployment status -->
       <div id="roadmap" style="margin-top:2.5rem;">
         <h3 class="font-display font-bold text-lg" style="color:var(--color-ink-primary);margin-bottom:0.5rem;">
-          Production Deployment Roadmap
+          Implementation &amp; Deployment Status
         </h3>
-        <p class="text-sm" style="color:var(--color-ink-muted);max-width:640px;">
-          From interactive browser simulation to local native workstation clients and high-availability enterprise cluster deployments.
+        <p class="text-sm" style="color:var(--color-ink-muted);max-width:680px;margin-bottom:1.25rem;">
+          Current repository capabilities verified in CI versus planned packaging milestones.
         </p>
 
-        <div class="roadmap-track">
-          <div class="roadmap-item">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span class="badge-measured">PHASE 1</span>
-              <span class="badge-measured" style="background:rgba(16,185,129,0.2);color:var(--color-signal-green);border-color:var(--color-signal-green);">Active &amp; Live</span>
-            </div>
-            <div class="font-display font-bold text-base" style="color:var(--color-ink-primary);">Web Cockpit &amp; Studio</div>
-            <p class="text-xs" style="color:var(--color-ink-muted);line-height:1.5;">
-              Static-first, zero-FOUC scientific mission control with interactive 3D WebGL pose inspection and real-time client-side ADMET auditing.
-            </p>
-          </div>
-
-          <div class="roadmap-item">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span class="badge-measured">PHASE 2</span>
-              <span class="badge-measured" style="background:rgba(92,225,255,0.15);color:#5CE1FF;border-color:rgba(92,225,255,0.3);">Target Q2 2027</span>
-            </div>
-            <div class="font-display font-bold text-base" style="color:var(--color-ink-primary);">Desktop Workstation Client</div>
-            <p class="text-xs" style="color:var(--color-ink-muted);line-height:1.5;">
-              Standalone native cross-platform application with direct PyTorch C++ bindings, local Vulkan / CUDA acceleration, and offline RDKit synthesis.
-            </p>
-          </div>
-
-          <div class="roadmap-item">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span class="badge-measured">PHASE 3</span>
-              <span class="badge-measured" style="background:rgba(16,185,129,0.2);color:var(--color-signal-green);border-color:var(--color-signal-green);">Production Ready</span>
-            </div>
-            <div class="font-display font-bold text-base" style="color:var(--color-ink-primary);">Containerized NIM Helm Stack</div>
-            <p class="text-xs" style="color:var(--color-ink-muted);line-height:1.5;">
-              Enterprise Kubernetes / Helm charts configured for multi-node DGX Cloud execution with automated health probes and horizontal autoscaling.
-            </p>
-          </div>
+        <div class="matrix-table-wrap">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th>Component</th>
+                <th>Scope</th>
+                <th>Status</th>
+                <th>Artifact</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Static Benchmark &amp; 3D Cockpit</strong></td>
+                <td>Browser-hosted telemetry matrix, 3Dmol pocket stage, client-side Pareto evaluation, and OT-2 protocol export</td>
+                <td><span class="badge-measured">Active</span></td>
+                <td><code>index.html</code>, <code>cockpit.html</code></td>
+              </tr>
+              <tr>
+                <td><strong>Local FastAPI + NIM Server</strong></td>
+                <td>Python CLI runner, FastAPI SSE stream, SQLite trial auth, and live/mock NIM microservice clients</td>
+                <td><span class="badge-measured">Active</span></td>
+                <td><code>serve_cockpit.py</code>, <code>run_benchmark.py</code></td>
+              </tr>
+              <tr>
+                <td><strong>Container &amp; Cluster Manifests</strong></td>
+                <td>Single-container runtime image and multi-GPU NIM deployment blueprint for Docker Compose / DGX targets</td>
+                <td><span class="badge-illustrative">Blueprint Spec</span></td>
+                <td><code>Dockerfile</code>, <code>blueprint.yaml</code></td>
+              </tr>
+              <tr>
+                <td><strong>Native Desktop Workstation Client</strong></td>
+                <td>Standalone cross-platform desktop wrapper with local C++/Vulkan acceleration</td>
+                <td><span class="badge-illustrative">Planned (Q2 2027)</span></td>
+                <td><code>Not yet packaged</code></td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- DESIGNED FOOTER FINALE -->
+  <!-- Site footer -->
   <footer class="footer-finale">
     <div class="footer-inner-max">
       <!-- Top Brand Strip -->
@@ -1252,7 +1258,7 @@ def run(protocol: protocol_api.ProtocolContext):
         <div>
           <div class="footer-display-title">BioNeMo NIM Benchmark</div>
           <p style="color:var(--color-ink-muted);font-size:0.9rem;max-width:540px;line-height:1.6;margin-top:0.5rem;">
-            An independent, open computational biology benchmark evaluating NVIDIA BioNeMo inference microservices against pinned multi-core CPU baselines.
+            Open-source computational biology benchmark suite comparing NVIDIA BioNeMo inference microservices against pinned multi-core CPU baselines.
           </p>
         </div>
 
