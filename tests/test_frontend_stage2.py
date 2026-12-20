@@ -16,16 +16,14 @@ Covers:
 
 from __future__ import annotations
 
-import functools
-import http.server
 import json
 import re
 import socket
-import socketserver
 import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 import uvicorn
@@ -35,31 +33,7 @@ import run_benchmark
 from bionemo_benchmark.infra.auth_manager import VALID_FEEDBACK_CATEGORIES
 from bionemo_benchmark.server.app import app
 
-sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-@pytest.fixture(scope="module")
-def static_site_url():
-    class QuietHandler(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, format, *args):
-            return
-
-    class ThreadedHTTPServer(socketserver.ThreadingTCPServer):
-        request_queue_size = 128
-        daemon_threads = True
-        allow_reuse_address = True
-
-    handler = functools.partial(QuietHandler, directory=str(REPO_ROOT))
-    server = ThreadedHTTPServer(("127.0.0.1", 0), handler)
-    port = server.server_address[1]
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    yield f"http://127.0.0.1:{port}"
-    server.shutdown()
-    server.server_close()
-    thread.join(timeout=3.0)
 
 
 def _find_free_port() -> int:
@@ -190,10 +164,11 @@ def test_feedback_categories_and_csp_headers_strict() -> None:
         assert "'unsafe-inline'" not in script_src.group(1), f"CSP script-src on {path} leaks 'unsafe-inline'"
 
 
-def test_playwright_stage2_bugs_and_csp(static_site_url: str) -> None:
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        page = browser.new_page()
+@pytest.mark.browser
+def test_playwright_stage2_bugs_and_csp(static_site_url: str, browser: Any) -> None:
+    context = browser.new_context()
+    try:
+        page = context.new_page()
         console_errors: list[str] = []
         page_errors: list[str] = []
         page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
@@ -279,10 +254,14 @@ def test_playwright_stage2_bugs_and_csp(static_site_url: str) -> None:
 
         assert len(page_errors) == 0, f"cockpit.html page errors: {page_errors}"
         assert len(console_errors) == 0, f"cockpit.html console errors: {console_errors}"
-        browser.close()
+    finally:
+        context.close()
 
 
-def test_playwright_live_health_probe_and_sse_streaming(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.browser
+def test_playwright_live_health_probe_and_sse_streaming(
+    monkeypatch: pytest.MonkeyPatch, browser: Any
+) -> None:
     monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "false")
     port = _find_free_port()
     assert port != 8000
@@ -299,39 +278,38 @@ def test_playwright_live_health_probe_and_sse_streaming(monkeypatch: pytest.Monk
     assert server.started, "Uvicorn test server failed to start in time"
 
     stream_statuses: list[int] = []
+    context = browser.new_context()
     try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            page = browser.new_page()
-            page_errors: list[str] = []
-            page.on("pageerror", lambda exc: page_errors.append(str(exc)))
-            page.on(
-                "response",
-                lambda resp: stream_statuses.append(resp.status) if resp.url.endswith("/api/stream") else None,
-            )
+        page = context.new_page()
+        page_errors: list[str] = []
+        page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+        page.on(
+            "response",
+            lambda resp: stream_statuses.append(resp.status) if resp.url.endswith("/api/stream") else None,
+        )
 
-            page.goto(f"http://127.0.0.1:{port}/cockpit.html", wait_until="networkidle")
-            page.wait_for_function("() => window.state && window.state.isBackendAvailable === true", timeout=5000)
+        page.goto(f"http://127.0.0.1:{port}/cockpit.html", wait_until="networkidle")
+        page.wait_for_function("() => window.state && window.state.isBackendAvailable === true", timeout=5000)
 
-            # Authenticate using 1-Click Evaluator Sign In inside modal
-            page.click("#authBtn")
-            page.wait_for_selector("#authModal", state="visible")
-            page.click('[data-action="demo-login"]')
-            page.wait_for_selector("#authModal", state="hidden", timeout=5000)
+        # Authenticate using 1-Click Evaluator Sign In inside modal
+        page.click("#authBtn")
+        page.wait_for_selector("#authModal", state="visible")
+        page.click('[data-action="demo-login"]')
+        page.wait_for_selector("#authModal", state="hidden", timeout=5000)
 
-            # Execute streamed discovery campaign via POST /api/stream
-            page.select_option("#targetSelect", "7RPZ")
-            page.fill("#candidateSlider", "5")
-            page.dispatch_event("#candidateSlider", "input")
-            page.click("#runBtn")
-            page.wait_for_selector("#runBtn:not([disabled])", timeout=15000)
-            page.wait_for_timeout(300)
+        # Execute streamed discovery campaign via POST /api/stream
+        page.select_option("#targetSelect", "7RPZ")
+        page.fill("#candidateSlider", "5")
+        page.dispatch_event("#candidateSlider", "input")
+        page.click("#runBtn")
+        page.wait_for_selector("#runBtn:not([disabled])", timeout=15000)
+        page.wait_for_timeout(300)
 
-            assert stream_statuses == [200], f"Expected HTTP 200 from POST /api/stream, got {stream_statuses}"
-            assert page.locator("#leadsContainer .lead-card").count() > 0
-            assert "4/5" in page.locator("#authHudContainer").inner_text()
-            assert len(page_errors) == 0, f"Live backend page errors: {page_errors}"
-            browser.close()
+        assert stream_statuses == [200], f"Expected HTTP 200 from POST /api/stream, got {stream_statuses}"
+        assert page.locator("#leadsContainer .lead-card").count() > 0
+        assert "4/5" in page.locator("#authHudContainer").inner_text()
+        assert len(page_errors) == 0, f"Live backend page errors: {page_errors}"
     finally:
+        context.close()
         server.should_exit = True
         thread.join(timeout=5.0)

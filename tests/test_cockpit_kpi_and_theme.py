@@ -7,47 +7,18 @@ Copyright (C) 2026 Jorwalzzz.
 
 from __future__ import annotations
 
-import functools
-import http.server
-import socketserver
-import threading
-from pathlib import Path
+from typing import Any
 
 import pytest
 
-playwright_sync = pytest.importorskip("playwright.sync_api")
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-class _QuietHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, format: str, *args: object) -> None:
-        return
-
-
-class _Server(socketserver.ThreadingTCPServer):
-    allow_reuse_address = True
-    daemon_threads = True
-
-
-@pytest.fixture()
-def static_site_url():
-    handler = functools.partial(_QuietHandler, directory=str(REPO_ROOT))
-    httpd = _Server(("127.0.0.1", 0), handler)
-    port = httpd.server_address[1]
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    thread.start()
+@pytest.mark.browser
+def test_cockpit_multi_run_kpis_and_unseen_target_honesty(
+    static_site_url: str, browser: Any
+) -> None:
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
     try:
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        httpd.shutdown()
-        httpd.server_close()
-
-
-def test_cockpit_multi_run_kpis_and_unseen_target_honesty(static_site_url: str) -> None:
-    with playwright_sync.sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
         page.add_init_script("localStorage.setItem('bionemo_guide_seen', 'true');")
         page.goto(f"{static_site_url}/cockpit.html", wait_until="domcontentloaded")
         page.wait_for_timeout(400)
@@ -81,16 +52,19 @@ def test_cockpit_multi_run_kpis_and_unseen_target_honesty(static_site_url: str) 
         assert page.locator("#kpiAffinity").inner_text().strip() == "—"
         assert page.locator("#kpiQed").inner_text().strip() == "—"
         assert "Static GitHub Pages demo" in page.locator("#agentLog").inner_text()
+    finally:
+        context.close()
 
-        browser.close()
 
-
-def test_light_mode_contrast_zero_custom_cursor_and_mobile_overflow(static_site_url: str) -> None:
-    with playwright_sync.sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-
+@pytest.mark.browser
+def test_light_mode_contrast_zero_custom_cursor_and_mobile_overflow(
+    static_site_url: str, browser: Any
+) -> None:
+    context_desktop = browser.new_context(viewport={"width": 1440, "height": 900})
+    context_mobile = browser.new_context(viewport={"width": 390, "height": 844})
+    try:
         # 1. Welcome page (index.html)
-        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page = context_desktop.new_page()
         page.goto(f"{static_site_url}/index.html", wait_until="domcontentloaded")
         page.wait_for_timeout(300)
         assert page.locator(".cursor-ring").count() == 0
@@ -105,16 +79,19 @@ def test_light_mode_contrast_zero_custom_cursor_and_mobile_overflow(static_site_
         assert body_bg in ("rgb(241, 245, 249)", "rgb(248, 250, 252)", "rgb(246, 245, 241)")
 
         # 2. Cockpit page (cockpit.html) light mode + 390x844 zero overflow
-        cpage = browser.new_page(viewport={"width": 390, "height": 844})
+        cpage = context_mobile.new_page()
         cpage.add_init_script("localStorage.setItem('bionemo_guide_seen', 'true');")
         cpage.goto(f"{static_site_url}/cockpit.html", wait_until="domcontentloaded")
         cpage.wait_for_timeout(400)
         if cpage.evaluate("document.documentElement.getAttribute('data-theme')") != "light":
             cpage.click("#themeToggleBtn")
             cpage.wait_for_timeout(200)
-        select_bg = cpage.evaluate("getComputedStyle(document.getElementById('targetSelect')).backgroundColor")
+        select_bg = cpage.evaluate(
+            "getComputedStyle(document.getElementById('targetSelect')).backgroundColor"
+        )
         assert select_bg == "rgb(255, 255, 255)"
         overflow = cpage.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         assert overflow <= 0
-
-        browser.close()
+    finally:
+        context_desktop.close()
+        context_mobile.close()

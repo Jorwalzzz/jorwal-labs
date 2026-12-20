@@ -3,14 +3,26 @@
  * Hardware Benchmark, Robotics, Resistance, and 3D Viewers.
  */
 
-import { state, TARGETS } from './state.js';
-import { clientAuth, validateEmailDetailed, handleEmailInputValidation, escapeHtml, runDiscovery } from './api.js';
+import { state, probeBackendHealth, TARGETS } from './state.js';
+import { clientAuth, validateEmailDetailed, handleEmailInputValidation, runDiscovery } from './api.js';
 import { showToast, closeRawReceiptModal } from './ui-controls.js';
 import { buildExportContext, buildStaticOt2Script } from './exports.js';
 import { runLiveBenchmark } from './charts.js';
-import { close3DModalDirect } from './viewer3d.js';
+import { close3DModalDirect, triggerRedockFromWorkbench } from './viewer3d.js';
 import { closeOwnerModal } from './owner-auth.js';
 import { openModalDialog, closeModalDialog } from '../shared/dom-utils.js';
+
+function handlePendingAuthAction() {
+  const action = clientAuth.pendingAction;
+  clientAuth.pendingAction = null;
+  if (action === 'feedback') {
+    openFeedbackModal();
+  } else if (action === 'discovery') {
+    runDiscovery();
+  } else if (action === 'redock') {
+    triggerRedockFromWorkbench();
+  }
+}
 
 export function openAuthModal(noticeMessage) {
   const modal = document.getElementById('authModal');
@@ -85,13 +97,7 @@ export async function handleAuthLogin(event) {
   if (res.success) {
     closeAuthModal();
     showToast(`Welcome back, ${res.user.full_name || res.user.email} (5 runs/day active).`);
-    if (clientAuth.pendingAction === 'feedback') {
-      clientAuth.pendingAction = null;
-      openFeedbackModal();
-    } else if (clientAuth.pendingAction === 'discovery') {
-      clientAuth.pendingAction = null;
-      runDiscovery();
-    }
+    handlePendingAuthAction();
   } else {
     if (errEl) {
       errEl.textContent = res.message || 'Login failed. Please check credentials.';
@@ -109,15 +115,14 @@ export async function handleDemoLogin() {
   if (res.success) {
     closeAuthModal();
     showToast('1-Click Reviewer Access granted: evaluator@bionemo.org');
-    if (clientAuth.pendingAction === 'feedback') {
-      clientAuth.pendingAction = null;
-      openFeedbackModal();
-    } else if (clientAuth.pendingAction === 'discovery') {
-      clientAuth.pendingAction = null;
-      runDiscovery();
-    }
+    handlePendingAuthAction();
   } else {
-    showToast('Demo login failed. Please try again.');
+    if (errEl) {
+      errEl.textContent = res.message || 'Demo login failed. Please try again.';
+      errEl.classList.remove('hidden');
+      errEl.focus();
+    }
+    showToast(res.message || 'Demo login failed. Please try again.');
   }
 }
 
@@ -157,13 +162,7 @@ export async function handleAuthRegister(event) {
   if (res.success) {
     closeAuthModal();
     showToast(`Account created. Welcome ${res.user.full_name} (5 runs allocated today).`);
-    if (clientAuth.pendingAction === 'feedback') {
-      clientAuth.pendingAction = null;
-      openFeedbackModal();
-    } else if (clientAuth.pendingAction === 'discovery') {
-      clientAuth.pendingAction = null;
-      runDiscovery();
-    }
+    handlePendingAuthAction();
   } else {
     if (errEl) {
       errEl.textContent = res.message || 'Registration failed.';
@@ -189,8 +188,9 @@ export function closeQuotaModal() {
   closeModalDialog(document.getElementById('quotaExhaustedModal'));
 }
 
-export function openFeedbackModal() {
-  if (state.isBackendAvailable && !clientAuth.isLoggedIn() && !window.isOwner) {
+export async function openFeedbackModal() {
+  const backendUp = await probeBackendHealth();
+  if (backendUp && !clientAuth.isLoggedIn() && !window.isOwner) {
     clientAuth.pendingAction = 'feedback';
     openAuthModal('Please sign in or register to submit scientific feedback.');
     return;
@@ -206,7 +206,7 @@ export function openFeedbackModal() {
   if (idEl) {
     idEl.textContent = user
       ? `${user.email} (${user.organization || 'Independent'})`
-      : (state.isBackendAvailable ? 'Local Owner Session' : 'Public Web Visitor (GitHub Issue Delivery)');
+      : (backendUp ? 'Local Owner Session' : 'Public Web Visitor (GitHub Issue Delivery)');
   }
 
   const targetSelect = document.getElementById('targetSelect');
@@ -235,16 +235,35 @@ export function renderFeedbackHistory() {
   }
 
   container.classList.remove('hidden');
-  listEl.innerHTML = history.slice(0, 5).map(item => `
-    <div class="p-2 rounded bg-black/40 border border-surface-border text-[11px] space-y-1">
-      <div class="flex items-center justify-between">
-        <span class="text-cyan-300 font-bold">${escapeHtml(item.category)}</span>
-        <span class="text-amber-300 font-bold">${escapeHtml(item.rating)}/5</span>
-      </div>
-      <p class="text-gray-300 leading-snug break-words">${escapeHtml(item.comments)}</p>
-      <div class="text-[9px] text-gray-500">${new Date(item.timestamp * 1000).toLocaleString()} · ${escapeHtml(item.target_name)}</div>
-    </div>
-  `).join('');
+  const cards = history.slice(0, 5).map(item => {
+    const ts = Number(item.timestamp);
+    const tsLabel = Number.isFinite(ts) ? new Date(ts * 1000).toLocaleString() : 'Recent';
+
+    const card = document.createElement('div');
+    card.className = 'p-2 rounded bg-black/40 border border-surface-border text-[11px] space-y-1';
+
+    const header = document.createElement('div');
+    header.className = 'flex items-center justify-between';
+    const catSpan = document.createElement('span');
+    catSpan.className = 'text-cyan-300 font-bold';
+    catSpan.textContent = String(item.category ?? '');
+    const ratingSpan = document.createElement('span');
+    ratingSpan.className = 'text-amber-300 font-bold';
+    ratingSpan.textContent = `${String(item.rating ?? '')}/5`;
+    header.append(catSpan, ratingSpan);
+
+    const commentP = document.createElement('p');
+    commentP.className = 'text-gray-300 leading-snug break-words';
+    commentP.textContent = String(item.comments ?? '');
+
+    const metaDiv = document.createElement('div');
+    metaDiv.className = 'text-[9px] text-gray-500';
+    metaDiv.textContent = `${tsLabel} · ${String(item.target_name ?? '')}`;
+
+    card.append(header, commentP, metaDiv);
+    return card;
+  });
+  listEl.replaceChildren(...cards);
 }
 
 export async function handleFeedbackSubmit(event) {

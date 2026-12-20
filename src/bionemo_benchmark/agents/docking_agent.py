@@ -21,6 +21,7 @@ from bionemo_benchmark.core.models import AgentMessage, MoleculeCandidate, Targe
 from bionemo_benchmark.core.provenance import StageProvenance, StageStatus
 from bionemo_benchmark.domain.interactions import InteractionProfiler
 from bionemo_benchmark.domain.pose_validation import PosePlausibilityValidator
+from bionemo_benchmark.infra.security_sentinel import SafeSanitizer, SecretScrubber
 
 logger = logging.getLogger("DockingAgent")
 
@@ -47,6 +48,20 @@ SOLVENT_AND_COFACTOR_RESNAMES: frozenset[str] = frozenset(
         "FE",
         "GDP",
         "GTP",
+        "ATP",
+        "ADP",
+        "AMP",
+        "NAD",
+        "NAP",
+        "ACP",
+        "FAD",
+        "HEM",
+        "FMT",
+        "CIT",
+        "MPD",
+        "MES",
+        "TRS",
+        "EPE",
         "1PE",
         "PEG",
         "PGE",
@@ -78,10 +93,15 @@ class BiophysicsDockingAgent:
         """
         pdb_sources = [target.pdb_text or ""]
         if target.pdb_id and target.pdb_id != "ESMF":
-            cached = Path(__file__).resolve().parents[3] / "data" / "pdbs" / f"{target.pdb_id}.pdb"
-            if cached.is_file():
-                with contextlib.suppress(OSError):
-                    pdb_sources.append(cached.read_text(encoding="utf-8", errors="replace"))
+            try:
+                clean_id = SafeSanitizer.validate_pdb_id(target.pdb_id)
+                pdb_dir = Path(__file__).resolve().parents[3] / "data" / "pdbs"
+                cached = SafeSanitizer.validate_safe_path(f"{clean_id}.pdb", pdb_dir)
+                if cached.is_file():
+                    with contextlib.suppress(OSError):
+                        pdb_sources.append(cached.read_text(encoding="utf-8", errors="replace"))
+            except ValueError:
+                pass
 
         for pdb_blob in pdb_sources:
             ligand_coords: list[tuple[float, float, float]] = []
@@ -150,12 +170,17 @@ class BiophysicsDockingAgent:
 
         receptor_pdb_blob = target.pdb_text or ""
         if not receptor_pdb_blob and target.pdb_id and target.pdb_id != "ESMF":
-            cached = Path(__file__).resolve().parents[3] / "data" / "pdbs" / f"{target.pdb_id}.pdb"
-            if cached.is_file():
-                try:
-                    receptor_pdb_blob = cached.read_text(encoding="utf-8", errors="replace")
-                except OSError:
-                    receptor_pdb_blob = ""
+            try:
+                clean_id = SafeSanitizer.validate_pdb_id(target.pdb_id)
+                pdb_dir = Path(__file__).resolve().parents[3] / "data" / "pdbs"
+                cached = SafeSanitizer.validate_safe_path(f"{clean_id}.pdb", pdb_dir)
+                if cached.is_file():
+                    try:
+                        receptor_pdb_blob = cached.read_text(encoding="utf-8", errors="replace")
+                    except OSError:
+                        receptor_pdb_blob = ""
+            except ValueError:
+                receptor_pdb_blob = ""
         mock_pose_provenance = (
             "MOCK_POCKET_APPROX" if receptor_pdb_blob.strip() else "UNBOUND_MOCK"
         )
@@ -205,61 +230,131 @@ class BiophysicsDockingAgent:
                         used_live_pose = True
                         live_success_count += 1
                         live_req_id = diff_resp.latency.request_id or live_req_id
-                        top_pose = diff_resp.poses[0]
-                        cand.binding_affinity = round(float(top_pose.predicted_affinity_kcal_mol), 2)
-                        cand.diffdock_confidence = round(float(top_pose.confidence_score), 3)
-                        if top_pose.sdf_data:
-                            cand.pose_sdf = top_pose.sdf_data
                         cand.contact_residues = list(target.pocket_residues[:3])
                         for p in diff_resp.poses:
+                            p_sdf = p.sdf_data or cand.pose_sdf
+                            p_val = self.pose_validator.validate_pose(
+                                pose_sdf=p_sdf,
+                                pdb_text=receptor_pdb_blob,
+                                covalent_residue=target.covalent_residue,
+                            )
+                            p_aff = (
+                                round(float(p.predicted_affinity_kcal_mol), 2)
+                                if p.predicted_affinity_kcal_mol is not None
+                                else None
+                            )
                             cand.poses.append(
                                 {
                                     "rank": int(p.rank),
                                     "confidence_score": round(float(p.confidence_score), 3),
-                                    "predicted_affinity_kcal_mol": round(
-                                        float(p.predicted_affinity_kcal_mol), 2
-                                    ),
+                                    "predicted_affinity_kcal_mol": p_aff,
                                     "rmsd": round(float(p.rmsd), 2),
-                                    "sdf_data": p.sdf_data or cand.pose_sdf,
+                                    "sdf_data": p_sdf,
                                     "provenance": "LIVE_NIM",
+                                    "pose_validation": p_val,
                                 }
                             )
+                        # Rank live poses by plausibility then confidence score
+                        cand.poses.sort(
+                            key=lambda pe: (
+                                not pe["pose_validation"].get("passes_all", False),
+                                int(pe["pose_validation"].get("receptor_clash_count", 0)),
+                                int(pe["pose_validation"].get("intra_clash_count", 0)),
+                                -float(pe.get("confidence_score", 0.0)),
+                            )
+                        )
+                        for idx, pe in enumerate(cand.poses, start=1):
+                            pe["rank"] = idx
+                        best_live = cand.poses[0]
+                        cand.binding_affinity = (
+                            float(best_live["predicted_affinity_kcal_mol"])
+                            if best_live["predicted_affinity_kcal_mol"] is not None
+                            else 0.0
+                        )
+                        cand.diffdock_confidence = float(best_live["confidence_score"])
+                        cand.pose_sdf = best_live["sdf_data"]
+                        cand.pose_validation = best_live["pose_validation"]
                     elif not fallback_reason:
                         fallback_reason = "DiffDock NIM returned simulated fallback or empty pose payload; using ETKDGv3 + pocket scoring heuristic."
                 except Exception as nim_err:
+                    err_detail = SecretScrubber.scrub(str(nim_err))
+                    logger.warning("DiffDock NIM call failed for %s: %s", cand.id, err_detail)
                     if not fallback_reason:
-                        fallback_reason = f"DiffDock NIM call failed ({type(nim_err).__name__}); using ETKDGv3 + pocket scoring heuristic."
+                        fallback_reason = f"DiffDock NIM call failed ({type(nim_err).__name__}: {err_detail}); using ETKDGv3 + pocket scoring heuristic."
 
             if not used_live_pose:
-                # 3. Heuristic biophysical docking score anchored to pocket & physicochemical terms
-                affinity, confidence, contacts = self._compute_diffdock_pose(cand, target)
-                if cand.steric_clash_count > 0:
-                    affinity += 1.5 * cand.steric_clash_count
-                if cand.strain_energy > 120.0:
-                    affinity += 0.8
-                cand.binding_affinity = round(affinity, 2)
-                cand.diffdock_confidence = confidence
-                cand.contact_residues = contacts
-                for idx, sdf_str in enumerate(local_alt_sdfs or [cand.pose_sdf]):
-                    if not sdf_str:
-                        continue
-                    cand.poses.append(
+                # 3. Validate candidate 3D conformers BEFORE heuristic scoring & pose ranking
+                base_affinity, confidence, contacts = self._compute_diffdock_pose(cand, target)
+                raw_sdfs = [s for s in (local_alt_sdfs or [cand.pose_sdf]) if s]
+                evaluated_poses: list[dict[str, object]] = []
+                for idx, sdf_str in enumerate(raw_sdfs):
+                    p_val = self.pose_validator.validate_pose(
+                        pose_sdf=sdf_str,
+                        pdb_text=receptor_pdb_blob,
+                        covalent_residue=target.covalent_residue,
+                    )
+                    intra_c = int(p_val.get("intra_clash_count", 0))
+                    rec_c = int(p_val.get("receptor_clash_count", 0))
+                    strain_v = p_val.get("strain_energy_kcal_mol")
+                    effective_strain = (
+                        float(strain_v) if strain_v is not None else cand.strain_energy
+                    )
+                    pose_aff = base_affinity + idx * 0.45
+                    if intra_c > 0:
+                        pose_aff += 1.5 * intra_c
+                    if rec_c > 0:
+                        # Penalize steric receptor clashes proportionally so clashing poses lose rank
+                        pose_aff += min(3.0, 0.25 * rec_c)
+                    if effective_strain > self.pose_validator.max_strain_kcal_mol:
+                        pose_aff += 0.8
+                    evaluated_poses.append(
                         {
                             "rank": idx + 1,
-                            "confidence_score": round(max(-3.0, confidence - idx * 0.25), 3),
-                            "predicted_affinity_kcal_mol": round(cand.binding_affinity + idx * 0.45, 2),
+                            "confidence_score": round(
+                                max(-3.0, confidence - idx * 0.25 - (0.03 * rec_c)), 3
+                            ),
+                            "predicted_affinity_kcal_mol": round(pose_aff, 2),
                             "rmsd": round(idx * 1.15, 2),
                             "sdf_data": sdf_str,
                             "provenance": mock_pose_provenance,
+                            "pose_validation": p_val,
                         }
                     )
 
-            # 4. 3D Physical Pose Plausibility Validation (Bond geom, clashes, SVD planarity, ΔE_strain)
-            cand.pose_validation = self.pose_validator.validate_pose(
-                pose_sdf=cand.pose_sdf,
-                pdb_text=receptor_pdb_blob,
-                covalent_residue=target.covalent_residue,
-            )
+                if evaluated_poses:
+                    evaluated_poses.sort(
+                        key=lambda pe: (
+                            not pe["pose_validation"].get("passes_all", False),
+                            int(pe["pose_validation"].get("receptor_clash_count", 0)),
+                            int(pe["pose_validation"].get("intra_clash_count", 0)),
+                            float(pe["predicted_affinity_kcal_mol"]),
+                        )
+                    )
+                    for idx, pe in enumerate(evaluated_poses, start=1):
+                        pe["rank"] = idx
+                    cand.poses = evaluated_poses
+                    top_pe = evaluated_poses[0]
+                    cand.pose_sdf = str(top_pe["sdf_data"])
+                    cand.pose_validation = dict(top_pe["pose_validation"])
+                    cand.binding_affinity = float(top_pe["predicted_affinity_kcal_mol"])
+                    cand.diffdock_confidence = float(top_pe["confidence_score"])
+                    if cand.pose_validation.get("strain_energy_kcal_mol") is not None:
+                        cand.strain_energy = float(cand.pose_validation["strain_energy_kcal_mol"])
+                else:
+                    cand.pose_validation = self.pose_validator.validate_pose(
+                        pose_sdf=cand.pose_sdf,
+                        pdb_text=receptor_pdb_blob,
+                        covalent_residue=target.covalent_residue,
+                    )
+                    fallback_aff = base_affinity
+                    if cand.steric_clash_count > 0:
+                        fallback_aff += 1.5 * cand.steric_clash_count
+                    if cand.strain_energy > self.pose_validator.max_strain_kcal_mol:
+                        fallback_aff += 0.8
+                    cand.binding_affinity = round(fallback_aff, 2)
+                    cand.diffdock_confidence = confidence
+                cand.contact_residues = contacts
+
             clash_sum = int(cand.pose_validation.get("intra_clash_count", 0)) + int(
                 cand.pose_validation.get("receptor_clash_count", 0)
             )
@@ -318,17 +413,26 @@ class BiophysicsDockingAgent:
 
         elapsed_sec = time.time() - start_time
 
-        # Best candidate
+        # Best candidate (affinity when available, otherwise DiffDock confidence)
         best_cand = (
-            min(docked_leads, key=lambda c: c.binding_affinity)
+            min(
+                docked_leads,
+                key=lambda c: (
+                    c.binding_affinity if c.binding_affinity < 0 else 0.0,
+                    -c.diffdock_confidence,
+                ),
+            )
             if docked_leads
             else None
         )
-        best_str = (
-            f"{best_cand.id} (ΔG = {best_cand.binding_affinity:.2f} kcal/mol)"
-            if best_cand
-            else "None"
-        )
+        if best_cand is not None:
+            best_str = (
+                f"{best_cand.id} (ΔG = {best_cand.binding_affinity:.2f} kcal/mol)"
+                if best_cand.binding_affinity < 0
+                else f"{best_cand.id} (confidence = {best_cand.diffdock_confidence:.3f})"
+            )
+        else:
+            best_str = "None"
 
         thought_text = (
             f"Executed DiffDock molecular docking simulations into {target.name} (PDB: {target.pdb_id}) "
@@ -347,7 +451,7 @@ class BiophysicsDockingAgent:
 
     @staticmethod
     def _evaluate_biophysics_conformer(mol) -> tuple[float, int]:
-        """Calculates MMFF94 force-field strain energy (kcal/mol) and counts steric clashes."""
+        """Calculates MMFF94 conformational ΔE_strain (kcal/mol) and 1-4+ steric clashes."""
         strain_energy = 0.0
         clash_count = 0
         try:
@@ -355,21 +459,31 @@ class BiophysicsDockingAgent:
             if props:
                 ff = AllChem.MMFFGetMoleculeForceField(mol, props)
                 if ff:
-                    strain_energy = round(float(ff.CalcEnergy()), 2)
+                    e_current = float(ff.CalcEnergy())
+                    relaxed = Chem.Mol(mol)
+                    rel_props = AllChem.MMFFGetMoleculeProperties(relaxed)
+                    if rel_props:
+                        ff_rel = AllChem.MMFFGetMoleculeForceField(relaxed, rel_props)
+                        if ff_rel:
+                            ff_rel.Minimize(maxIts=200)
+                            e_min = float(ff_rel.CalcEnergy())
+                            strain_energy = round(max(0.0, e_current - e_min), 2)
             conf = mol.GetConformer()
             num_atoms = mol.GetNumAtoms()
+            dist_mat = Chem.GetDistanceMatrix(mol)
             for i in range(num_atoms):
                 pos_i = conf.GetAtomPosition(i)
                 for j in range(i + 1, num_atoms):
-                    if not mol.GetBondBetweenAtoms(i, j):
-                        pos_j = conf.GetAtomPosition(j)
-                        dist = (
-                            (pos_i.x - pos_j.x) ** 2
-                            + (pos_i.y - pos_j.y) ** 2
-                            + (pos_i.z - pos_j.z) ** 2
-                        ) ** 0.5
-                        if dist < 1.75:
-                            clash_count += 1
+                    if dist_mat[i, j] < 4:
+                        continue
+                    pos_j = conf.GetAtomPosition(j)
+                    dist = (
+                        (pos_i.x - pos_j.x) ** 2
+                        + (pos_i.y - pos_j.y) ** 2
+                        + (pos_i.z - pos_j.z) ** 2
+                    ) ** 0.5
+                    if dist < 1.75:
+                        clash_count += 1
         except Exception as eval_err:
             logger.debug(f"Conformer evaluation note: {eval_err}")
         return strain_energy, clash_count
@@ -390,8 +504,7 @@ class BiophysicsDockingAgent:
         else:
             base_affinity = -8.10
 
-        # Target specific affinity adjustments
-        Chem.MolFromSmiles(cand.smiles)
+        # Physicochemical contribution to binding free energy
         hba = cand.hba
         hbd = cand.hbd
         qed = cand.qed

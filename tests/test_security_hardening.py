@@ -126,21 +126,25 @@ class TestInputLengthAndControlCharBoundaries:
 
 
 class TestCSVFormulaInjectionAndXSSSanitization:
-    """Verifies CWE-1236 (CSV Formula Injection) and DOM XSS neutralization in CSV outputs."""
+    """Verifies CWE-1236 (CSV Formula Injection) neutralization without HTML-entity corruption."""
 
     def test_sanitize_csv_formula_injection(self):
         # Cells beginning with formula triggers are prepended with a single quote
         assert SafeSanitizer.sanitize_csv_cell("=cmd|' /C calc'!A0") == "'=cmd|' /C calc'!A0"
+        assert SafeSanitizer.sanitize_csv_cell("=HYPERLINK(\"http://evil.example\",\"click\")") == "'=HYPERLINK(\"http://evil.example\",\"click\")"
         assert SafeSanitizer.sanitize_csv_cell("+1+1") == "'+1+1"
         assert SafeSanitizer.sanitize_csv_cell("-10.82") == "-10.82"
         assert SafeSanitizer.sanitize_csv_cell(-9.5) == "-9.5"
         assert SafeSanitizer.sanitize_csv_cell(" -1+1") == "' -1+1"
+        assert SafeSanitizer.sanitize_csv_cell("-cmd") == "'-cmd"
         assert SafeSanitizer.sanitize_csv_cell("@SUM(A1:A10)") == "'@SUM(A1:A10)"
         assert SafeSanitizer.sanitize_csv_cell("\tDANGEROUS") == "'\tDANGEROUS"
+        assert SafeSanitizer.sanitize_csv_cell("\rDANGEROUS") == "'\rDANGEROUS"
 
-    def test_sanitize_csv_html_tags(self):
-        assert SafeSanitizer.sanitize_csv_cell("<script>alert('XSS')</script>") == "&lt;script&gt;alert('XSS')&lt;/script&gt;"
-        assert SafeSanitizer.sanitize_csv_cell('"><img src=x onerror=alert(1)>') == '&quot;&gt;&lt;img src=x onerror=alert(1)&gt;'
+    def test_sanitize_csv_preserves_punctuation_without_html_escaping(self):
+        assert SafeSanitizer.sanitize_csv_cell("<script>alert('XSS')</script>") == "<script>alert('XSS')</script>"
+        assert SafeSanitizer.sanitize_csv_cell('"><img src=x onerror=alert(1)>') == '"><img src=x onerror=alert(1)>'
+        assert SafeSanitizer.sanitize_csv_cell("AT&T") == "AT&T"
 
     def test_sanitize_csv_normal_values_untouched(self):
         assert SafeSanitizer.sanitize_csv_cell("NIM-LEAD-01-03") == "NIM-LEAD-01-03"

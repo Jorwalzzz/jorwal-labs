@@ -6,8 +6,6 @@ Unit Test Suite: Verifying All 4 Elite X-TIER Council Leaders
 4. Apollo (DevRel benchmark telemetry & speedup ratio validation)
 """
 
-import os
-
 import pytest
 from rdkit import Chem
 
@@ -97,10 +95,12 @@ class TestElenaVanceDesignSystem:
     """Tests Elena Vance's vector SVG geometry and styling assets."""
 
     def test_brand_vector_svg_integrity(self):
-        svg_path = os.path.join("results", "assets", "brand_logo.svg")
-        assert os.path.exists(svg_path)
-        with open(svg_path, encoding="utf-8") as f:
-            content = f.read()
+        from pathlib import Path
+
+        repo_root = Path(__file__).resolve().parent.parent
+        svg_path = repo_root / "results" / "assets" / "brand_logo.svg"
+        assert svg_path.exists()
+        content = svg_path.read_text(encoding="utf-8")
         assert "<svg" in content
         assert "viewBox" in content
         assert "#76B900" in content  # NVIDIA signature green
@@ -156,12 +156,15 @@ class TestEnterpriseHardeningAndExploitProtection:
         # Must safely reject invalid identifier with 400 or 404, never execute path traversal
         assert resp.status_code in (400, 404)
 
-    def test_reset_trial_requires_admin_key(self):
-        import os
+    def test_reset_trial_requires_admin_key(self, monkeypatch):
+        import secrets
 
         from fastapi.testclient import TestClient
 
         from serve_cockpit import app
+
+        admin_key = secrets.token_hex(32)
+        monkeypatch.setenv("ADMIN_RESET_KEY", admin_key)
 
         client = TestClient(app)
 
@@ -177,7 +180,6 @@ class TestEnterpriseHardeningAndExploitProtection:
         assert resp_wrong.status_code == 403
 
         # 3. Valid key accepted
-        admin_key = os.environ.get("ADMIN_RESET_KEY", "bionemo-admin-prod-9821")
         resp_valid = client.post(
             "/api/reset-trial",
             headers={"X-Admin-Key": admin_key, "X-BioNeMo-CSRF": "1"},

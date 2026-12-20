@@ -156,15 +156,22 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
   let samplePayloadEl = null;
   let copyPayloadBtn = null;
 
+  function getDrawerDetails() {
+    const panel = document.getElementById('schema-drawer-panel');
+    return panel ? panel.closest('details') : null;
+  }
+
   function renderStageDetails(idx) {
     currentStageIdx = idx;
     const stage = PIPELINE_STAGES[idx];
+    const details = getDrawerDetails();
+    const isDrawerOpen = details ? Boolean(details.open) : true;
 
     // Update node active states
     const nodeCards = document.querySelectorAll('.pipeline-node-card');
     nodeCards.forEach((card, i) => {
       card.classList.toggle('active', i === idx);
-      card.setAttribute('aria-expanded', i === idx ? 'true' : 'false');
+      card.setAttribute('aria-expanded', i === idx && isDrawerOpen ? 'true' : 'false');
     });
 
     // Populate drawer elements
@@ -200,6 +207,8 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
 
     // Build Node Cards
     if (nodesContainerEl) {
+      const details = getDrawerDetails();
+      const isInitialOpen = details ? Boolean(details.open) : false;
       let cardsHtml = '';
       PIPELINE_STAGES.forEach((stage, idx) => {
         const amberClass = stage.isAmber ? 'stage-amber' : '';
@@ -208,7 +217,7 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
             type="button"
             class="pipeline-node-card ${amberClass} ${idx === 0 ? 'active' : ''}"
             data-stage-idx="${idx}"
-            aria-expanded="${idx === 0 ? 'true' : 'false'}"
+            aria-expanded="${idx === 0 && isInitialOpen ? 'true' : 'false'}"
             aria-controls="schema-drawer-panel"
           >
             <div class="node-stage-numeral">STAGE ${stage.stageNum}</div>
@@ -226,23 +235,44 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
       const cards = nodesContainerEl.querySelectorAll('.pipeline-node-card');
       cards.forEach((card) => {
         const idx = parseInt(card.getAttribute('data-stage-idx'), 10);
-        card.addEventListener('click', () => renderStageDetails(idx));
+        card.addEventListener('click', () => {
+          const drawerDetails = getDrawerDetails();
+          if (drawerDetails) drawerDetails.open = true;
+          renderStageDetails(idx);
+        });
       });
+
+      if (details) {
+        details.addEventListener('toggle', () => {
+          renderStageDetails(currentStageIdx);
+        });
+      }
     }
 
     if (copyPayloadBtn) {
+      let payloadOrigNodes = null;
+      let payloadCopyTimer = null;
       copyPayloadBtn.addEventListener('click', async () => {
         const stage = PIPELINE_STAGES[currentStageIdx];
         const payloadText = JSON.stringify(stage.samplePayload, null, 2);
         const ok = await copyToClipboard(payloadText);
         if (ok) {
-          const originalText = copyPayloadBtn.innerHTML;
+          if (!payloadOrigNodes) {
+            payloadOrigNodes = Array.from(copyPayloadBtn.childNodes);
+          }
+          if (payloadCopyTimer) {
+            clearTimeout(payloadCopyTimer);
+          }
           copyPayloadBtn.innerHTML = `
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
             <span>Copied!</span>
           `;
-          setTimeout(() => {
-            copyPayloadBtn.innerHTML = originalText;
+          payloadCopyTimer = setTimeout(() => {
+            if (payloadOrigNodes) {
+              copyPayloadBtn.replaceChildren(...payloadOrigNodes);
+              payloadOrigNodes = null;
+            }
+            payloadCopyTimer = null;
           }, 2000);
         }
       });
@@ -250,17 +280,28 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
 
     const btnCopyOt2 = document.getElementById('btn-copy-ot2-code');
     if (btnCopyOt2) {
+      let ot2OrigNodes = null;
+      let ot2CopyTimer = null;
       btnCopyOt2.addEventListener('click', async () => {
         const code = document.getElementById('ot2-protocol-code')?.textContent || '';
         const ok = await copyToClipboard(code);
         if (ok) {
-          const originalText = btnCopyOt2.innerHTML;
+          if (!ot2OrigNodes) {
+            ot2OrigNodes = Array.from(btnCopyOt2.childNodes);
+          }
+          if (ot2CopyTimer) {
+            clearTimeout(ot2CopyTimer);
+          }
           btnCopyOt2.innerHTML = `
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
             <span>Protocol Copied!</span>
           `;
-          setTimeout(() => {
-            btnCopyOt2.innerHTML = originalText;
+          ot2CopyTimer = setTimeout(() => {
+            if (ot2OrigNodes) {
+              btnCopyOt2.replaceChildren(...ot2OrigNodes);
+              ot2OrigNodes = null;
+            }
+            ot2CopyTimer = null;
           }, 2000);
         }
       });

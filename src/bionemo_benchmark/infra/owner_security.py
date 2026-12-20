@@ -12,14 +12,17 @@ Enforces hardware-locked, three-factor loopback authentication for workstation o
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
 import secrets
-import subprocess
+import subprocess  # nosec B404
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Mapping
@@ -29,8 +32,8 @@ from typing import Any, NamedTuple
 logger = logging.getLogger("OwnerSecurity")
 
 OWNER_COOKIE_NAME = "bionemo_owner_session"
-OWNER_TOKEN_HEADER = "X-Owner-Token"
-LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
+OWNER_TOKEN_HEADER = "X-Owner-Token"  # nosec B105
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
 FORWARDING_HEADERS = frozenset(
     {
         "x-forwarded-for",
@@ -107,10 +110,18 @@ def apply_strict_file_acls(path: Path) -> None:
     if sys.platform == "win32":
         username = os.environ.get("USERNAME")
         if username:
+            icacls_exe = os.path.join(
+                os.environ.get("SYSTEMROOT", r"C:\Windows"),
+                "System32",
+                "icacls.exe",
+            )
+            if not os.path.isfile(icacls_exe):
+                logger.warning("Windows icacls.exe not found at %s", icacls_exe)
+                return
             try:
-                subprocess.run(
+                subprocess.run(  # nosec B603
                     [
-                        "icacls",
+                        icacls_exe,
                         str(path),
                         "/inheritance:r",
                         "/grant:r",
@@ -174,6 +185,15 @@ def sign_session_token(
     boot_token: str | None = None,
 ) -> str:
     """Sign an owner session token bound to owner_id and optional per-boot token digest."""
+    if not signing_key_hex or not isinstance(signing_key_hex, str):
+        raise ValueError("Owner signing key is missing or empty.")
+    try:
+        key_bytes = bytes.fromhex(signing_key_hex.strip())
+    except ValueError as exc:
+        raise ValueError("Owner signing key is not valid hex.") from exc
+    if len(key_bytes) < 16:
+        raise ValueError("Owner signing key has insufficient length.")
+
     exp = int(time.time()) + ttl_seconds
     payload_dict: dict[str, Any] = {
         "owner_id": owner_id,
@@ -185,7 +205,6 @@ def sign_session_token(
         payload_dict["boot"] = _boot_token_digest(boot_token)
     raw_payload = json.dumps(payload_dict, separators=(",", ":")).encode("utf-8")
     payload_b64 = base64.urlsafe_b64encode(raw_payload).decode("ascii").rstrip("=")
-    key_bytes = bytes.fromhex(signing_key_hex)
     sig = hmac.new(key_bytes, payload_b64.encode("ascii"), hashlib.sha256).hexdigest()
     return f"{payload_b64}.{sig}"
 
@@ -197,8 +216,12 @@ def verify_session_token(
     try:
         if not token or "." not in token:
             return False, None
+        if not signing_key_hex or not isinstance(signing_key_hex, str):
+            return False, None
+        key_bytes = bytes.fromhex(signing_key_hex.strip())
+        if len(key_bytes) < 16:
+            return False, None
         payload_b64, sig = token.split(".", 1)
-        key_bytes = bytes.fromhex(signing_key_hex)
         expected_sig = hmac.new(
             key_bytes, payload_b64.encode("ascii"), hashlib.sha256
         ).hexdigest()
@@ -222,18 +245,51 @@ def verify_session_token(
 
 
 class OwnerRateLimiter:
-    """In-memory rate limiter enforcing a 60-second lockout after 5 consecutive failures."""
+    """Bounded in-memory rate limiter enforcing a 60-second lockout after 5 consecutive failures."""
 
-    def __init__(self, max_attempts: int = 5, lockout_seconds: int = 60):
+    def __init__(
+        self,
+        max_attempts: int = 5,
+        lockout_seconds: int = 60,
+        failure_ttl_seconds: int = 300,
+        max_entries: int = 2048,
+    ):
         self.max_attempts = max_attempts
         self.lockout_seconds = lockout_seconds
+        self.failure_ttl_seconds = failure_ttl_seconds
+        self.max_entries = max_entries
         self._lock = threading.Lock()
         self._failures: dict[str, list[float]] = {}
         self._lockouts: dict[str, float] = {}
 
+    def _evict_expired(self, now: float) -> None:
+        expired_lockouts = [k for k, until in self._lockouts.items() if until <= now]
+        for k in expired_lockouts:
+            self._lockouts.pop(k, None)
+
+        cutoff = now - self.failure_ttl_seconds
+        stale_failures: list[str] = []
+        for k, times in self._failures.items():
+            fresh = [t for t in times if t > cutoff]
+            if fresh:
+                self._failures[k] = fresh
+            else:
+                stale_failures.append(k)
+        for k in stale_failures:
+            self._failures.pop(k, None)
+
+        while len(self._lockouts) > self.max_entries:
+            oldest_key = min(self._lockouts, key=lambda k: self._lockouts[k])
+            self._lockouts.pop(oldest_key, None)
+
+        while len(self._failures) > self.max_entries:
+            oldest_key = min(self._failures, key=lambda k: self._failures[k][-1])
+            self._failures.pop(oldest_key, None)
+
     def is_locked(self, key: str) -> tuple[bool, int]:
         with self._lock:
             now = time.time()
+            self._evict_expired(now)
             until = self._lockouts.get(key, 0.0)
             if until > now:
                 return True, int(until - now) + 1
@@ -242,13 +298,14 @@ class OwnerRateLimiter:
     def record_failure(self, key: str) -> tuple[bool, int]:
         with self._lock:
             now = time.time()
-            times = [t for t in self._failures.get(key, []) if now - t < 300]
+            self._evict_expired(now)
+            times = [t for t in self._failures.get(key, []) if now - t < self.failure_ttl_seconds]
             times.append(now)
             self._failures[key] = times
             if len(times) >= self.max_attempts:
                 until = now + self.lockout_seconds
                 self._lockouts[key] = until
-                self._failures[key] = []
+                self._failures.pop(key, None)
                 return True, self.lockout_seconds
             return False, 0
 
@@ -272,7 +329,7 @@ class OwnerSecurityManager:
     def __init__(self) -> None:
         self.rate_limiter = OwnerRateLimiter()
         self._boot_lock = threading.Lock()
-        self._boot_token = self._generate_and_persist_boot_token()
+        self._boot_token: str | None = None
 
     def _generate_and_persist_boot_token(self) -> str:
         token = secrets.token_urlsafe(32)
@@ -282,10 +339,18 @@ class OwnerSecurityManager:
         try:
             token_path = get_owner_boot_token_path()
             token_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp_path = token_path.with_suffix(".tmp")
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                f.write(token)
-            tmp_path.replace(token_path)
+            fd, tmp_name = tempfile.mkstemp(
+                prefix=".owner_boot_", dir=str(token_path.parent)
+            )
+            tmp_path = Path(tmp_name)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(token)
+                tmp_path.replace(token_path)
+            except Exception:
+                with contextlib.suppress(OSError):
+                    tmp_path.unlink()
+                raise
             if os.name != "nt":
                 os.chmod(token_path, 0o600)
             else:
@@ -299,7 +364,10 @@ class OwnerSecurityManager:
         env_override = os.environ.get("BIONEMO_OWNER_BOOT_TOKEN", "").strip()
         if env_override and len(env_override) >= 32:
             return env_override
-        return self._boot_token
+        with self._boot_lock:
+            if self._boot_token is None:
+                self._boot_token = self._generate_and_persist_boot_token()
+            return self._boot_token
 
     def rotate_boot_token(self) -> str:
         """Rotate per-boot owner token (invalidates all prior owner cookies immediately)."""
@@ -316,9 +384,19 @@ class OwnerSecurityManager:
 
     @staticmethod
     def is_loopback(client_host: str | None) -> bool:
-        if not client_host:
+        if not client_host or not isinstance(client_host, str):
             return False
-        return client_host in LOOPBACK_HOSTS
+        host = client_host.strip().lower()
+        if host in LOOPBACK_HOSTS:
+            return True
+        host_no_zone = host.split("%", 1)[0]
+        try:
+            addr = ipaddress.ip_address(host_no_zone)
+            if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+                addr = addr.ipv4_mapped
+            return addr.is_loopback
+        except ValueError:
+            return False
 
     @staticmethod
     def has_forwarding_headers(headers: Mapping[str, str] | None) -> bool:
@@ -440,10 +518,23 @@ class OwnerSecurityManager:
                 None,
             )
 
-        expected_owner_id = config.get("owner_id", "")
-        salt_hex = config.get("salt_hex", "")
-        hash_hex = config.get("scrypt_hash_hex", "")
-        signing_key_hex = config.get("signing_key_hex", "")
+        expected_owner_id = str(config.get("owner_id") or "")
+        salt_hex = str(config.get("salt_hex") or "")
+        hash_hex = str(config.get("scrypt_hash_hex") or "")
+        signing_key_hex = str(config.get("signing_key_hex") or "").strip()
+        try:
+            key_bytes = bytes.fromhex(signing_key_hex) if signing_key_hex else b""
+        except ValueError:
+            key_bytes = b""
+        if len(key_bytes) < 16:
+            return (
+                403,
+                {
+                    "error": "OWNER_CONFIG_INVALID",
+                    "message": "Owner authentication record missing valid signing key.",
+                },
+                None,
+            )
 
         id_match = hmac.compare_digest(owner_id.strip(), expected_owner_id.strip())
         pwd_match = verify_password(password, salt_hex, hash_hex)
@@ -529,7 +620,15 @@ class OwnerSecurityManager:
                 machine_locked=True,
             )
 
-        signing_key_hex = config.get("signing_key_hex", "")
+        signing_key_hex = str(config.get("signing_key_hex") or "").strip()
+        if not signing_key_hex:
+            return OwnerPolicy(
+                is_owner=False,
+                owner_id=None,
+                unlimited_trials=False,
+                configured=True,
+                machine_locked=True,
+            )
         valid, owner_id = verify_session_token(
             cookie_value, signing_key_hex, expected_boot_token=self.get_boot_token()
         )

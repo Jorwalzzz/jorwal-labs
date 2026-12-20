@@ -6,17 +6,23 @@ installer distribution, and static web page delivery routes.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import functools
 import hashlib
 import json
 import os
 import platform
+import re
+import shutil
 import sys
+import threading
 import time
 import uuid
 from collections import OrderedDict
+from pathlib import Path
 from typing import Any
 
+import anyio
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import (
     FileResponse,
@@ -32,7 +38,7 @@ from bionemo_benchmark.core.provenance import (
     StageProvenance,
     StageStatus,
 )
-from bionemo_benchmark.infra.security_sentinel import SecretScrubber
+from bionemo_benchmark.infra.security_sentinel import SafeSanitizer, SecretScrubber
 from bionemo_benchmark.reporting.nvidia_showcase import (
     BioNeMoBlueprintGenerator,
     GreenComputeProfiler,
@@ -42,13 +48,16 @@ from bionemo_benchmark.server.routes_auth import gate_run
 from bionemo_benchmark.server.serializers import (
     ALLOWED_ROOT_ASSETS,
     BASE_DIR,
+    COOKIE_NAME,
     HTML_PATH,
     INSTALLERS_DIR,
     LANDING_PATH,
     RESULTS_DIR,
     ROOT_ASSETS_DIR,
     auth_manager,
+    get_authenticated_user,
     get_client_identifiers,
+    logger,
     sanitize_json_numbers,
     trial_limiter,
     verify_request_origin,
@@ -85,15 +94,14 @@ def _build_campaign_provenance(
 
 @functools.lru_cache(maxsize=1)
 def _detect_rdkit_version() -> str:
-    rdkit_ver = "2024.03.5"
     if "rdkit" in sys.modules:
-        return getattr(sys.modules["rdkit"], "__version__", rdkit_ver)
+        return getattr(sys.modules["rdkit"], "__version__", "unavailable")
     try:
         import rdkit
 
-        return getattr(rdkit, "__version__", rdkit_ver)
-    except Exception:
-        return rdkit_ver
+        return getattr(rdkit, "__version__", "unavailable")
+    except ImportError:
+        return "unavailable"
 
 
 def make_orchestrator(**kw: Any) -> AgenticScientistOrchestrator:
@@ -158,14 +166,98 @@ def get_cockpit(request: Request) -> Response:
     if os.path.exists(HTML_PATH):
         with open(HTML_PATH, encoding="utf-8") as f:
             content = f.read()
-        resp = with_cookie(HTMLResponse(content=content), signed_token)
-        resp.delete_cookie(key="creator_mode")
+        resp = with_cookie(HTMLResponse(content=content), signed_token, request=request)
+        resp.delete_cookie(key="creator_mode", path="/")
         return resp
     return HTMLResponse(content="<h1>Cockpit template not found.</h1>", status_code=404)
 
 
-_RUN_DOSSIER_CACHE: OrderedDict[str, str] = OrderedDict()
+_RUN_DOSSIER_CACHE: OrderedDict[str, dict[str, Any]] = OrderedDict()
+_RUN_DOSSIER_LOCK = threading.Lock()
 _RUN_DOSSIER_CACHE_MAX = 32
+_RUN_DOSSIER_TTL_SECONDS = 3600.0
+_RUN_ID_PATTERN = re.compile(r"^run-[0-9a-f]{12}$")
+
+
+def _cleanup_expired_runs(now_mono: float | None = None, now_wall: float | None = None) -> None:
+    """Evict expired/overflow entries from the in-memory dossier cache and per-run directories."""
+    mono = now_mono if now_mono is not None else time.monotonic()
+    wall = now_wall if now_wall is not None else time.time()
+    with _RUN_DOSSIER_LOCK:
+        expired_keys = [
+            rid
+            for rid, rec in _RUN_DOSSIER_CACHE.items()
+            if (mono - float(rec.get("created_at", 0.0))) > _RUN_DOSSIER_TTL_SECONDS
+        ]
+        for rid in expired_keys:
+            _RUN_DOSSIER_CACHE.pop(rid, None)
+        while len(_RUN_DOSSIER_CACHE) > _RUN_DOSSIER_CACHE_MAX:
+            _RUN_DOSSIER_CACHE.popitem(last=False)
+
+    runs_root = (Path(RESULTS_DIR).resolve() / "runs").resolve()
+    if runs_root.is_dir():
+        run_dirs: list[tuple[float, Path]] = []
+        for entry in runs_root.iterdir():
+            if not entry.is_dir() or not _RUN_ID_PATTERN.match(entry.name):
+                continue
+            try:
+                mtime = entry.stat().st_mtime
+            except OSError:
+                continue
+            if (wall - mtime) > _RUN_DOSSIER_TTL_SECONDS:
+                shutil.rmtree(entry, ignore_errors=True)
+            else:
+                run_dirs.append((mtime, entry))
+        if len(run_dirs) > _RUN_DOSSIER_CACHE_MAX:
+            run_dirs.sort(key=lambda item: item[0])
+            for _, old_dir in run_dirs[: len(run_dirs) - _RUN_DOSSIER_CACHE_MAX]:
+                shutil.rmtree(old_dir, ignore_errors=True)
+
+
+def _prepare_run_output_dir(run_id: str) -> Path:
+    """Create an isolated per-run_id artifact directory inside RESULTS_DIR / 'runs'."""
+    _cleanup_expired_runs()
+    runs_root = (Path(RESULTS_DIR).resolve() / "runs").resolve()
+    runs_root.mkdir(parents=True, exist_ok=True)
+    run_dir = SafeSanitizer.validate_safe_path(run_id, runs_root)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    return run_dir
+
+
+def _resolve_caller_ownership(
+    request: Request, issued_session_id: str | None = None
+) -> tuple[str, set[str], bool]:
+    """Return (primary_owner_key, all_authorized_keys, is_owner)."""
+    from bionemo_benchmark.server.routes_owner import get_trial_policy
+
+    owner_policy = get_trial_policy(request)
+    is_owner = bool(owner_policy.is_owner)
+    user = get_authenticated_user(request)
+    cookie_token = request.cookies.get(COOKIE_NAME)
+    session_id = trial_limiter.verify_and_extract_session(cookie_token)
+
+    keys: set[str] = set()
+    if is_owner and owner_policy.owner_id:
+        keys.add(f"owner:{owner_policy.owner_id}")
+    if user:
+        keys.add(f"user:{user['id']}")
+    if session_id:
+        keys.add(f"session:{session_id}")
+    if issued_session_id:
+        keys.add(f"session:{issued_session_id}")
+
+    if user:
+        primary = f"user:{user['id']}"
+    elif is_owner and owner_policy.owner_id:
+        primary = f"owner:{owner_policy.owner_id}"
+    elif issued_session_id:
+        primary = f"session:{issued_session_id}"
+    elif session_id:
+        primary = f"session:{session_id}"
+    else:
+        primary = f"ephemeral:{uuid.uuid4().hex[:12]}"
+
+    return primary, keys, is_owner
 
 
 def _render_live_run_dossier_md(run_id: str, dossier: Any, provenance: dict[str, Any]) -> str:
@@ -202,17 +294,31 @@ def get_health() -> dict[str, Any]:
 
 
 @router.get("/api/dossier")
-def get_dossier(run_id: str | None = Query(default=None)) -> Response:
+def get_dossier(request: Request, run_id: str | None = Query(default=None)) -> Response:
     if run_id is not None:
-        cached = _RUN_DOSSIER_CACHE.get(run_id)
-        if cached is None:
+        if not _RUN_ID_PATTERN.match(run_id):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_RUN_ID", "message": "Invalid run identifier."},
+            )
+        _cleanup_expired_runs()
+        with _RUN_DOSSIER_LOCK:
+            rec = _RUN_DOSSIER_CACHE.get(run_id)
+            if rec is not None:
+                _RUN_DOSSIER_CACHE.move_to_end(run_id)
+        if rec is None:
             return JSONResponse(
                 status_code=404,
                 content={"error": "DOSSIER_NOT_FOUND", "run_id": run_id},
             )
-        _RUN_DOSSIER_CACHE.move_to_end(run_id)
+        _, caller_keys, is_owner = _resolve_caller_ownership(request)
+        if not is_owner and rec.get("owner_key") not in caller_keys:
+            return JSONResponse(
+                status_code=403,
+                content={"error": "DOSSIER_FORBIDDEN", "message": "Access denied for this run dossier."},
+            )
         return Response(
-            content=cached,
+            content=str(rec["content"]),
             media_type="text/markdown",
             headers={
                 "Content-Disposition": f"attachment; filename=DOSSIER_{run_id}.md",
@@ -220,10 +326,9 @@ def get_dossier(run_id: str | None = Query(default=None)) -> Response:
             },
         )
 
-    dossier_path = os.path.join(RESULTS_DIR, "CANDIDATE_SELECTION_DOSSIER.md")
-    abs_dossier = os.path.abspath(dossier_path)
-    abs_results = os.path.abspath(RESULTS_DIR)
-    if not abs_dossier.startswith(abs_results) or not os.path.exists(abs_dossier):
+    results_root = Path(RESULTS_DIR).resolve()
+    dossier_candidate = (results_root / "CANDIDATE_SELECTION_DOSSIER.md").resolve()
+    if not dossier_candidate.is_relative_to(results_root) or not dossier_candidate.is_file():
         return JSONResponse(
             {
                 "status": "pending",
@@ -231,8 +336,7 @@ def get_dossier(run_id: str | None = Query(default=None)) -> Response:
             },
             headers={"X-Dossier-Source": "static-archive"},
         )
-    with open(abs_dossier, encoding="utf-8") as f:
-        content = f.read()
+    content = dossier_candidate.read_text(encoding="utf-8")
     return Response(
         content=content,
         media_type="text/markdown",
@@ -335,11 +439,18 @@ def get_download_checksums() -> Response:
 @router.get("/api/setup-guide")
 def get_setup_guide() -> dict[str, str]:
     return {
-        "windows_powershell": "irm https://raw.githubusercontent.com/Jorwalzzz/jorwal-labs/main/scripts/installers/install.ps1 | iex",
-        "unix_curl": "curl -sSL https://raw.githubusercontent.com/Jorwalzzz/jorwal-labs/main/scripts/installers/install.sh | bash",
-        "docker": "git clone https://github.com/Jorwalzzz/jorwal-labs.git && cd jorwal-labs && docker compose up",
+        "windows_powershell": (
+            "Invoke-WebRequest -Uri https://github.com/Jorwalzzz/jorwal-labs/releases/download/v2.3.0/install.ps1 "
+            "-OutFile install.ps1; Get-FileHash install.ps1 -Algorithm SHA256; "
+            "# Verify hash against release SHA256SUMS.txt before running: .\\install.ps1"
+        ),
+        "unix_curl": (
+            "curl -fsSL -o install.sh https://github.com/Jorwalzzz/jorwal-labs/releases/download/v2.3.0/install.sh "
+            "&& sha256sum install.sh && # Verify hash against release SHA256SUMS.txt before running: bash install.sh"
+        ),
+        "docker": "git clone --branch v2.3.0 https://github.com/Jorwalzzz/jorwal-labs.git && cd jorwal-labs && docker compose up",
         "github": "https://github.com/Jorwalzzz/jorwal-labs",
-        "note": "Free Mock Mode works with zero API credits. Add NVIDIA_API_KEY to .env on your local instance for live GPU inference.",
+        "note": "Verify release checksums via /api/download/checksums or release SHA256SUMS.txt before executing. Free Mock Mode works with zero API credits.",
     }
 
 
@@ -354,6 +465,8 @@ def _serialize_campaign_payload(
     dossier: Any,
     provenance: dict[str, Any],
     trial_info: dict[str, Any] | None,
+    run_id: str | None = None,
+    owner_key: str = "",
 ) -> dict[str, Any]:
     """Build the unified campaign JSON envelope shared by `/api/run` and `/api/stream`."""
     mode = str(provenance["overall_mode"])
@@ -382,15 +495,21 @@ def _serialize_campaign_payload(
         }
 
     council_summary = orchestrator.bus.get_council_summary()
-    run_id = f"run-{uuid.uuid4().hex[:12]}"
-    _RUN_DOSSIER_CACHE[run_id] = _render_live_run_dossier_md(run_id, dossier, provenance)
-    _RUN_DOSSIER_CACHE.move_to_end(run_id)
-    while len(_RUN_DOSSIER_CACHE) > _RUN_DOSSIER_CACHE_MAX:
-        _RUN_DOSSIER_CACHE.popitem(last=False)
+    resolved_run_id = run_id or f"run-{uuid.uuid4().hex[:12]}"
+    md_text = _render_live_run_dossier_md(resolved_run_id, dossier, provenance)
+    with _RUN_DOSSIER_LOCK:
+        _RUN_DOSSIER_CACHE[resolved_run_id] = {
+            "content": md_text,
+            "owner_key": owner_key,
+            "created_at": time.monotonic(),
+        }
+        _RUN_DOSSIER_CACHE.move_to_end(resolved_run_id)
+        while len(_RUN_DOSSIER_CACHE) > _RUN_DOSSIER_CACHE_MAX:
+            _RUN_DOSSIER_CACHE.popitem(last=False)
 
     payload = {
         "status": "completed",
-        "run_id": run_id,
+        "run_id": resolved_run_id,
         "trial_status": trial_info,
         "provenance": provenance,
         "target": dossier.target.name,
@@ -407,6 +526,7 @@ def _serialize_campaign_payload(
         "screened": dossier.screened_count,
         "pareto_count": dossier.pareto_leads_count,
         "council_dialogues": council_summary["recent_dialogues"],
+        "council_provenance": orchestrator.last_council_provenance,
         "council_stats": {
             "total_messages": council_summary["total_messages"],
             "veto_count": council_summary["veto_count"],
@@ -453,23 +573,35 @@ def trigger_run(
     err, ctx = gate_run(request, target)
     if err:
         return err
-    assert ctx is not None
+    if ctx is None:
+        return JSONResponse(
+            status_code=500,
+            content={"error": "GATE_CONTEXT_MISSING", "message": "Failed to initialize run context."},
+        )
     target_clean, signed_token, trial_info = ctx
     reservation_id = getattr(request.state, "quota_reservation_id", None)
     safe_candidates = min(max(candidates, 1), 10)
+    issued_sid = trial_limiter.verify_and_extract_session(signed_token) if signed_token else None
+    owner_key, _, _ = _resolve_caller_ownership(request, issued_session_id=issued_sid)
+
+    run_id = f"run-{uuid.uuid4().hex[:12]}"
+    run_dir = _prepare_run_output_dir(run_id)
 
     orchestrator = make_orchestrator()
+    committed = False
     try:
         dossier = orchestrator.run_discovery_campaign(
-            target_query=target_clean, num_candidates=safe_candidates, output_dir=RESULTS_DIR
+            target_query=target_clean, num_candidates=safe_candidates, output_dir=str(run_dir)
         )
-    except Exception:
-        if reservation_id:
-            auth_manager.refund_run(reservation_id)
-        raise
-    else:
         if reservation_id:
             auth_manager.commit_run(reservation_id)
+            committed = True
+    except Exception:
+        shutil.rmtree(run_dir, ignore_errors=True)
+        raise
+    finally:
+        if reservation_id and not committed:
+            auth_manager.refund_run(reservation_id)
 
     elapsed_ms = round((time.perf_counter() - start_time) * 1000, 2)
     client_host = request.client.host if request.client else "127.0.0.1"
@@ -485,70 +617,119 @@ def trigger_run(
         dossier=dossier,
         provenance=provenance,
         trial_info=trial_info,
+        run_id=run_id,
+        owner_key=owner_key,
     )
     if signed_token:
-        return with_cookie(JSONResponse(result), signed_token)
+        return with_cookie(JSONResponse(result), signed_token, request=request)
     return JSONResponse(result)
 
 
-@router.api_route("/api/stream", methods=["GET", "POST"])
+@router.post("/api/stream")
 async def stream_council_run(
     request: Request, target: str = Query("KRAS G12D"), candidates: int = Query(6)
 ) -> Response:
     """
     Live Asynchronous Server-Sent Events (SSE) Stream:
     Streams each council agent's thoughts, debates, vetoes, and docking scores
-    in real time with zero proxy/middleware buffering and atomic quota refund on failure.
+    in real time with zero proxy/middleware buffering and atomic quota accounting.
     """
+    if not verify_request_origin(request):
+        return JSONResponse(
+            status_code=403,
+            content={
+                "error": "CSRF_ORIGIN_REJECTED",
+                "message": "Cross-origin execution blocked for security.",
+            },
+        )
+
     target_val = target
     candidates_val = candidates
-    if request.method == "POST":
-        if not verify_request_origin(request):
-            return JSONResponse(
-                status_code=403,
-                content={
-                    "error": "CSRF_ORIGIN_REJECTED",
-                    "message": "Cross-origin execution blocked for security.",
-                },
-            )
+    raw_body = await request.body()
+    if raw_body:
         try:
-            raw_body = await request.body()
-            if raw_body:
-                parsed = json.loads(raw_body.decode("utf-8"))
-                if isinstance(parsed, dict):
-                    target_val = str(parsed.get("target", target_val))
-                    if "candidates" in parsed:
-                        candidates_val = int(parsed["candidates"])
-        except Exception:
-            pass
+            parsed = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
+            )
+        if not isinstance(parsed, dict):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_PAYLOAD", "message": "Request body must be a JSON object."},
+            )
+        if "target" in parsed and parsed["target"] is not None:
+            target_val = str(parsed["target"])
+        if "candidates" in parsed and parsed["candidates"] is not None:
+            try:
+                candidates_val = int(parsed["candidates"])
+            except (ValueError, TypeError):
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": "INVALID_CANDIDATES", "message": "candidates must be an integer."},
+                )
 
-    err, ctx = gate_run(request, target_val)
+    err, ctx = await anyio.to_thread.run_sync(gate_run, request, target_val)
     if err:
         return err
-    assert ctx is not None
-    target_clean, _, _ = ctx
+    if ctx is None:
+        return JSONResponse(
+            status_code=500,
+            content={"error": "GATE_CONTEXT_MISSING", "message": "Failed to initialize stream context."},
+        )
+    target_clean, signed_token, trial_info = ctx
     reservation_id = getattr(request.state, "quota_reservation_id", None)
     safe_candidates = min(max(int(candidates_val), 1), 10)
+    issued_sid = trial_limiter.verify_and_extract_session(signed_token) if signed_token else None
+    owner_key, _, _ = _resolve_caller_ownership(request, issued_session_id=issued_sid)
+
+    run_id = f"run-{uuid.uuid4().hex[:12]}"
+    run_dir = await anyio.to_thread.run_sync(_prepare_run_output_dir, run_id)
 
     async def event_generator():
-        queue: asyncio.Queue = asyncio.Queue()
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=256)
         loop = asyncio.get_running_loop()
-        committed = False
+        cancel_event = threading.Event()
+        settle_lock = threading.Lock()
+        settled = False
+        stream_start = time.perf_counter()
 
-        def on_council_dialogue(msg: CouncilMessage):
-            loop.call_soon_threadsafe(
-                queue.put_nowait,
-                {
-                    "event": "council_message",
-                    "agent_id": msg.agent_id,
-                    "persona_name": msg.persona_name,
-                    "avatar": msg.avatar,
-                    "intent": msg.intent,
-                    "content": msg.content,
-                    "metadata": msg.metadata,
-                    "timestamp_str": msg.timestamp_str,
-                },
-            )
+        def _settle(action: str) -> None:
+            nonlocal settled
+            with settle_lock:
+                if settled:
+                    return
+                settled = True
+            if not reservation_id:
+                return
+            if action == "commit":
+                auth_manager.commit_run(reservation_id)
+            else:
+                auth_manager.refund_run(reservation_id)
+
+        def _enqueue_bounded(payload: dict[str, Any]) -> None:
+            if queue.full():
+                with contextlib.suppress(asyncio.QueueEmpty):
+                    queue.get_nowait()
+            with contextlib.suppress(asyncio.QueueFull):
+                queue.put_nowait(payload)
+
+        def on_council_dialogue(msg: CouncilMessage) -> None:
+            if cancel_event.is_set() or loop.is_closed():
+                return
+            payload = {
+                "event": "council_message",
+                "agent_id": msg.agent_id,
+                "persona_name": msg.persona_name,
+                "avatar": msg.avatar,
+                "intent": msg.intent,
+                "content": msg.content,
+                "metadata": msg.metadata,
+                "timestamp_str": msg.timestamp_str,
+            }
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(_enqueue_bounded, payload)
 
         orch = make_orchestrator(on_council_dialogue=on_council_dialogue)
 
@@ -557,9 +738,24 @@ async def stream_council_run(
             lambda: orch.run_discovery_campaign(
                 target_query=target_clean,
                 num_candidates=safe_candidates,
-                output_dir=RESULTS_DIR,
+                output_dir=str(run_dir),
             ),
         )
+
+        def _on_worker_done(done_fut: asyncio.Future[Any]) -> None:
+            if done_fut.cancelled():
+                _settle("refund")
+                shutil.rmtree(run_dir, ignore_errors=True)
+                return
+            exc = done_fut.exception()
+            if exc is not None:
+                _settle("refund")
+                shutil.rmtree(run_dir, ignore_errors=True)
+            elif cancel_event.is_set():
+                # Worker finished even though client disconnected; commit consumed run.
+                _settle("commit")
+
+        future.add_done_callback(_on_worker_done)
 
         try:
             yield f"data: {json.dumps({'event': 'stream_ready', 'target': target_clean})}\n\n"
@@ -571,14 +767,13 @@ async def stream_council_run(
                     yield ": keep-alive\n\n"
 
             dossier = future.result()
-            if reservation_id:
-                auth_manager.commit_run(reservation_id)
-                committed = True
+            _settle("commit")
+            elapsed_ms = round((time.perf_counter() - stream_start) * 1000.0, 2)
             stream_prov = _build_campaign_provenance(
                 orchestrator=orch,
                 client_host=request.client.host if request.client else "127.0.0.1",
                 rdkit_ver=_detect_rdkit_version(),
-                elapsed_ms=0.0,
+                elapsed_ms=elapsed_ms,
             )
             done_payload = {
                 "event": "campaign_complete",
@@ -586,14 +781,22 @@ async def stream_council_run(
                     orchestrator=orch,
                     dossier=dossier,
                     provenance=stream_prov,
-                    trial_info=ctx[2],
+                    trial_info=trial_info,
+                    run_id=run_id,
+                    owner_key=owner_key,
                 ),
             }
             yield f"data: {json.dumps(done_payload)}\n\n"
+        except (asyncio.CancelledError, GeneratorExit):
+            cancel_event.set()
+            if future.cancel():
+                _settle("refund")
+                shutil.rmtree(run_dir, ignore_errors=True)
+            raise
         except Exception as exc:
-            if reservation_id and not committed:
-                auth_manager.refund_run(reservation_id)
-                committed = True
+            cancel_event.set()
+            _settle("refund")
+            shutil.rmtree(run_dir, ignore_errors=True)
             safe_msg = SecretScrubber.scrub(str(exc))
             err_payload = {
                 "event": "campaign_error",
@@ -601,15 +804,15 @@ async def stream_council_run(
                 "message": safe_msg,
             }
             yield f"data: {json.dumps(err_payload)}\n\n"
-        finally:
-            if reservation_id and not committed:
-                auth_manager.refund_run(reservation_id)
 
-    return StreamingResponse(
+    resp = StreamingResponse(
         event_generator(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+    if signed_token:
+        with_cookie(resp, signed_token, request=request)
+    return resp
 
 
 # -------------------------------------------------------------------------
@@ -668,8 +871,8 @@ def get_hardware_speedup_benchmark() -> dict[str, Any]:
                         summary_cpu_ms["MolMIM"] = cpu_ms
                     elif "DiffDock" in svc:
                         summary_cpu_ms["DiffDock"] = cpu_ms
-    except Exception:
-        pass
+    except (OSError, json.JSONDecodeError, ValueError, TypeError) as exc:
+        logger.warning("Could not load benchmark_summary.json fallback: %s", exc)
 
     host_scale = min(1.35, max(0.85, 0.95 + cpu_measured_sec))
     esm2_cpu_ms = round(summary_cpu_ms["ESM-2"] * host_scale, 1)
@@ -696,7 +899,10 @@ def get_hardware_speedup_benchmark() -> dict[str, Any]:
 
     return {
         "status": "success",
+        "version": "2.3.0",
         "basis": "Illustrative",
+        "is_illustrative": True,
+        "is_reference_projection": True,
         "gpu_latency_basis": "Illustrative NVIDIA H100 NIM reference container latencies",
         "cpu_hardware": cpu_info,
         "gpu_hardware": "NVIDIA H100 80GB SXM5 (TensorRT FP16/FP8 Accelerated)",
@@ -741,6 +947,9 @@ def get_nvidia_multigpu_scaling() -> Response:
     return JSONResponse(
         {
             "status": "success",
+            "version": "2.3.0",
+            "basis": "Illustrative",
+            "is_illustrative": True,
             "interconnect": "NVLink 4 (900 GB/s bidirectional per GPU)",
             "precision": "FP8 / FP16 Mixed Precision",
             "scaling_nodes": scaling_data,

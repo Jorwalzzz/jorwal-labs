@@ -28,15 +28,39 @@ def _read_pdb_cached(path_str: str, mtime_ns: int) -> str:
 
 def sanitize_pdb_atom_records(pdb_text: str) -> str:
     """
-    Filters raw PDB text to retain only 'ATOM' records and appends 'END'.
+    Filters raw PDB text to retain only 'ATOM' records (from MODEL 1 if multi-model) and appends 'END'.
     Ensures input compatibility with molecular docking diffusion models like DiffDock.
     """
     if not pdb_text or not pdb_text.strip():
         raise ValueError("PDB content cannot be empty.")
 
-    filtered_lines = [
-        line.strip() for line in pdb_text.splitlines() if line.startswith("ATOM")
-    ]
+    filtered_lines: list[str] = []
+    in_ignored_model = False
+    seen_model1 = False
+    for raw_line in pdb_text.splitlines():
+        line = raw_line.strip()
+        rec = line[:6].strip()
+        if rec == "MODEL":
+            parts = line.split()
+            try:
+                model_idx = int(parts[1]) if len(parts) > 1 else 1
+            except ValueError:
+                model_idx = 1
+            if model_idx == 1:
+                in_ignored_model = False
+                seen_model1 = True
+            else:
+                if seen_model1:
+                    break
+                in_ignored_model = True
+            continue
+        if rec == "ENDMDL":
+            if seen_model1 and not in_ignored_model:
+                break
+            in_ignored_model = False
+            continue
+        if not in_ignored_model and line.startswith("ATOM"):
+            filtered_lines.append(line)
 
     if not filtered_lines:
         raise ValueError("No valid 'ATOM' records found in provided PDB data.")
@@ -132,8 +156,9 @@ def generate_synthetic_backbone(sequence: str) -> str:
         x = round((i - 1) * 3.8, 3)
         y = 0.000
         z = 0.000
+        res3 = AA1_TO_3.get(aa, "UNK")
         # Standard PDB format: ATOM, atom_num, atom_name, res_name, chain, res_num, x, y, z, occ, b_factor, element
-        line = f"ATOM  {i:5d}  CA  {aa:3s} A{i:4d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00 20.00           C"
+        line = f"ATOM  {i:5d}  CA  {res3:3s} A{i:4d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00 20.00           C"
         lines.append(line)
 
     lines.append("END")
@@ -196,6 +221,8 @@ AA3_TO_1 = {
     "TYR": "Y",
 }
 
+AA1_TO_3 = {one: three for three, one in AA3_TO_1.items()}
+
 
 def validate_sequence(sequence: str) -> tuple[bool, list[str]]:
     """Validates sequence against the canonical 20 IUPAC residues."""
@@ -218,7 +245,7 @@ def clean_pdb_structure(raw_pdb: str, keep_hetero: bool = False) -> str:
             res_name = line[17:20].strip()
             if res_name not in ["HOH", "WAT", "SO4", "GOL", "EDO", "DMS"]:
                 cleaned_lines.append(line)
-        elif line.startswith("TER") or line.startswith("END"):
+        elif line.startswith(("MODEL", "ENDMDL", "TER", "END")):
             cleaned_lines.append(line)
     return "\n".join(cleaned_lines)
 
@@ -250,10 +277,37 @@ def fetch_pdb_online_or_mock(pdb_id: str, cache_dir: str = "data/pdbs") -> str:
     return resolve_protein_structure(pdb_id=pdb_id, cache_dir=cache_dir)
 
 
+_TWO_CHAR_ELEMENTS: frozenset[str] = frozenset(
+    {"FE", "ZN", "MG", "MN", "CA", "CL", "BR", "SE", "NA", "CU", "CO", "NI"}
+)
+
+
+def _infer_element_from_atom_name(raw_atom_field: str, atom_name: str) -> str:
+    """Infers chemical element symbol from PDB atom name columns 12:16 when cols 76:78 are blank."""
+    stripped = atom_name.strip().upper()
+    if not stripped:
+        return "C"
+    # Left-aligned 2-char metals/halogens (col 12 non-space, e.g. 'FE  ', 'SE  ', 'ZN  ') vs ' CA ' (alpha C)
+    if len(raw_atom_field) >= 2 and raw_atom_field[0] != " " and not raw_atom_field[0].isdigit():
+        pair = raw_atom_field[:2].strip().upper()
+        if pair in _TWO_CHAR_ELEMENTS:
+            return pair
+    if stripped == "SE":
+        return "SE"
+    no_leading_digits = stripped.lstrip("0123456789")
+    if no_leading_digits.startswith(("H", "D")):
+        return "H"
+    for ch in no_leading_digits:
+        if ch.isalpha():
+            return ch
+    return "C"
+
+
 def parse_pdb_heavy_atoms(pdb_text: str) -> list[dict]:
     """
     Parses receptor PDB heavy ATOM records strictly from MODEL 1 (if present),
-    excluding HETATM records, hydrogens, and alternate locations outside (' ', 'A').
+    preserving insertion codes, tracking TER chain boundaries, excluding HETATM records,
+    hydrogens, and alternate locations outside (' ', 'A').
     """
     if not pdb_text or not pdb_text.strip():
         return []
@@ -283,6 +337,8 @@ def parse_pdb_heavy_atoms(pdb_text: str) -> list[dict]:
                 break
             in_ignored_model = False
             continue
+        if rec == "TER":
+            continue
         if in_ignored_model or rec != "ATOM" or len(line) < 54:
             continue
 
@@ -290,12 +346,15 @@ def parse_pdb_heavy_atoms(pdb_text: str) -> list[dict]:
         if altloc not in (" ", "A"):
             continue
 
-        atom_name = line[12:16].strip()
+        raw_atom_field = line[12:16]
+        atom_name = raw_atom_field.strip()
         resname = line[17:20].strip().upper()
         chain = (line[21] if len(line) > 21 else "A").strip() or "A"
-        resnum = line[22:26].strip()
-        element = (line[76:78].strip() if len(line) >= 78 else atom_name[:1]).upper()
-        if element in ("H", "D") or (not element and atom_name.startswith("H")):
+        icode = (line[26] if len(line) > 26 else " ").strip()
+        resnum = f"{line[22:26].strip()}{icode}"
+        raw_elem = line[76:78].strip().upper() if len(line) >= 78 else ""
+        element = raw_elem or _infer_element_from_atom_name(raw_atom_field, atom_name)
+        if element in ("H", "D"):
             continue
 
         try:
@@ -311,7 +370,7 @@ def parse_pdb_heavy_atoms(pdb_text: str) -> list[dict]:
                 "resname": resname,
                 "chain": chain,
                 "resnum": resnum,
-                "element": element or "C",
+                "element": element,
                 "x": x,
                 "y": y,
                 "z": z,

@@ -6,10 +6,13 @@ Copyright (C) 2026 Jorwalzzz. Licensed under AGPL-3.0-only.
 from __future__ import annotations
 
 import itertools
+import logging
 import random
 
 from rdkit import Chem
 from rdkit.Chem import BRICS, Descriptors, rdChemReactions
+
+logger = logging.getLogger(__name__)
 
 # Clean medicinal-chemistry bioisostere transforms authored directly in SMARTS
 _BIOISOSTERE_SMARTS: tuple[str, ...] = (
@@ -21,7 +24,7 @@ _BIOISOSTERE_SMARTS: tuple[str, ...] = (
     "[O:1][CH3]>>[O:1]C(F)F",
     "[c:1][NH2]>>[c:1]NC",
     "[C:1](=[O:2])[NH:3][C:4]>>[C:1](=[O:2])[N:3](C)[C:4]",
-    "[C:1](=[O:2])[OH]>>[C:1]1=NN=NN1",
+    "[C:1](=O)[OH]>>[C:1]1=NN=NN1",
     "[c:1][CH3]>>[c:1]C1CC1",
     "[O:1]=[S:2](=[O:3])[NH:4]>>[O:1]=[S:2](=[O:3])[N:4]C",
     "[c:1]c2ccco2>>[c:1]c2cccs2",
@@ -42,7 +45,8 @@ def _try_sanitize_canonical(mol: Chem.Mol, max_mw: float) -> str | None:
         if Descriptors.MolWt(copy_mol) > max_mw:
             return None
         return Chem.MolToSmiles(copy_mol, isomericSmiles=True)
-    except Exception:
+    except (ValueError, RuntimeError) as exc:
+        logger.debug("Sanitization skipped for generated derivative: %s", exc)
         return None
 
 
@@ -63,7 +67,8 @@ def mutate_parent_scaffold(
         return []
     try:
         Chem.SanitizeMol(mol)
-    except Exception:
+    except (ValueError, RuntimeError) as exc:
+        logger.debug("Parent scaffold sanitization failed: %s", exc)
         return []
 
     parent_canon = Chem.MolToSmiles(mol, isomericSmiles=True)
@@ -79,7 +84,8 @@ def mutate_parent_scaffold(
         for rxn in rxns:
             try:
                 products = rxn.RunReactants((source_mol,))
-            except Exception:
+            except (ValueError, RuntimeError) as exc:
+                logger.debug("Bioisostere reaction skipped: %s", exc)
                 continue
             for prod_tuple in products:
                 if not prod_tuple:
@@ -116,11 +122,7 @@ def mutate_parent_scaffold(
                         generated.append(smi)
                         if len(generated) >= max_variants * 2:
                             break
-        except Exception:
-            pass
+        except (ValueError, RuntimeError) as exc:
+            logger.debug("BRICS recombination skipped: %s", exc)
 
-    if not generated:
-        return [parent_canon]
-
-    result = [parent_canon, *generated]
-    return result[:max_variants]
+    return generated[:max_variants]

@@ -6,8 +6,8 @@ Only active releases receive security updates, vulnerability patches, and biosec
 
 | Version | Supported | Status |
 | :--- | :---: | :--- |
-| `2.2.x` | :white_check_mark: | Active release — fully supported |
-| `< 2.2.0` | :x: | End-of-life — upgrade recommended |
+| `2.3.x` | :white_check_mark: | Active release — fully supported |
+| `< 2.3.0` | :x: | End-of-life — upgrade recommended |
 
 ---
 
@@ -19,19 +19,19 @@ This repository implements automated biocomputational pipelines and interactive 
 - **Python SAST (`bandit`):** Continuous automated static analysis scanning codebase AST for security flaws (CWE-22, CWE-78, CWE-88, CWE-89) at Medium and High severity.
 - **Dependency CVE Auditing (`pip-audit`):** Automated auditing of declared dependencies in `pyproject.toml` against PyPI/OSV advisory databases to prevent supply chain contamination.
 - **Secret Pattern Scanning:** Pre-merge and CI gates that scan all tracked files for exposed credential patterns (e.g. `nvapi-`, `ghp_`, `github_pat_`, and private key headers).
-- **Least-Privilege GitHub Actions:** All CI workflows strictly pin permissions to `contents: read` and enforce explicit `timeout-minutes` (15m) to mitigate hijacked runner abuse.
+- **Least-Privilege GitHub Actions:** Standard CI and audit workflows strictly pin permissions to `contents: read` and enforce explicit `timeout-minutes` (15m). The GitHub Pages deployment workflow (`.github/workflows/pages.yml`) grants only `contents: read`, `pages: write`, and `id-token: write` to stage and publish the allowlisted `_site/` bundle.
 
 ### 2. Frontend & DOM Hardening
-- **Strict Content Security Policy (CSP):** Meta CSP allowlisting only `'self'`, Google Fonts, explicitly trusted CDNs, and RCSB endpoints (`https://files.rcsb.org`, `https://data.rcsb.org`), with `object-src 'none'`, `base-uri 'self'`, and `form-action 'self'`.
-- **Subresource Integrity (SRI):** External vendor scripts and stylesheets are pinned with cryptographic SHA-384 hashes (`integrity="sha384-..." crossorigin="anonymous"`).
+- **Strict Content Security Policy (CSP):** CSP directives allowlist `'self'`, Google Fonts, explicitly trusted CDNs, and RCSB/NVIDIA API endpoints, with `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com` (required for `3Dmol.js` runtime DOM styling), `img-src 'self' data: blob: https:` and `worker-src 'self' blob:` (for WebGL/SVG object URLs), `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, and `frame-ancestors 'none'`.
+- **Subresource Integrity (SRI):** External vendor scripts and stylesheets are pinned with cryptographic SHA-384 hashes (`integrity="sha384-..." crossorigin="anonymous"`), while `3Dmol-min.js` is vendored locally under `'self'`.
 - **DOM XSS Sanitization:** All dynamic data insertions (RCSB entry titles, user uploads, SMILES strings) use safe DOM sinks (`textContent`) or contextual HTML escaping (`escapeHtml()`).
 - **Client-Side Upload DoS Guard:** Hard file size limits (`MAX_FILE_BYTES = 5 MB`) and row caps (`MAX_ROWS = 5000`) protect against browser thread exhaustion.
 
 ### 3. API Gateway, Network & Server Hardening
 - **Strict PDB Identifier Validation:** Input PDB IDs are verified against regex `^[1-9][A-Za-z0-9]{3}$`, rejecting command injections, path traversal tokens, and shell metacharacters.
-- **Path Traversal Guard:** All filesystem accesses enforce directory confinement via `Path.resolve().is_relative_to(ALLOWED_ROOT)`, preventing CWE-22 directory traversal.
-- **SSRF Mitigation & Outbound Allowlisting:** Outbound HTTP requests are restricted to explicit trusted hosts (`files.rcsb.org`, `data.rcsb.org`, `integrate.api.nvidia.com`) with mandatory TLS verification and strict timeouts.
-- **Local Server Isolation:** FastAPI and cockpit servers bind strictly to `127.0.0.1` by default, enforce CORS origin boundaries, and emit hardened headers (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`).
+- **Path Traversal Guard:** All filesystem accesses enforce directory confinement via `Path.resolve().is_relative_to(ALLOWED_ROOT)` and allowlisted `/data/*` and `/results/*` routes, preventing CWE-22 directory traversal and dotfile/ledger exposure.
+- **SSRF Mitigation & Outbound Allowlisting:** Outbound HTTP requests are restricted to explicit trusted hosts (`files.rcsb.org`, `data.rcsb.org`, `integrate.api.nvidia.com`, `health.api.nvidia.com`) with mandatory TLS verification and strict timeouts.
+- **Local Server Isolation & Fail-Closed Quotas:** CLI and `.env.example` default to `127.0.0.1` on port `8000` (`docker-compose.yml` binds `127.0.0.1:8000:8000`), `TrustedHostMiddleware` mitigates DNS rebinding, `DISABLE_TRIAL_LIMIT=false` fails closed by default unless `--local` is explicitly passed, and responses emit hardened headers (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`).
 - **In-Flight Secret Scrubbing:** `SecretScrubber` redacts API keys and tokens from exceptions, log streams, and debug telemetry.
 
 ### 4. Biosecurity & Computational Safety Scope

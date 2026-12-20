@@ -65,6 +65,7 @@
   let progress = 1.0; // Default to full race completion so visitor immediately sees the collapsed state
   let isSimulating = false;
   let simAnimId = null;
+  let scrollReplayTimer = null;
 
   // DOM elements cache
   let scrubInput = null;
@@ -76,6 +77,8 @@
   let tagGpu = null;
   let speedupEl = null;
   let markerEnd = null;
+  let flashPctEl = null;
+  let flashHasPrefix = true;
   let replayBtn = null;
   let pillBtns = [];
 
@@ -143,15 +146,31 @@
     if (markerEnd) {
       markerEnd.textContent = `${workload.cpu.toFixed(1)}s (100%)`;
     }
+    if (flashPctEl) {
+      const pct = ((workload.gpu / workload.cpu) * 100).toFixed(2);
+      flashPctEl.textContent = flashHasPrefix ? `H100 FLASH AT ${pct}%` : `${pct}%`;
+    }
 
     updateRaceVisuals();
   }
 
-  function startReplay() {
-    if (isSimulating) {
-      cancelAnimationFrame(simAnimId);
+  function cancelReplay() {
+    if (scrollReplayTimer !== null) {
+      clearTimeout(scrollReplayTimer);
+      scrollReplayTimer = null;
     }
-    const gpuBar = document.querySelector('.bar-gpu');
+    if (simAnimId !== null) {
+      cancelAnimationFrame(simAnimId);
+      simAnimId = null;
+    }
+    isSimulating = false;
+    const gpuBar = barGpu || document.querySelector('.bar-gpu');
+    if (gpuBar) gpuBar.classList.remove('is-running');
+  }
+
+  function startReplay() {
+    cancelReplay();
+    const gpuBar = barGpu || document.querySelector('.bar-gpu');
     if (gpuBar) gpuBar.classList.add('is-running');
     isSimulating = true;
     progress = 0;
@@ -164,13 +183,13 @@
       const elapsed = now - startTime;
       const rawProgress = Math.min(1, elapsed / simulationDurationMs);
 
-      // Smooth ease-out cubic for realistic deceleration
       progress = rawProgress;
       updateRaceVisuals();
 
       if (rawProgress < 1) {
         simAnimId = requestAnimationFrame(step);
       } else {
+        simAnimId = null;
         isSimulating = false;
         if (gpuBar) gpuBar.classList.remove('is-running');
         progress = 1.0;
@@ -192,7 +211,8 @@
           if (entry.isIntersecting && !hasScrolledTriggered) {
             hasScrolledTriggered = true;
             // Trigger automatic replay flash on first scroll into view
-            setTimeout(() => {
+            scrollReplayTimer = setTimeout(() => {
+              scrollReplayTimer = null;
               startReplay();
             }, 300);
           }
@@ -214,6 +234,13 @@
     tagGpu = document.getElementById('tag-gpu');
     speedupEl = document.getElementById('race-speedup-multiplier');
     markerEnd = document.getElementById('race-marker-end');
+    flashPctEl =
+      document.getElementById('h100-flash-pct') ||
+      Array.from(document.querySelectorAll('.scrub-track-wrap span')).find((el) =>
+        /H100 FLASH AT/i.test(el.textContent || '')
+      ) ||
+      null;
+    flashHasPrefix = flashPctEl ? /H100 FLASH AT/i.test(flashPctEl.textContent || '') : true;
     replayBtn = document.getElementById('btn-replay-flash');
     pillBtns = Array.from(document.querySelectorAll('#race-pills .workload-pill-btn'));
 
@@ -229,10 +256,7 @@
     // Manual slider scrub
     if (scrubInput) {
       scrubInput.addEventListener('input', (e) => {
-        if (isSimulating) {
-          cancelAnimationFrame(simAnimId);
-          isSimulating = false;
-        }
+        cancelReplay();
         progress = parseFloat(e.target.value) / 100;
         updateRaceVisuals();
       });
@@ -261,6 +285,12 @@
   } else {
     init();
   }
+
+  window.BioNeMoRace = {
+    setWorkload,
+    startReplay,
+    cancelReplay
+  };
 
   window.addEventListener('bionemo:data-ready', () => {
     // If dynamic data had custom items, refresh

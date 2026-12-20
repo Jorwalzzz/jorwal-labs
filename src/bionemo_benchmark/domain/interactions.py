@@ -25,6 +25,16 @@ from bionemo_benchmark.domain.pdb_utils import parse_pdb_heavy_atoms
 
 _FEATURE_FACTORY: Any | None = None
 
+_BASIC_N_SMARTS: tuple[Any, ...] = tuple(
+    pat
+    for smarts in (
+        "[#7+]",
+        "[NX3;H2,H1,H0;!$(NC=[O,S,N]);!$(NS(=O)=O);!$(Nc);!$(NC#N);!$(N[F,Cl,Br,I,O,N]);!$([N+])]",
+        "[NX2,NX3;$([N]=C[N]),$([N]C(=[N])[N])]",
+    )
+    if (pat := Chem.MolFromSmarts(smarts)) is not None
+)
+
 _HBOND_DONOR_ATOMS: dict[str, set[str]] = {
     "ARG": {"N", "NE", "NH1", "NH2"},
     "ASN": {"N", "ND2"},
@@ -190,6 +200,12 @@ class InteractionProfiler:
                     lig_hydrophobes.extend(atom_ids)
 
         # Explicit chemical fallbacks for minimalist ligands & aromatic rings
+        for pat in _BASIC_N_SMARTS:
+            for match in mol.GetSubstructMatches(pat):
+                for a_idx in match:
+                    if a_idx not in lig_pos_atoms:
+                        lig_pos_atoms.append(a_idx)
+
         for atom in mol.GetAtoms():
             idx = atom.GetIdx()
             sym = atom.GetSymbol().upper()
@@ -197,18 +213,6 @@ class InteractionProfiler:
                 lig_donors.append(idx)
             if sym in ("N", "O") and idx not in lig_acceptors:
                 lig_acceptors.append(idx)
-            if sym == "N" and not atom.GetIsAromatic() and atom.GetDegree() <= 3:
-                is_amide = any(
-                    nbr.GetSymbol() == "C"
-                    and any(
-                        b.GetBondType() == Chem.BondType.DOUBLE
-                        and b.GetOtherAtom(nbr).GetSymbol() == "O"
-                        for b in nbr.GetBonds()
-                    )
-                    for nbr in atom.GetNeighbors()
-                )
-                if not is_amide and idx not in lig_pos_atoms:
-                    lig_pos_atoms.append(idx)
             if sym == "C" and atom.GetAtomicNum() == 6:
                 has_polar_nbr = any(
                     nbr.GetSymbol() in ("O", "N") for nbr in atom.GetNeighbors()
@@ -298,7 +302,8 @@ class InteractionProfiler:
                 aname = rec["atom_name"]
                 elem = rec["element"]
 
-                is_rec_donor = aname == "N" or aname in _HBOND_DONOR_ATOMS.get(resname, set())
+                # Proline backbone N is a tertiary amide with no N-H donor proton
+                is_rec_donor = (aname == "N" and resname != "PRO") or aname in _HBOND_DONOR_ATOMS.get(resname, set())
                 is_rec_acceptor = aname == "O" or aname in _HBOND_ACCEPTOR_ATOMS.get(resname, set())
                 is_rec_pos = aname in _POS_CHARGED_ATOMS.get(resname, set())
                 is_rec_neg = aname in _NEG_CHARGED_ATOMS.get(resname, set())
@@ -355,6 +360,7 @@ class InteractionProfiler:
                             nbr.GetIdx() for nbr in atom.GetNeighbors() if nbr.GetAtomicNum() == 1
                         ]
                         ang: float | None = None
+                        angle_check_skipped = False
                         if h_neighbors:
                             best_ang = max(
                                 _angle_deg(lig_xyz[idx], lig_xyz[h_i], rec_xyz)
@@ -363,6 +369,18 @@ class InteractionProfiler:
                             if best_ang < self.hbond_min_angle_deg:
                                 continue
                             ang = round(best_ang, 1)
+                        else:
+                            angle_check_skipped = True
+                            heavy_nbrs = [
+                                nbr.GetIdx() for nbr in atom.GetNeighbors() if nbr.GetAtomicNum() > 1
+                            ]
+                            if heavy_nbrs:
+                                heavy_ang = max(
+                                    _angle_deg(lig_xyz[n_i], lig_xyz[idx], rec_xyz)
+                                    for n_i in heavy_nbrs
+                                )
+                                if heavy_ang < 80.0:
+                                    continue
                         _record(
                             {
                                 "type": "H-Bond",
@@ -372,6 +390,7 @@ class InteractionProfiler:
                                 "lig_atom_label": f"{atom.GetSymbol()}{idx + 1}",
                                 "distance_a": round(dist, 2),
                                 "angle_deg": ang,
+                                "angle_check_skipped": angle_check_skipped,
                                 "lig_coords": _round_coords(lig_xyz[idx]),
                                 "rec_coords": _round_coords(rec_xyz),
                             }

@@ -19,7 +19,12 @@ from rdkit import Chem
 from rdkit.Chem import Descriptors, rdMolDescriptors
 
 from bionemo_benchmark.core.baseline import BaselineProfileResult, LocalCPUBaseline
-from bionemo_benchmark.core.client import DiffDockResponse, ESM2Response, NimBioClient
+from bionemo_benchmark.core.client import (
+    MAX_SMILES_LENGTH,
+    DiffDockResponse,
+    ESM2Response,
+    NimBioClient,
+)
 from bionemo_benchmark.domain.pdb_utils import resolve_protein_structure
 
 logger = logging.getLogger(__name__)
@@ -58,8 +63,8 @@ class ComplexBenchmarkRecord:
 
     # NIM ESM-2 metrics
     nim_total_latency_ms: float
-    nim_server_inference_ms: float
-    nim_network_overhead_ms: float
+    nim_server_inference_ms: float | None
+    nim_network_overhead_ms: float | None
     nim_ms_per_residue: float
     nim_tokens_per_sec: float
     nim_hidden_dim: int
@@ -82,7 +87,7 @@ class ComplexBenchmarkRecord:
     # NIM DiffDock metrics
     diffdock_latency_ms: float
     diffdock_poses_count: int
-    diffdock_top_affinity_kcal_mol: float
+    diffdock_top_affinity_kcal_mol: float | None
     diffdock_top_confidence: float
     diffdock_is_mock: bool
     nim_latency_source: str = "unknown"
@@ -168,12 +173,15 @@ class BenchmarkPipeline:
                 error_message="SMILES string contains illegal control characters or null bytes.",
             )
 
-        if len(smiles) > 2000:
+        if len(smiles) > MAX_SMILES_LENGTH:
             return LigandValidationResult(
                 raw_smiles=str(smiles)[:100] + "...",
                 canonical_smiles="",
                 is_valid=False,
-                error_message=f"SMILES string length ({len(smiles)}) exceeds maximum allowed limit of 2000 characters.",
+                error_message=(
+                    f"SMILES string length ({len(smiles)}) exceeds maximum allowed limit "
+                    f"of {MAX_SMILES_LENGTH} characters."
+                ),
             )
 
         raw = smiles.strip()
@@ -230,6 +238,7 @@ class BenchmarkPipeline:
         self,
         sample: dict[str, Any],
         benchmark_runs: int = 2,
+        num_poses: int = 5,
     ) -> ComplexBenchmarkRecord:
         """
         Processes a single complex through all 5 workflow stages:
@@ -309,7 +318,7 @@ class BenchmarkPipeline:
             protein_sequence=sequence,
             ligand_smiles=active_smiles,
             protein_pdb=pdb_content,
-            num_poses=5,
+            num_poses=max(1, min(int(num_poses), 5)),
         )
 
         top_conf = (
@@ -353,10 +362,13 @@ class BenchmarkPipeline:
         self,
         samples: list[dict[str, Any]],
         benchmark_runs: int = 2,
+        num_poses: int = 5,
     ) -> list[ComplexBenchmarkRecord]:
         """Runs the benchmark pipeline across a list of target complexes."""
         records: list[ComplexBenchmarkRecord] = []
         for sample in samples:
-            record = self.evaluate_complex(sample, benchmark_runs=benchmark_runs)
+            record = self.evaluate_complex(
+                sample, benchmark_runs=benchmark_runs, num_poses=num_poses
+            )
             records.append(record)
         return records

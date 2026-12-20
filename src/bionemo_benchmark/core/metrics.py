@@ -24,6 +24,7 @@ from bionemo_benchmark.core.eval_suite import (
     evaluate_benchmark_suite,
 )
 from bionemo_benchmark.core.pipeline import ComplexBenchmarkRecord
+from bionemo_benchmark.infra.security_sentinel import SafeSanitizer
 
 logger = logging.getLogger(__name__)
 
@@ -79,14 +80,31 @@ class BenchmarkReporter:
         self.df = pd.DataFrame([r.to_dict() for r in records])
 
     def export_csv(self, filename: str = "benchmark_summary.csv") -> str:
-        """Exports full benchmark metrics to CSV."""
+        """Exports full benchmark metrics to CSV with CWE-1236 formula-injection sanitization."""
         filepath = os.path.join(self.output_dir, filename)
-        self.df.to_csv(filepath, index=False)
+        safe_df = self.df.copy()
+        for col in safe_df.columns:
+            if pd.api.types.is_object_dtype(safe_df[col]) or pd.api.types.is_string_dtype(safe_df[col]):
+                safe_df[col] = safe_df[col].map(
+                    lambda v: SafeSanitizer.sanitize_csv_cell(v) if isinstance(v, str) else v
+                )
+        safe_df.columns = [SafeSanitizer.sanitize_csv_cell(c) for c in safe_df.columns]
+        safe_df.to_csv(filepath, index=False)
         logger.info("Saved benchmark CSV to %s", filepath)
         return filepath
 
     def get_aggregate_stats(self) -> dict[str, Any]:
         """Calculates aggregate latency and throughput statistics."""
+        if self.df.empty:
+            empty = compute_summary_statistics([])
+            return {
+                "nim_latency_stats": dict(empty),
+                "cpu_latency_stats": dict(empty),
+                "nim_throughput_stats": dict(empty),
+                "cpu_throughput_stats": dict(empty),
+                "speedup_stats": dict(empty),
+                "diffdock_latency_stats": dict(empty),
+            }
         return {
             "nim_latency_stats": compute_summary_statistics(
                 self.df["nim_total_latency_ms"].tolist()
@@ -124,6 +142,8 @@ class BenchmarkReporter:
         Generates publication-grade comparative bar plot comparing
         NVIDIA NIM GPU throughput against Local CPU Baseline (Tokens / Sec).
         """
+        if self.df.empty:
+            raise ValueError("Cannot generate throughput plot from empty benchmark records.")
         filepath = os.path.join(self.output_dir, filename)
 
         # Configure style
@@ -230,6 +250,8 @@ class BenchmarkReporter:
         Generates publication-quality scaling curves showing total inference latency
         vs. protein sequence length in amino acid residues.
         """
+        if self.df.empty:
+            raise ValueError("Cannot generate latency scaling plot from empty benchmark records.")
         filepath = os.path.join(self.output_dir, filename)
 
         sns.set_theme(style="whitegrid", font="sans-serif")

@@ -38,7 +38,8 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
   ];
 
   function getXPos(val, startX, plotWidth) {
-    const clamped = Math.max(MIN_VAL, Math.min(MAX_VAL, val));
+    const num = Number(val);
+    const clamped = Math.max(MIN_VAL, Math.min(MAX_VAL, Number.isFinite(num) ? num : MIN_VAL));
     const logVal = Math.log10(clamped);
     const fraction = (logVal - LOG_MIN) / LOG_RANGE;
     return startX + fraction * plotWidth;
@@ -87,31 +88,46 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
     // Draw Rows
     benchmarks.forEach((b, idx) => {
       const y = topMargin + idx * rowHeight + rowHeight / 2;
-      const xGpu = getXPos(b.gpu_latency_s, startX, plotWidth);
-      const xCpu = getXPos(b.cpu_latency_s, startX, plotWidth);
+      const gpuNum = Number(b.gpu_latency_s);
+      const cpuNum = Number(b.cpu_latency_s);
+      const speedupNum = Number(b.speedup_multiplier);
+      const xGpu = getXPos(gpuNum, startX, plotWidth);
+      const xCpu = getXPos(cpuNum, startX, plotWidth);
+
+      const safeId = escapeHtml(b.id);
+      const safeService = escapeHtml(b.nim_service);
+      const safeTarget = escapeHtml(b.target_complex);
+      const safeGpuRaw = escapeHtml(b.gpu_latency_s);
+      const safeCpuRaw = escapeHtml(b.cpu_latency_s);
+      const safeSpeedupRaw = escapeHtml(b.speedup_multiplier);
+      const safeGpuFmt = escapeHtml(
+        Number.isFinite(gpuNum) ? (gpuNum >= 1 ? gpuNum.toFixed(2) : gpuNum.toFixed(3)) : b.gpu_latency_s
+      );
+      const safeCpuFmt = escapeHtml(Number.isFinite(cpuNum) ? cpuNum.toFixed(1) : b.cpu_latency_s);
+      const safeSpeedupFmt = escapeHtml(Number.isFinite(speedupNum) ? speedupNum.toFixed(1) : b.speedup_multiplier);
 
       svgHtml += `
-        <g class="dumbbell-row" data-id="${b.id}" tabindex="0" role="button" aria-label="${b.nim_service}: GPU ${b.gpu_latency_s}s, CPU ${b.cpu_latency_s}s, ${b.speedup_multiplier}x">
+        <g class="dumbbell-row" data-id="${safeId}" tabindex="0" role="button" aria-label="${safeService}: GPU ${safeGpuRaw}s, CPU ${safeCpuRaw}s, ${safeSpeedupRaw}x">
           <!-- Row Hover Backdrop -->
           <rect x="10" y="${y - rowHeight / 2 + 4}" width="${svgWidth - 20}" height="${rowHeight - 8}" rx="6" fill="rgba(255,255,255,0.02)" class="row-hover-bg" />
 
           <!-- Left Labels -->
-          <text x="20" y="${y - 4}" class="dumbbell-label">${b.nim_service}</text>
-          <text x="20" y="${y + 13}" class="dumbbell-sublabel">${b.target_complex}</text>
+          <text x="20" y="${y - 4}" class="dumbbell-label">${safeService}</text>
+          <text x="20" y="${y + 13}" class="dumbbell-sublabel">${safeTarget}</text>
 
           <!-- Tether Line -->
           <line x1="${xGpu.toFixed(1)}" y1="${y}" x2="${xCpu.toFixed(1)}" y2="${y}" stroke="url(#tether-grad)" stroke-width="2.5" class="dumbbell-tether" />
 
           <!-- GPU Node (Green) -->
           <circle cx="${xGpu.toFixed(1)}" cy="${y}" r="6" class="dumbbell-point-gpu" />
-          <text x="${xGpu.toFixed(1)}" y="${y + 20}" font-family="var(--font-mono)" font-size="10" fill="var(--color-signal-green)" text-anchor="middle">${b.gpu_latency_s >= 1 ? b.gpu_latency_s.toFixed(2) : b.gpu_latency_s.toFixed(3)}s</text>
+          <text x="${xGpu.toFixed(1)}" y="${y + 20}" font-family="var(--font-mono)" font-size="10" fill="var(--color-signal-green)" text-anchor="middle">${safeGpuFmt}s</text>
 
           <!-- CPU Node (Ember Diamond for non-color shape differentiation) -->
           <polygon points="${xCpu.toFixed(1)},${y - 6} ${(xCpu + 6).toFixed(1)},${y} ${xCpu.toFixed(1)},${y + 6} ${(xCpu - 6).toFixed(1)},${y}" class="dumbbell-point-cpu" />
-          <text x="${xCpu.toFixed(1)}" y="${y + 20}" font-family="var(--font-mono)" font-size="10" fill="#FF8A4C" text-anchor="middle">${b.cpu_latency_s.toFixed(1)}s</text>
+          <text x="${xCpu.toFixed(1)}" y="${y + 20}" font-family="var(--font-mono)" font-size="10" fill="#FF8A4C" text-anchor="middle">${safeCpuFmt}s</text>
 
           <!-- Right Speedup Badge -->
-          <text x="${svgWidth - 20}" y="${y + 4}" class="dumbbell-speedup-text">${b.speedup_multiplier.toFixed(1)}x</text>
+          <text x="${svgWidth - 20}" y="${y + 4}" class="dumbbell-speedup-text">${safeSpeedupFmt}x</text>
         </g>
       `;
     });
@@ -169,11 +185,11 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
         Task: ${escapeHtml(item.task_type)}
       </div>
       <div style="display:flex;justify-content:space-between;gap:1rem;margin-bottom:0.25rem;font-family:var(--font-mono);">
-        <span style="color:var(--color-signal-green);">H100 SXM5: <strong>${item.gpu_latency_s}s</strong></span>
-        <span style="color:#FF8A4C;">EPYC 7763: <strong>${item.cpu_latency_s}s</strong></span>
+        <span style="color:var(--color-signal-green);">H100 SXM5: <strong>${escapeHtml(item.gpu_latency_s)}s</strong></span>
+        <span style="color:#FF8A4C;">EPYC 7763: <strong>${escapeHtml(item.cpu_latency_s)}s</strong></span>
       </div>
       <div style="font-family:var(--font-mono);font-size:0.75rem;color:var(--color-signal-green);font-weight:700;margin-bottom:0.4rem;">
-        Acceleration: ${item.speedup_multiplier}x
+        Acceleration: ${escapeHtml(item.speedup_multiplier)}x
       </div>
       <div style="font-size:0.75rem;color:var(--color-ink-secondary);border-top:1px solid var(--border-hairline);padding-top:0.35rem;">
         Output Parity: ${escapeHtml(item.output_parity_metric)}
@@ -243,6 +259,13 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
 
     let rowsHtml = '';
     filtered.forEach((b) => {
+      const cpuNum = Number(b.cpu_latency_s);
+      const gpuNum = Number(b.gpu_latency_s);
+      const speedupNum = Number(b.speedup_multiplier);
+      const safeCpu = escapeHtml(Number.isFinite(cpuNum) ? cpuNum.toFixed(2) : b.cpu_latency_s);
+      const safeGpu = escapeHtml(Number.isFinite(gpuNum) ? gpuNum.toFixed(3) : b.gpu_latency_s);
+      const safeSpeedup = escapeHtml(Number.isFinite(speedupNum) ? speedupNum.toFixed(1) : b.speedup_multiplier);
+
       rowsHtml += `
         <tr>
           <td style="font-weight:600;">
@@ -254,10 +277,10 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
             <div style="font-size:0.75rem;color:var(--color-ink-muted);font-family:var(--font-mono);">${escapeHtml(b.uniprot_id)} (${escapeHtml(b.input_spec)})</div>
           </td>
           <td style="font-size:0.8rem;color:var(--color-ink-secondary);">${escapeHtml(b.task_type)}</td>
-          <td class="matrix-td-mono" style="color:#FF8A4C;font-weight:600;">${b.cpu_latency_s.toFixed(2)}s</td>
-          <td class="matrix-td-mono" style="color:var(--color-signal-green);font-weight:600;">${b.gpu_latency_s.toFixed(3)}s</td>
+          <td class="matrix-td-mono" style="color:#FF8A4C;font-weight:600;">${safeCpu}s</td>
+          <td class="matrix-td-mono" style="color:var(--color-signal-green);font-weight:600;">${safeGpu}s</td>
           <td class="matrix-td-mono">
-            <span class="badge-measured" style="font-weight:700;">${b.speedup_multiplier.toFixed(1)}x</span>
+            <span class="badge-measured" style="font-weight:700;">${safeSpeedup}x</span>
           </td>
           <td style="font-size:0.75rem;color:var(--color-ink-muted);font-family:var(--font-mono);">${escapeHtml(b.output_parity_metric)}</td>
         </tr>
@@ -330,20 +353,48 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
       });
     });
 
-    const sortHeaders = document.querySelectorAll('.sortable-th');
-    sortHeaders.forEach((th) => {
-      th.addEventListener('click', () => {
-        const col = th.getAttribute('data-sort');
-        if (sortColumn === col) {
-          sortAscending = !sortAscending;
-        } else {
-          sortColumn = col;
-          sortAscending = false;
-        }
-        const tbody = document.getElementById('matrix-table-body');
-        if (tbody && benchmarkData) renderMatrixTable(tbody, benchmarkData.benchmarks || []);
+    function updateSortAria() {
+      const sortableThs = document.querySelectorAll('.matrix-table th[data-sort], .matrix-table th.sortable-th, .matrix-table th:has([data-sort])');
+      sortableThs.forEach((th) => {
+        const trigger = th.matches('[data-sort]') ? th : th.querySelector('[data-sort]');
+        const col = trigger ? trigger.getAttribute('data-sort') : null;
+        if (!col) return;
+        th.setAttribute('aria-sort', col === sortColumn ? (sortAscending ? 'ascending' : 'descending') : 'none');
       });
+    }
+
+    const sortTriggers = Array.from(document.querySelectorAll('.matrix-table [data-sort], .sortable-th')).filter((el) => {
+      if (el.tagName === 'TH' && el.querySelector('button[data-sort]')) return false;
+      return Boolean(el.getAttribute('data-sort'));
     });
+
+    const handleSortActivation = (el) => {
+      const col = el.getAttribute('data-sort');
+      if (!col) return;
+      if (sortColumn === col) {
+        sortAscending = !sortAscending;
+      } else {
+        sortColumn = col;
+        sortAscending = false;
+      }
+      updateSortAria();
+      const tbody = document.getElementById('matrix-table-body');
+      if (tbody && benchmarkData) renderMatrixTable(tbody, benchmarkData.benchmarks || []);
+    };
+
+    sortTriggers.forEach((el) => {
+      el.addEventListener('click', () => handleSortActivation(el));
+      if (el.tagName !== 'BUTTON') {
+        el.setAttribute('tabindex', el.getAttribute('tabindex') || '0');
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleSortActivation(el);
+          }
+        });
+      }
+    });
+    updateSortAria();
 
     const btnCsv = document.getElementById('btn-export-csv');
     const btnJson = document.getElementById('btn-export-json');

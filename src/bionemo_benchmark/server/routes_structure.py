@@ -5,11 +5,15 @@ IND briefing dossier compilation, Opentrons OT-2 robotics, and resistance escape
 
 from __future__ import annotations
 
+import inspect
+import json
+import math
 import os
 import re
 from pathlib import Path
 from typing import Any
 
+import anyio
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
@@ -39,6 +43,15 @@ from bionemo_benchmark.server.serializers import (
 router: APIRouter = APIRouter()
 
 
+def _is_owner_session(request: Request, user: dict[str, Any] | None = None) -> bool:
+    """Return True when the caller is an authenticated localhost Owner or has role 'owner'."""
+    if user is not None and str(user.get("role", "")).lower() == "owner":
+        return True
+    from bionemo_benchmark.server.routes_owner import get_trial_policy
+
+    return bool(get_trial_policy(request).is_owner)
+
+
 def _authorize_heavy_structure_op(request: Request, action_label: str) -> tuple[Response | None, str | None]:
     """Enforce owner bypass or authenticated atomic quota reservation when trial limits are enabled."""
     if os.environ.get("DISABLE_TRIAL_LIMIT", "").lower() in ("true", "1", "yes"):
@@ -62,6 +75,8 @@ def _authorize_heavy_structure_op(request: Request, action_label: str) -> tuple[
             ),
             None,
         )
+    if str(user.get("role", "")).lower() == "owner":
+        return None, None
 
     decision = auth_manager.consume_run(user["id"])
     if not decision.allowed:
@@ -91,9 +106,21 @@ async def api_fetch_target(request: Request) -> Any:
             },
         )
 
-    try:
-        body = await request.json()
-    except Exception:
+    raw_body = await request.body()
+    if raw_body:
+        try:
+            body = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
+            )
+        if not isinstance(body, dict):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_PAYLOAD", "message": "Request body must be a JSON object."},
+            )
+    else:
         body = {}
 
     target_raw = body.get("target", "KRAS G12D")
@@ -108,8 +135,11 @@ async def api_fetch_target(request: Request) -> Any:
             },
         )
 
-    scout = TargetScoutAgent()
-    profile, _ = scout.scout_target(query)
+    def _run_scout():
+        scout = TargetScoutAgent()
+        return scout.scout_target(query)
+
+    profile, _ = await anyio.to_thread.run_sync(_run_scout)
 
     return {
         "success": True,
@@ -158,17 +188,36 @@ def get_target_pdb(pdb_id: str) -> Response:
 
     try:
         url = SafeSanitizer.validate_outbound_url(f"https://files.rcsb.org/download/{clean_id}.pdb")
-        resp = SafeSanitizer.safe_http_request(
-            "GET",
-            url,
-            headers={"User-Agent": "BioNeMo-Scout/1.0"},
-            timeout=10.0,
-        )
-        if resp.status_code == 200:
-            data = resp.content[: 5 * 1024 * 1024].decode("utf-8", errors="replace")
-            return Response(content=data, media_type="chemical/x-pdb")
+        req_kwargs: dict[str, Any] = {
+            "headers": {"User-Agent": "BioNeMo-Scout/1.0"},
+            "timeout": 10.0,
+        }
+        if "stream" in inspect.signature(SafeSanitizer.safe_http_request).parameters:
+            req_kwargs["stream"] = True
+        resp = SafeSanitizer.safe_http_request("GET", url, **req_kwargs)
+        try:
+            if resp.status_code == 200:
+                max_bytes = 5 * 1024 * 1024
+                chunks: list[bytes] = []
+                total = 0
+                for chunk in resp.iter_content(chunk_size=65536):
+                    if not chunk:
+                        continue
+                    remaining = max_bytes - total
+                    if remaining <= 0:
+                        break
+                    if len(chunk) > remaining:
+                        chunks.append(chunk[:remaining])
+                        total += remaining
+                        break
+                    chunks.append(chunk)
+                    total += len(chunk)
+                data = b"".join(chunks).decode("utf-8", errors="replace")
+                return Response(content=data, media_type="chemical/x-pdb")
+        finally:
+            resp.close()
     except Exception as exc:
-        logger.warning(f"RCSB fetch failed for {clean_id}: {exc}")
+        logger.warning("RCSB fetch failed for %s: %s", clean_id, SecretScrubber.scrub(str(exc)))
     return JSONResponse(
         status_code=404, content={"error": f"PDB {clean_id} not found."}
     )
@@ -186,51 +235,71 @@ async def api_redock(request: Request) -> Any:
             },
         )
 
-    auth_err, reservation_id = _authorize_heavy_structure_op(
-        request, "interactive molecular redocking"
-    )
-    if auth_err is not None:
-        return auth_err
-
-    session_id, _signed_token, fp_hash, client_ip, _ = get_client_identifiers(request)
-    usage = trial_limiter.check_usage(session_id, fp_hash, client_ip)
-    if usage.get("is_locked", False):
-        if reservation_id:
-            auth_manager.refund_run(reservation_id)
-        return JSONResponse(
-            status_code=403,
-            content={
-                "error": "TRIAL_LIMIT_EXCEEDED",
-                "message": "Demo trial quota exhausted. Run the local version for unlimited redocking.",
-            },
-        )
-
     try:
         body = await request.json()
-        raw_smiles = body.get("smiles", "")
+    except Exception:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
+        )
+    if not isinstance(body, dict):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_PAYLOAD", "message": "Request body must be a JSON object."},
+        )
+
+    raw_smiles = body.get("smiles", "")
+    if not isinstance(raw_smiles, str) or not raw_smiles.strip():
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_SMILES", "message": "A valid SMILES string is required."},
+        )
+    try:
         modified_smiles = SafeSanitizer.sanitize_chemical_smiles(raw_smiles, max_length=500)
         target_name = sanitize_target_query(body.get("target", "KRAS G12D"))
-    except Exception as e:
-        if reservation_id:
-            auth_manager.refund_run(reservation_id)
+    except ValueError as e:
         return JSONResponse(
             status_code=400,
             content={"error": f"Invalid request body: {SecretScrubber.scrub(str(e))}"},
         )
 
-    api_key = os.getenv("NVIDIA_API_KEY", "").strip()
-    use_mock = os.getenv("USE_MOCK", "false").lower() == "true" or not api_key
-    orchestrator = AgenticScientistOrchestrator(api_key=api_key, mock=use_mock)
+    def _execute_redock() -> Response | dict[str, Any]:
+        auth_err, reservation_id = _authorize_heavy_structure_op(
+            request, "interactive molecular redocking"
+        )
+        if auth_err is not None:
+            return auth_err
 
-    try:
-        redock_result = orchestrator.redock_modified_candidate(modified_smiles, target_name)
-    except Exception:
-        if reservation_id:
-            auth_manager.refund_run(reservation_id)
-        raise
-    if reservation_id:
-        auth_manager.commit_run(reservation_id)
-    return sanitize_json_numbers(redock_result)
+        committed = False
+        try:
+            if not _is_owner_session(request):
+                session_id, _signed_token, fp_hash, cip, _ = get_client_identifiers(request)
+                usage = trial_limiter.check_usage(session_id, fp_hash, cip)
+                if usage.get("is_locked", False):
+                    if reservation_id:
+                        auth_manager.refund_run(reservation_id)
+                        committed = True
+                    return JSONResponse(
+                        status_code=403,
+                        content={
+                            "error": "TRIAL_LIMIT_EXCEEDED",
+                            "message": "Demo trial quota exhausted. Run the local version for unlimited redocking.",
+                        },
+                    )
+
+            api_key = os.getenv("NVIDIA_API_KEY", "").strip()
+            use_mock = os.getenv("USE_MOCK", "false").lower() == "true" or not api_key
+            orchestrator = AgenticScientistOrchestrator(api_key=api_key, mock=use_mock)
+            redock_result = orchestrator.redock_modified_candidate(modified_smiles, target_name)
+            if reservation_id:
+                auth_manager.commit_run(reservation_id)
+                committed = True
+            return sanitize_json_numbers(redock_result)
+        finally:
+            if reservation_id and not committed:
+                auth_manager.refund_run(reservation_id)
+
+    return await anyio.to_thread.run_sync(_execute_redock)
 
 
 @router.post("/api/dossier/pdf")
@@ -245,13 +314,37 @@ async def api_generate_ind_pdf(request: Request) -> Response:
             },
         )
 
-    try:
-        body = await request.json()
-    except Exception:
+    raw_body = await request.body()
+    if raw_body:
+        try:
+            body = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
+            )
+        if not isinstance(body, dict):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_PAYLOAD", "message": "Request body must be a JSON object."},
+            )
+    else:
         body = {}
 
-    dossier_data = body.get("dossier", {})
-    benchmark_data = body.get("benchmark", {})
+    raw_dossier = body.get("dossier", {})
+    raw_benchmark = body.get("benchmark", {})
+    if raw_dossier is not None and not isinstance(raw_dossier, dict):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_PAYLOAD", "message": "dossier must be a JSON object."},
+        )
+    if raw_benchmark is not None and not isinstance(raw_benchmark, dict):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_PAYLOAD", "message": "benchmark must be a JSON object."},
+        )
+    dossier_data = raw_dossier or {}
+    benchmark_data = raw_benchmark or {}
 
     if not dossier_data:
         dossier_data = {
@@ -309,7 +402,7 @@ async def api_generate_ind_pdf(request: Request) -> Response:
         }
 
     try:
-        pdf_bytes = generate_ind_pdf(dossier_data, benchmark_data)
+        pdf_bytes = await anyio.to_thread.run_sync(generate_ind_pdf, dossier_data, benchmark_data)
     except Exception as exc:
         safe_msg = SecretScrubber.scrub(str(exc))
         logger.error("IND Dossier PDF compilation failed: %s", safe_msg)
@@ -346,9 +439,21 @@ async def api_robot_protocol(request: Request) -> Response:
             },
         )
 
-    try:
-        body = await request.json()
-    except Exception:
+    raw_body = await request.body()
+    if raw_body:
+        try:
+            body = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
+            )
+        if not isinstance(body, dict):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_PAYLOAD", "message": "Request body must be a JSON object."},
+            )
+    else:
         body = {}
 
     lead_id = (
@@ -358,8 +463,26 @@ async def api_robot_protocol(request: Request) -> Response:
     raw_smiles = str(body.get("smiles", "CC(=O)N1CCNCC1"))
     smiles = SafeSanitizer.sanitize_chemical_smiles(raw_smiles, 500)
     retro_data = body.get("retrosynthesis", {})
+    if retro_data is None:
+        retro_data = {}
+    if not isinstance(retro_data, dict):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_PAYLOAD", "message": "retrosynthesis must be a JSON object."},
+        )
 
     steps_raw = retro_data.get("steps", [])
+    if steps_raw is None:
+        steps_raw = []
+    if not isinstance(steps_raw, list) or not all(isinstance(s, dict) for s in steps_raw):
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "INVALID_PAYLOAD",
+                "message": "retrosynthesis.steps must be a list of step objects.",
+            },
+        )
+
     if not steps_raw:
         steps = [
             RetrosynthesisStep(
@@ -384,35 +507,67 @@ async def api_robot_protocol(request: Request) -> Response:
             ),
         ]
     else:
-        steps = [
-            RetrosynthesisStep(
-                step_number=s.get("step", idx + 1),
-                reaction_type=re.sub(
-                    r"[^A-Za-z0-9\(\)\/\-\s★☆]",
-                    "",
-                    str(s.get("reaction_type", "Coupling Transformation")),
-                )[:100],
-                reaction_smarts="",
-                reactants=s.get("reactants", [{"name": f"Reactant {idx + 1}"}]),
-                reagents=s.get("reagents", ["Standard Reagents"]),
-                product_smiles=re.sub(
-                    r"[^A-Za-z0-9@+\-\[\]\(\)\\\/=#%.:]",
-                    "",
-                    str(s.get("product_smiles", smiles)),
-                )[:500],
-                estimated_yield_pct=float(s.get("yield_pct", 75.0)),
-                difficulty=str(s.get("difficulty", "Routine (★☆☆)"))[:50],
+        steps = []
+        for idx, s in enumerate(steps_raw):
+            try:
+                step_num = int(s.get("step", idx + 1))
+                yield_pct = float(s.get("yield_pct", 75.0))
+            except (ValueError, TypeError):
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": "INVALID_STEP", "message": "Step number and yield_pct must be numeric."},
+                )
+            if not math.isfinite(yield_pct):
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": "INVALID_STEP", "message": "yield_pct must be finite."},
+                )
+            raw_reactants = s.get("reactants")
+            reactants = (
+                [r if isinstance(r, dict) else {"name": str(r)} for r in raw_reactants]
+                if isinstance(raw_reactants, list)
+                else [{"name": f"Reactant {idx + 1}"}]
             )
-            for idx, s in enumerate(steps_raw)
-        ]
+            raw_reagents = s.get("reagents")
+            reagents = (
+                [str(r) for r in raw_reagents]
+                if isinstance(raw_reagents, list)
+                else ["Standard Reagents"]
+            )
+            steps.append(
+                RetrosynthesisStep(
+                    step_number=step_num,
+                    reaction_type=re.sub(
+                        r"[^A-Za-z0-9\(\)\/\-\s★☆]",
+                        "",
+                        str(s.get("reaction_type", "Coupling Transformation")),
+                    )[:100],
+                    reaction_smarts="",
+                    reactants=reactants,
+                    reagents=reagents,
+                    product_smiles=re.sub(
+                        r"[^A-Za-z0-9@+\-\[\]\(\)\\\/=#%.:]",
+                        "",
+                        str(s.get("product_smiles", smiles)),
+                    )[:500],
+                    estimated_yield_pct=yield_pct,
+                    difficulty=str(s.get("difficulty", "Routine (★☆☆)"))[:50],
+                )
+            )
 
-    starting_materials = retro_data.get(
+    raw_starting = retro_data.get(
         "starting_materials",
         [
             "4-bromo-2-fluorobenzonitrile (CAS: 105942-08-3)",
             "N-Boc-piperazine (CAS: 57260-71-6)",
         ],
     )
+    if not isinstance(raw_starting, list):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_PAYLOAD", "message": "starting_materials must be a list."},
+        )
+    starting_materials = [str(item) for item in raw_starting]
 
     plan = RetrosynthesisPlan(
         candidate_id=lead_id,
@@ -426,8 +581,10 @@ async def api_robot_protocol(request: Request) -> Response:
         estimated_turnaround_days=7,
     )
 
-    ot2_py = generate_ot2_protocol(plan)
-    lab_card_md = generate_lab_card(plan, lead_id)
+    def _compile_robotics() -> tuple[str, str]:
+        return generate_ot2_protocol(plan), generate_lab_card(plan, lead_id)
+
+    ot2_py, lab_card_md = await anyio.to_thread.run_sync(_compile_robotics)
 
     return JSONResponse(
         {
@@ -437,8 +594,8 @@ async def api_robot_protocol(request: Request) -> Response:
             "lab_card_md": lab_card_md,
             "num_steps": len(steps),
             "feasibility": plan.overall_feasibility,
-            "filename_py": f"ot2_protocol_{lead_id}.py",
-            "filename_md": f"wetlab_card_{lead_id}.md",
+            "filename_py": f"ot2_protocol_{re.sub(r'[^A-Za-z0-9_-]', '_', lead_id)[:30] or 'LEAD-001'}.py",
+            "filename_md": f"wetlab_card_{re.sub(r'[^A-Za-z0-9_-]', '_', lead_id)[:30] or 'LEAD-001'}.md",
         }
     )
 
@@ -455,86 +612,149 @@ async def api_resistance_evolve(request: Request) -> Response:
             },
         )
 
-    auth_err, reservation_id = _authorize_heavy_structure_op(
-        request, "adaptive resistance escape mutations"
-    )
-    if auth_err is not None:
-        return auth_err
-
-    session_id, _signed_token, fp_hash, client_ip, _ = get_client_identifiers(request)
-    usage = trial_limiter.check_usage(session_id, fp_hash, client_ip)
-    if usage.get("is_locked", False):
-        if reservation_id:
-            auth_manager.refund_run(reservation_id)
-        return JSONResponse(
-            status_code=403,
-            content={
-                "error": "TRIAL_LIMIT_EXCEEDED",
-                "message": "Demo trial quota exhausted. Run the local version for unlimited resistance scans.",
-            },
-        )
-
     try:
         body = await request.json()
     except Exception:
-        body = {}
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
+        )
+    if not isinstance(body, dict):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_PAYLOAD", "message": "Request body must be a JSON object."},
+        )
 
-    lead_smiles = (
-        re.sub(r"[^A-Za-z0-9@+\-\[\]\(\)\\\/=#%.:]", "", str(body.get("smiles", "")))[:500]
-        or "O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5"
-    )
+    try:
+        target_name = sanitize_target_query(body.get("target", "KRAS G12D"))
+    except ValueError as ve:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "VALIDATION_FAILED", "message": SecretScrubber.scrub(str(ve))},
+        )
+
+    if "binding_affinity" in body and body["binding_affinity"] is not None:
+        try:
+            affinity = float(body["binding_affinity"])
+        except (ValueError, TypeError):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_AFFINITY", "message": "binding_affinity must be numeric."},
+            )
+        if not math.isfinite(affinity):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_AFFINITY", "message": "binding_affinity must be finite."},
+            )
+    elif "baseline_affinity" in body and body["baseline_affinity"] is not None:
+        try:
+            affinity = float(body["baseline_affinity"])
+        except (ValueError, TypeError):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_AFFINITY", "message": "baseline_affinity must be numeric."},
+            )
+        if not math.isfinite(affinity):
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_AFFINITY", "message": "baseline_affinity must be finite."},
+            )
+    else:
+        affinity = -9.2
+
+    raw_lead_smiles = body.get("smiles")
+    if raw_lead_smiles is None or not str(raw_lead_smiles).strip():
+        raw_lead_smiles = body.get("baseline_smiles")
+    if raw_lead_smiles is None or not str(raw_lead_smiles).strip():
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_SMILES", "message": "smiles is required for resistance evolution."},
+        )
+    try:
+        lead_smiles = SafeSanitizer.sanitize_chemical_smiles(str(raw_lead_smiles), 500)
+    except ValueError as exc:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_SMILES", "message": str(exc)},
+        )
     lead_id = (
         re.sub(r"[^A-Za-z0-9_-]", "", str(body.get("lead_id", "LEAD-001")))[:30]
         or "LEAD-001"
     )
-    target_name = sanitize_target_query(body.get("target", "KRAS G12D"))
-    try:
-        affinity = float(body.get("binding_affinity", -9.2))
-    except (ValueError, TypeError):
-        affinity = -9.2
 
-    api_key = os.getenv("NVIDIA_API_KEY", "").strip()
-    mock = os.getenv("USE_MOCK", "false").lower() == "true" or not api_key
+    def _execute_resistance() -> Response:
+        auth_err, reservation_id = _authorize_heavy_structure_op(
+            request, "adaptive resistance escape mutations"
+        )
+        if auth_err is not None:
+            return auth_err
 
-    try:
-        scout = TargetScoutAgent(api_key=api_key, mock=mock)
-        target_prof, _ = scout.scout_target(target_name)
+        committed = False
+        try:
+            if not _is_owner_session(request):
+                session_id, _signed_token, fp_hash, cip, _ = get_client_identifiers(request)
+                usage = trial_limiter.check_usage(session_id, fp_hash, cip)
+                if usage.get("is_locked", False):
+                    if reservation_id:
+                        auth_manager.refund_run(reservation_id)
+                        committed = True
+                    return JSONResponse(
+                        status_code=403,
+                        content={
+                            "error": "TRIAL_LIMIT_EXCEEDED",
+                            "message": "Demo trial quota exhausted. Run the local version for unlimited resistance scans.",
+                        },
+                    )
 
-        lead_cand = MoleculeCandidate(
-            id=lead_id,
-            smiles=lead_smiles,
-            parent_smiles=lead_smiles,
-            binding_affinity=affinity,
+            api_key = os.getenv("NVIDIA_API_KEY", "").strip()
+            mock = os.getenv("USE_MOCK", "false").lower() == "true" or not api_key
+
+            scout = TargetScoutAgent(api_key=api_key, mock=mock)
+            target_prof, _ = scout.scout_target(target_name)
+
+            lead_cand = MoleculeCandidate(
+                id=lead_id,
+                smiles=lead_smiles,
+                parent_smiles=lead_smiles,
+                binding_affinity=affinity,
+            )
+
+            engine = ResistanceEscapeEngine(api_key=api_key, mock=mock)
+            scan = engine.scan_and_evolve(lead=lead_cand, target=target_prof)
+            if reservation_id:
+                auth_manager.commit_run(reservation_id)
+                committed = True
+        finally:
+            if reservation_id and not committed:
+                auth_manager.refund_run(reservation_id)
+
+        return JSONResponse(
+            {
+                "status": "success",
+                "original_lead_id": scan.original_lead_id,
+                "original_affinity": scan.original_affinity,
+                "hotspot_residues": scan.hotspot_residues,
+                "mutation_simulated": scan.mutation_simulated,
+                "mutant_affinity": scan.mutant_affinity,
+                "resistance_detected": scan.resistance_detected,
+                "evolved_lead_id": scan.evolved_lead_id,
+                "evolved_smiles": scan.evolved_lead_smiles,
+                "evolved_lead_smiles": scan.evolved_lead_smiles,
+                "evolved_affinity": scan.evolved_affinity,
+                "delta_recovery": scan.delta_recovery,
+                "nim_calls_made": scan.nim_calls_made,
+                "structural_mechanism": scan.structural_mechanism,
+                "provenance": scan.provenance,
+                "embedding_delta_metric": scan.embedding_delta_metric,
+                "embedding_l2_delta": scan.embedding_l2_delta,
+                "nim_request_id": scan.nim_request_id,
+                "scoring_method": scan.scoring_method,
+                "is_illustrative": scan.is_illustrative,
+                "verdict": "RESISTANCE BYPASSED" if scan.resistance_detected else "STABLE LEAD",
+            }
         )
 
-        engine = ResistanceEscapeEngine(api_key=api_key, mock=mock)
-        scan = engine.scan_and_evolve(lead=lead_cand, target=target_prof)
-    except Exception:
-        if reservation_id:
-            auth_manager.refund_run(reservation_id)
-        raise
-    if reservation_id:
-        auth_manager.commit_run(reservation_id)
-
-    return JSONResponse(
-        {
-            "status": "success",
-            "original_lead_id": scan.original_lead_id,
-            "original_affinity": scan.original_affinity,
-            "hotspot_residues": scan.hotspot_residues,
-            "mutation_simulated": scan.mutation_simulated,
-            "mutant_affinity": scan.mutant_affinity,
-            "resistance_detected": scan.resistance_detected,
-            "evolved_lead_id": scan.evolved_lead_id,
-            "evolved_smiles": scan.evolved_lead_smiles,
-            "evolved_lead_smiles": scan.evolved_lead_smiles,
-            "evolved_affinity": scan.evolved_affinity,
-            "delta_recovery": scan.delta_recovery,
-            "nim_calls_made": scan.nim_calls_made,
-            "structural_mechanism": scan.structural_mechanism,
-            "verdict": "RESISTANCE BYPASSED" if scan.resistance_detected else "STABLE LEAD",
-        }
-    )
+    return await anyio.to_thread.run_sync(_execute_resistance)
 
 
 @router.post("/api/molecule/svg")
@@ -566,14 +786,14 @@ async def render_molecule_svg(request: Request) -> Response:
 
     theme = str(body.get("theme", "dark")).lower()
 
-    try:
+    def _draw_svg() -> str | None:
         from rdkit import Chem
         from rdkit.Chem import rdDepictor
         from rdkit.Chem.Draw import rdMolDraw2D
 
         mol = Chem.MolFromSmiles(smiles)
         if mol is None:
-            return JSONResponse(status_code=400, content={"error": "UNPARSEABLE_SMILES"})
+            return None
 
         rdDepictor.Compute2DCoords(mol)
         drawer = rdMolDraw2D.MolDraw2DSVG(260, 150)
@@ -583,8 +803,13 @@ async def render_molecule_svg(request: Request) -> Response:
             opts.setBackgroundColour((0.043, 0.055, 0.078, 0.0))
         drawer.DrawMolecule(mol)
         drawer.FinishDrawing()
-        svg = drawer.GetDrawingText()
+        return drawer.GetDrawingText()
+
+    try:
+        svg = await anyio.to_thread.run_sync(_draw_svg)
+        if svg is None:
+            return JSONResponse(status_code=400, content={"error": "UNPARSEABLE_SMILES"})
         return Response(content=svg, media_type="image/svg+xml")
     except Exception as exc:
-        logger.warning("2D SVG render failed: %s", SecretScrubber.redact(str(exc)))
+        logger.warning("2D SVG render failed: %s", SecretScrubber.scrub(str(exc)))
         return JSONResponse(status_code=500, content={"error": "SVG_RENDER_FAILED"})

@@ -51,15 +51,23 @@ def _finite_or_none(value: float | None, decimals: int = 3) -> float | None:
     return round(float(value), decimals)
 
 
-def _extract_covalent_target(covalent_residue: str | None) -> tuple[str, str] | None:
+def _extract_covalent_target(covalent_residue: str | None) -> tuple[str | None, str, str] | None:
     if not covalent_residue:
         return None
     clean = covalent_residue.strip().upper()
+    chain_id: str | None = None
+    if ":" in clean:
+        parts = [p.strip() for p in clean.split(":") if p.strip()]
+        if len(parts) == 2:
+            if len(parts[0]) == 1 and parts[0].isalpha():
+                chain_id, clean = parts[0], parts[1]
+            elif len(parts[1]) == 1 and parts[1].isalpha():
+                clean, chain_id = parts[0], parts[1]
     letters = "".join(ch for ch in clean if ch.isalpha())
     digits = "".join(ch for ch in clean if ch.isdigit())
     if not digits:
         return None
-    return (letters[:3], digits)
+    return (chain_id, letters[:3], digits)
 
 
 class PosePlausibilityValidator:
@@ -77,8 +85,7 @@ class PosePlausibilityValidator:
         self.clash_vdw_scale = clash_vdw_scale
         self.covalent_cutoff_a = covalent_cutoff_a
 
-    @staticmethod
-    def _compute_planarity_deviation(mol: Chem.Mol) -> tuple[bool, float]:
+    def _compute_planarity_deviation(self, mol: Chem.Mol) -> tuple[bool, float]:
         if mol.GetNumConformers() == 0:
             return False, 99.0
         conf = mol.GetConformer()
@@ -133,7 +140,7 @@ class PosePlausibilityValidator:
             if group_max > max_dev:
                 max_dev = group_max
 
-        return max_dev <= 0.15, round(max_dev, 4)
+        return max_dev <= self.max_planarity_dev_a, round(max_dev, 4)
 
     @staticmethod
     def _compute_strain_energy(mol: Chem.Mol) -> float | None:
@@ -152,7 +159,11 @@ class PosePlausibilityValidator:
                 if atom.GetAtomicNum() > 1:
                     ff_pose.MMFFAddPositionConstraint(atom.GetIdx(), 0.0, 1000.0)
             ff_pose.Minimize(maxIts=50)
-            e_pose = float(ff_pose.CalcEnergy())
+            # Re-evaluate energy on an unconstrained force field so restraint terms are excluded
+            ff_unconstrained = AllChem.MMFFGetMoleculeForceField(pose_mol, props)
+            if ff_unconstrained is None:
+                return None
+            e_pose = float(ff_unconstrained.CalcEnergy())
             if not math.isfinite(e_pose):
                 return None
 
@@ -290,25 +301,27 @@ class PosePlausibilityValidator:
                 min_allowed = self.clash_vdw_scale * (lig_vdw[:, None] + rec_vdw[None, :])
                 clash_lig_idx, clash_rec_idx = np.where(dists < min_allowed)
 
-                seen_rec_clashes: set[int] = set()
-                for _li, ri in zip(clash_lig_idx, clash_rec_idx, strict=True):
+                seen_clash_pairs: set[tuple[int, int]] = set()
+                for li, ri in zip(clash_lig_idx, clash_rec_idx, strict=True):
+                    li_int = int(li)
                     ri_int = int(ri)
-                    dist_val = float(dists[_li, ri_int])
+                    dist_val = float(dists[li_int, ri_int])
                     atom_info = rec_atoms[ri_int]
                     matches_cov = False
                     if cov_target is not None:
-                        cov_resname, cov_resnum = cov_target
-                        if atom_info["resnum"] == cov_resnum and (
+                        cov_chain, cov_resname, cov_resnum = cov_target
+                        chain_ok = cov_chain is None or atom_info["chain"] == cov_chain
+                        if chain_ok and atom_info["resnum"] == cov_resnum and (
                             not cov_resname or atom_info["resname"].startswith(cov_resname)
                         ):
                             matches_cov = True
                     if matches_cov and dist_val <= self.covalent_cutoff_a:
                         covalent_proximity = True
-                        label = f"{atom_info['resname'].capitalize()}{atom_info['resnum']}:{atom_info['atom_name']}"
+                        label = f"{atom_info['chain']}:{atom_info['resname'].capitalize()}{atom_info['resnum']}:{atom_info['atom_name']}"
                         if label not in covalent_contacts:
                             covalent_contacts.append(label)
-                    elif ri_int not in seen_rec_clashes:
-                        seen_rec_clashes.add(ri_int)
+                    elif (li_int, ri_int) not in seen_clash_pairs:
+                        seen_clash_pairs.add((li_int, ri_int))
                         receptor_clash_count += 1
 
         receptor_clash_pass = receptor_clash_count == 0

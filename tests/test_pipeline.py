@@ -12,6 +12,8 @@ Tests:
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from bionemo_benchmark.core.baseline import BaselineProfileResult, LocalCPUBaseline
@@ -180,6 +182,52 @@ class TestBenchmarkPipelineEndToEnd:
         assert flat_dict["is_smiles_valid"] is True
         assert "speedup_factor" in flat_dict
 
+    def test_evaluate_single_complex_live_none_affinity_and_num_poses(self, monkeypatch):
+        from unittest.mock import MagicMock
+
+        client = NimBioClient(api_key="nvapi-test-key-1234567890", mock=False)
+        baseline = LocalCPUBaseline(mock_fallback=True)
+        pipeline = BenchmarkPipeline(nim_client=client, cpu_baseline=baseline)
+
+        def fake_request(method: str, url: str, **_kwargs):
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.headers = {"nv-request-id": "live-req-01"}
+            resp.content = b"{}"
+            if "esm2" in url:
+                resp.json.return_value = {
+                    "model": "nvidia/esm2-650m",
+                    "data": [{"embedding": [[0.1, 0.2]] * 25}],
+                }
+            else:
+                resp.json.return_value = {
+                    "status": "success",
+                    "position_confidence": [[-0.35, -0.95]],
+                    "ligand_positions": [["sdf1", "sdf2"]],
+                }
+            return resp
+
+        monkeypatch.setattr(client.session, "request", fake_request)
+        sample = {
+            "id": "test_live_01",
+            "target_name": "Ubiquitin",
+            "uniprot_id": "P62988",
+            "pdb_id": "1UBQ",
+            "residue_count": 25,
+            "sequence": "MQIFVKTLTGKTITLEVEPSDTIEN",
+            "drug_name": "Aspirin",
+            "drug_indication": "Pain relief",
+            "smiles": "CC(=O)Oc1ccccc1C(=O)O",
+        }
+        record = pipeline.evaluate_complex(sample, benchmark_runs=1, num_poses=2)
+        assert record.diffdock_is_mock is False
+        assert record.diffdock_poses_count == 2
+        assert record.diffdock_top_affinity_kcal_mol is None
+        assert record.diffdock_top_confidence == -0.35
+        assert record.nim_latency_source == "unknown"
+        assert record.nim_server_inference_ms is None
+        assert record.to_dict()["diffdock_top_affinity_kcal_mol"] is None
+
 
 class TestPdbUtils:
     """Tests PDB fetching, atom filtering, and synthetic backbone generation."""
@@ -216,3 +264,132 @@ class TestPdbUtils:
         synthetic_out = resolve_protein_structure(sequence="ACDEFGHIKL")
         assert "ATOM" in synthetic_out
         assert "CA" in synthetic_out
+
+
+class TestPhase2ARegressions:
+    """Regression coverage for baseline, metrics CSV/empty guards, EF10, and run_benchmark."""
+
+    def test_baseline_empty_sequence_and_mismatch_metadata(self):
+        baseline = LocalCPUBaseline(mock_fallback=True)
+        with pytest.raises(ValueError, match="cannot be empty"):
+            baseline.benchmark_sequence("   ")
+
+        res = baseline.benchmark_sequence("MQIFVKTLTG", warmup_runs=0, benchmark_runs=1)
+        assert res.metadata.get("model_size_mismatch") is True
+        assert "8M" in str(res.metadata.get("baseline_model_params"))
+
+    def test_metrics_empty_records_and_csv_cwe1236_sanitization(self, tmp_path):
+        from bionemo_benchmark.core.metrics import BenchmarkReporter
+        from bionemo_benchmark.core.pipeline import LigandValidationResult
+
+        empty_reporter = BenchmarkReporter([], output_dir=str(tmp_path))
+        stats = empty_reporter.get_aggregate_stats()
+        assert stats["speedup_stats"]["mean"] == 0.0
+
+        malicious_record = ComplexBenchmarkRecord(
+            complex_id="=cmd|' /C calc'!A0",
+            target_name="+SUM(A1:A2)",
+            uniprot_id="P62988",
+            residue_count=10,
+            drug_name="@HYPERLINK()",
+            drug_indication="Test",
+            ligand_validation=LigandValidationResult(
+                raw_smiles="CCO", canonical_smiles="CCO", is_valid=True, molecular_weight=46.07
+            ),
+            nim_total_latency_ms=10.0,
+            nim_server_inference_ms=None,
+            nim_network_overhead_ms=None,
+            nim_ms_per_residue=1.0,
+            nim_tokens_per_sec=1000.0,
+            nim_hidden_dim=1280,
+            nim_is_mock=False,
+            cpu_tokenization_ms=1.0,
+            cpu_forward_pass_ms=20.0,
+            cpu_total_latency_ms=21.0,
+            cpu_ms_per_residue=2.1,
+            cpu_tokens_per_sec=476.0,
+            cpu_peak_memory_mb=12.0,
+            cpu_tensor_shape="(1, 12, 320)",
+            cpu_is_mock=True,
+            speedup_factor=2.1,
+            throughput_improvement_ratio=2.1,
+            diffdock_latency_ms=50.0,
+            diffdock_poses_count=2,
+            diffdock_top_affinity_kcal_mol=None,
+            diffdock_top_confidence=-0.4,
+            diffdock_is_mock=False,
+            nim_latency_source="unknown",
+        )
+        reporter = BenchmarkReporter([malicious_record], output_dir=str(tmp_path))
+        csv_path = reporter.export_csv("cwe1236.csv")
+        csv_text = Path(csv_path).read_text(encoding="utf-8")
+        assert "'=cmd" in csv_text
+        assert "'+SUM" in csv_text
+        assert "'@HYPERLINK" in csv_text
+
+    def test_eval_suite_lower_is_better_and_non_numeric(self):
+        from bionemo_benchmark.core.eval_suite import (
+            ScaffoldEvaluatedRecord,
+            compute_ef10,
+        )
+
+        recs = [
+            ScaffoldEvaluatedRecord(smiles="c1ccccc1", rmsd=1.0, is_active=True, score=-11.2),
+            ScaffoldEvaluatedRecord(smiles="c1ccncc1", rmsd=2.5, is_active=False, score=-6.0),
+            ScaffoldEvaluatedRecord(smiles="c1ccsc1", rmsd=2.8, is_active=False, score=-5.5),
+            ScaffoldEvaluatedRecord(smiles="c1ccoc1", rmsd=3.1, is_active=False, score=-5.0),
+        ]
+        assert compute_ef10(recs, lower_is_better=True) == 4.0
+        assert compute_ef10(recs, lower_is_better=False) == 0.0
+
+        bad_recs = [
+            ScaffoldEvaluatedRecord(smiles="c1ccccc1", rmsd=1.0, is_active=True, score="bad"),  # type: ignore[arg-type]
+        ]
+        assert compute_ef10(bad_recs) is None
+
+    def test_run_benchmark_path_validation_and_none_safe_table(self, tmp_path, capsys):
+        import run_benchmark
+        from bionemo_benchmark.core.pipeline import LigandValidationResult
+
+        with pytest.raises(ValueError, match="Path traversal detected"):
+            run_benchmark._validate_output_dir("../../etc/passwd")
+        assert run_benchmark._validate_output_dir(str(tmp_path)) == str(tmp_path.resolve())
+
+        rec = ComplexBenchmarkRecord(
+            complex_id="c_live",
+            target_name="Ubiquitin",
+            uniprot_id="P62988",
+            residue_count=76,
+            drug_name="Aspirin",
+            drug_indication="Test",
+            ligand_validation=LigandValidationResult(
+                raw_smiles="CCO", canonical_smiles="CCO", is_valid=True, molecular_weight=46.07
+            ),
+            nim_total_latency_ms=10.0,
+            nim_server_inference_ms=None,
+            nim_network_overhead_ms=None,
+            nim_ms_per_residue=0.13,
+            nim_tokens_per_sec=7600.0,
+            nim_hidden_dim=1280,
+            nim_is_mock=False,
+            cpu_tokenization_ms=1.0,
+            cpu_forward_pass_ms=20.0,
+            cpu_total_latency_ms=21.0,
+            cpu_ms_per_residue=0.28,
+            cpu_tokens_per_sec=3619.0,
+            cpu_peak_memory_mb=12.0,
+            cpu_tensor_shape="(1, 78, 320)",
+            cpu_is_mock=True,
+            speedup_factor=2.1,
+            throughput_improvement_ratio=2.1,
+            diffdock_latency_ms=50.0,
+            diffdock_poses_count=2,
+            diffdock_top_affinity_kcal_mol=None,
+            diffdock_top_confidence=-0.42,
+            diffdock_is_mock=False,
+            nim_latency_source="unknown",
+        )
+        run_benchmark.print_results_table([rec])
+        out = capsys.readouterr().out
+        assert "N/A (conf -0.42)" in out
+

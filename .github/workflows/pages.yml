@@ -18,59 +18,46 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install system dependencies (RDKit / Pillow runtime)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libxrender1 libxext6
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run release audit
+        run: |
+          python scripts/audit/audit_release.py
+
+      - name: Run hermetic pytest suite
+        run: |
+          ADMIN_RESET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          export ADMIN_RESET_KEY
+          pytest -m "not browser" -q
 
       - name: Stage public site under /bionemo/
         run: |
-          mkdir -p _site/bionemo
-          touch _site/.nojekyll
-
-          cp index.html cockpit.html app.min.css cockpit.css blueprint.yaml _site/bionemo/
-          cp -r assets css data js results vendor _site/bionemo/
-
-          cat <<'EOF' > _site/index.html
-          <!doctype html>
-          <html lang="en">
-          <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>Jorwal Labs</title>
-            <meta http-equiv="refresh" content="0; url=./bionemo/">
-            <style>
-              body {
-                margin: 0;
-                min-height: 100vh;
-                display: grid;
-                place-items: center;
-                background: #05070A;
-                color: #F4F7FA;
-                font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-              }
-              main { text-align: center; padding: 2rem; }
-              a {
-                color: #76F5A2;
-                text-decoration: none;
-                font-weight: 600;
-              }
-              a:hover { text-decoration: underline; }
-            </style>
-          </head>
-          <body>
-            <main>
-              <h1>Jorwal Labs</h1>
-              <p>Redirecting to <a href="./bionemo/">BioNeMo NIM Benchmark Studio</a>…</p>
-            </main>
-          </body>
-          </html>
-          EOF
+          python scripts/stage_public_site.py
 
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site
 
@@ -79,8 +66,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: build
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

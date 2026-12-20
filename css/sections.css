@@ -56,7 +56,7 @@
   background: var(--color-signal-green-dim);
   padding: 0.2rem 0.6rem;
   border-radius: 4px;
-  border: 1px solid rgba(118, 245, 162, 0.2);
+  border: 1px solid var(--color-signal-green-border);
   margin-bottom: 1rem;
 }
 
@@ -411,7 +411,7 @@
 }
 
 .methodology-collapse:hover {
-  border-color: rgba(118, 245, 162, 0.3);
+  border-color: var(--color-signal-green-border);
 }
 
 .methodology-summary {
@@ -525,13 +525,11 @@
 
 .dumbbell-point-gpu {
   fill: var(--color-signal-green);
-  filter: drop-shadow(0 0 6px rgba(118, 245, 162, 0.8));
   cursor: pointer;
 }
 
 .dumbbell-point-cpu {
-  fill: #FF8A4C;
-  filter: drop-shadow(0 0 6px rgba(255, 138, 76, 0.6));
+  fill: var(--color-ember-cpu);
   cursor: pointer;
 }
 
@@ -644,7 +642,7 @@
 
 .table-search-input {
   width: 100%;
-  padding: 0.5rem 1rem 0.5rem 2.5rem !important; /* Strict left padding to prevent overlap */
+  padding: 0.5rem 1rem 0.5rem 2.5rem;
   background: var(--color-surface-sunken);
   border: 1px solid var(--border-hairline);
   border-radius: 6px;
@@ -692,6 +690,28 @@
   white-space: nowrap;
 }
 
+.matrix-table th button.sortable-th,
+.matrix-table th .th-sort-btn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.matrix-table th button.sortable-th:hover,
+.matrix-table th .th-sort-btn:hover {
+  color: var(--color-signal-green);
+}
+
 .matrix-table td {
   padding: 0.85rem 1rem;
   border-bottom: 1px solid var(--border-hairline);
@@ -707,8 +727,9 @@
   background: var(--color-surface-sunken);
 }
 
+.matrix-table td.matrix-td-mono,
 .matrix-td-mono {
-  font-family: var(--font-mono) !important;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -910,6 +931,22 @@
 
 .mass-bar-gpu {
   background: var(--color-signal-green);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track-bar,
+  .track-finish-tag,
+  .mass-bar-fill,
+  .drawer-chevron,
+  .dumbbell-row,
+  .dumbbell-tether,
+  .btn-race-action,
+  .calc-chip-btn,
+  .methodology-collapse,
+  .scrub-range-input::-webkit-slider-thumb {
+    transition: none;
+    animation: none;
+  }
 }
 
 /* Defer off-screen layout/paint removed to ensure full-page renders are never blank */

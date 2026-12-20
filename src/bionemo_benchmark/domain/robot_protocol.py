@@ -5,9 +5,42 @@ Python lab automation scripts (Opentrons API v2.15) and wet-lab SOP cards.
 """
 
 import datetime
+import re
 from typing import Any
 
 from bionemo_benchmark.core.models import RetrosynthesisPlan, RetrosynthesisStep
+
+_RXN_BLOCK_ROWS = "ABCD"
+_PLATE_96_ROWS = "ABCDEFGH"
+_MAX_DEST_VOL_UL = 200
+_SENSITIVE_SOLVENTS = ("DMSO", "DMF", "DCM", "CH2CL2", "DICHLOROMETHANE", "TOLUENE", "DIOXANE")
+
+
+def _reaction_block_well(index_1based: int) -> str:
+    """Maps 1-based step index onto a 4x6 24-well aluminum block (A1..D6)."""
+    zero_idx = (index_1based - 1) % 24
+    row = _RXN_BLOCK_ROWS[zero_idx // 6]
+    col = (zero_idx % 6) + 1
+    return f"{row}{col}"
+
+
+def _collection_plate_well(index_1based: int) -> str:
+    """Maps 1-based step index onto a 96-well plate (A1..H12)."""
+    zero_idx = (index_1based - 1) % 96
+    row = _PLATE_96_ROWS[zero_idx // 12]
+    col = (zero_idx % 12) + 1
+    return f"{row}{col}"
+
+
+def _escape_markdown(text: Any) -> str:
+    """Neutralizes Markdown metacharacters and control newlines in untrusted fields."""
+    s = re.sub(r"[\r\n\t]+", " ", str(text or "")).strip()
+    return re.sub(r"([\\`*_{}\[\]()#<>|])", r"\\\1", s)
+
+
+def _detect_sensitive_solvents(reagents: list[str], reaction_type: str) -> list[str]:
+    joined = f"{reaction_type} {' '.join(reagents)}".upper()
+    return [s for s in _SENSITIVE_SOLVENTS if s in joined]
 
 OT2_TEMPLATE = '''"""
 ================================================================================
@@ -60,24 +93,40 @@ def run(protocol: protocol_api.ProtocolContext):
 
     for step in SYNTHESIS_STEPS:
         dest_well = rxn_block[step["dest_well"]]
+        collection_well = collection_plate[step["collection_well"]]
         protocol.comment(f"Step {{step['step_number']}}: {{step['reaction_type']}}")
+        if step.get("throttle_flow"):
+            p300.flow_rate.aspirate = 45
+            p300.flow_rate.dispense = 45
+            protocol.comment(
+                "WARNING: Viscous/volatile solvent ("
+                + ", ".join(step.get("sensitive_solvents", []))
+                + ") detected -- flow rate throttled; verify polypropylene labware compatibility."
+            )
+        else:
+            p300.flow_rate.aspirate = 92.86
+            p300.flow_rate.dispense = 92.86
+
+        reactant_vol = min(step["reactant_vol_ul"], 200)
+        reagent_vol = min(step["reagent_vol_ul"], 200)
         for well_id in step["reactant_wells"]:
             p300.pick_up_tip()
-            p300.aspirate(120, reagents[well_id])
-            p300.dispense(120, dest_well)
-            p300.mix(3, 80, dest_well)
+            p300.aspirate(reactant_vol, reagents[well_id])
+            p300.dispense(reactant_vol, dest_well)
+            p300.mix(3, min(80, max(20, reactant_vol // 2)), dest_well)
             p300.drop_tip()
         for well_id in step["reagent_wells"]:
             p300.pick_up_tip()
-            p300.aspirate(50, reagents[well_id])
-            p300.dispense(50, dest_well)
-            p300.mix(4, 100, dest_well)
+            p300.aspirate(reagent_vol, reagents[well_id])
+            p300.dispense(reagent_vol, dest_well)
+            p300.mix(4, min(80, max(20, reagent_vol)), dest_well)
             p300.drop_tip()
 
-    p1000.pick_up_tip()
-    p1000.aspirate(200, rxn_block["A1"])
-    p1000.dispense(200, collection_plate["A1"])
-    p1000.drop_tip()
+        transfer_vol = min(step["total_vol_ul"], 200)
+        p1000.pick_up_tip()
+        p1000.aspirate(transfer_vol, dest_well)
+        p1000.dispense(transfer_vol, collection_well)
+        p1000.drop_tip()
 
     temp_mod.set_temperature(celsius=4)
     protocol.comment("Plate setup complete. Holding at 4 C for off-deck processing.")
@@ -133,19 +182,39 @@ def generate_ot2_protocol(
     safe_feasibility = SafeSanitizer.sanitize_code_literal(raw_feasibility, 60) or "Heuristic"
 
     steps_payload: list[dict[str, Any]] = []
+    reactant_cursor = 0
+    reagent_cursor = 0
     for idx, step in enumerate(plan.steps, start=1):
         safe_rxn_type = SafeSanitizer.sanitize_code_literal(step.reaction_type, 60) or "Step"
         safe_difficulty = SafeSanitizer.sanitize_code_literal(step.difficulty, 40) or "Heuristic"
-        reactant_wells = [f"A{((idx - 1) * 2 + r_idx) % 12 + 1}" for r_idx, _ in enumerate(step.reactants, start=1)]
-        reagent_wells = [f"A{min(12, rg_idx + 6)}" for rg_idx, _ in enumerate(step.reagents, start=1)]
+        # Disjoint reservoir partitioning: reactants A1..A6, reagents A7..A12
+        n_reactants = max(1, min(len(step.reactants), 4))
+        n_reagents = max(1, min(len(step.reagents), 4))
+        reactant_wells = [f"A{((reactant_cursor + i) % 6) + 1}" for i in range(n_reactants)]
+        reactant_cursor += n_reactants
+        reagent_wells = [f"A{7 + ((reagent_cursor + i) % 6)}" for i in range(n_reagents)]
+        reagent_cursor += n_reagents
+
+        # Enforce <= 200 uL destination volume cap per well
+        reactant_vol_ul = min(100, max(20, 120 // n_reactants))
+        reagent_vol_ul = min(60, max(15, (_MAX_DEST_VOL_UL - n_reactants * reactant_vol_ul) // n_reagents))
+        total_vol_ul = min(_MAX_DEST_VOL_UL, n_reactants * reactant_vol_ul + n_reagents * reagent_vol_ul)
+        sensitive = _detect_sensitive_solvents(step.reagents, step.reaction_type)
+
         steps_payload.append(
             {
                 "step_number": int(step.step_number),
                 "reaction_type": safe_rxn_type,
                 "difficulty": safe_difficulty,
-                "dest_well": f"A{min(24, idx)}",
-                "reactant_wells": reactant_wells or ["A1"],
-                "reagent_wells": reagent_wells or ["A7"],
+                "dest_well": _reaction_block_well(idx),
+                "collection_well": _collection_plate_well(idx),
+                "reactant_wells": reactant_wells,
+                "reagent_wells": reagent_wells,
+                "reactant_vol_ul": reactant_vol_ul,
+                "reagent_vol_ul": reagent_vol_ul,
+                "total_vol_ul": total_vol_ul,
+                "throttle_flow": bool(sensitive),
+                "sensitive_solvents": sensitive,
             }
         )
 
@@ -156,8 +225,14 @@ def generate_ot2_protocol(
                 "reaction_type": "Stock Plate Setup",
                 "difficulty": "Heuristic",
                 "dest_well": "A1",
+                "collection_well": "A1",
                 "reactant_wells": ["A1"],
                 "reagent_wells": ["A7"],
+                "reactant_vol_ul": 120,
+                "reagent_vol_ul": 50,
+                "total_vol_ul": 170,
+                "throttle_flow": False,
+                "sensitive_solvents": [],
             }
         )
 
@@ -215,17 +290,20 @@ def generate_lab_card(
 
     now_str = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M UTC")
     feas_str = str(plan.overall_feasibility).replace("Commercially Accessible", "Heuristic BRICS / Literature Precedent")
+    safe_cid = _escape_markdown(cid)
+    safe_smiles = _escape_markdown(plan.target_smiles)
+    safe_feas = _escape_markdown(feas_str)
     lines = [
-        f"# Wet-Lab Protocol Card -- {cid}",
+        f"# Wet-Lab Protocol Card -- {safe_cid}",
         "> [!WARNING]",
         "> **UNVALIDATED COMPUTATIONAL PROTOCOL -- RESEARCH USE ONLY**",
         "> This protocol was algorithmically generated by the open-source BioNeMo NIM Benchmark Suite.",
         "> It has not undergone empirical wet-lab validation. Verify chemical compatibility, solvent volatility, and PPE requirements before execution.",
         "",
-        f"> **Generated:** {now_str} | **Target Scaffold:** `{plan.target_smiles}`",
+        f"> **Generated:** {now_str} | **Target Scaffold:** `{safe_smiles}`",
         "",
         "## 1. Route Overview",
-        f"- **Synthetic Complexity:** {feas_str}",
+        f"- **Synthetic Complexity:** {safe_feas}",
         f"- **Total Transformations:** {plan.num_steps} Steps",
         f"- **Estimated Turnaround Time:** {plan.estimated_turnaround_days} Days",
         "",
@@ -233,17 +311,23 @@ def generate_lab_card(
     ]
 
     for sm in plan.starting_materials:
-        lines.append(f"- [ ] **Fragment:** `{sm}` (Heuristic Terminal Fragment)")
+        lines.append(f"- [ ] **Fragment:** `{_escape_markdown(sm)}` (Heuristic Terminal Fragment)")
 
     lines.extend(["", "## 3. Step-by-Step Reaction Conditions"])
 
     for step in plan.steps:
-        lines.append(f"### Step {step.step_number}: {step.reaction_type}")
-        lines.append(f"- **Difficulty:** {step.difficulty}")
-        lines.append(f"- **Anticipated Isolated Yield:** {step.estimated_yield_pct:.0f}%")
-        lines.append(f"- **Reagents / Catalysts:** {', '.join(step.reagents)}")
+        lines.append(f"### Step {step.step_number}: {_escape_markdown(step.reaction_type)}")
+        lines.append(f"- **Difficulty:** {_escape_markdown(step.difficulty)}")
+        lines.append(f"- **Illustrative Literature-Precedent Yield Estimate:** {step.estimated_yield_pct:.0f}% (Heuristic)")
+        safe_reagents = ", ".join(_escape_markdown(rg) for rg in step.reagents)
+        lines.append(f"- **Reagents / Catalysts:** {safe_reagents}")
+        sensitive = _detect_sensitive_solvents(step.reagents, step.reaction_type)
+        if sensitive:
+            lines.append(
+                f"- **Solvent & Labware Precaution:** Contains {', '.join(sensitive)}; throttle OT-2 pipetting flow rates and verify polypropylene reservoir/plate chemical resistance (use glass vials off-deck for DCM/toluene)."
+            )
         if step.reactants:
-            r_names = [f"`{r.get('name', 'Compound')}`" for r in step.reactants]
+            r_names = [f"`{_escape_markdown(r.get('name', 'Compound'))}`" for r in step.reactants]
             lines.append(f"- **Reactants:** {', '.join(r_names)}")
         lines.append("- **Quality Control:** Analyze aliquot by LC-MS (ESI+) to confirm product mass before downstream step.")
         lines.append("")

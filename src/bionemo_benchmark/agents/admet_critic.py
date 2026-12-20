@@ -98,18 +98,15 @@ class ADMETCriticAgent:
         self._salt_stripper = rdMolStandardize.LargestFragmentChooser(preferOrganic=True)
         self._ertl_sascorer = _load_ertl_sascorer()
 
-    def _compute_sascore(self, mol: Chem.Mol, mw: float) -> float:
-        if self._ertl_sascorer is not None:
-            try:
-                raw_score = float(self._ertl_sascorer.calculateScore(mol))
-                if math.isfinite(raw_score):
-                    return round(max(1.0, min(10.0, raw_score)), 2)
-            except Exception as exc:
-                logger.warning("Ertl SA scorer failed, using deterministic fallback: %s", exc)
-        fsp3 = _safe_finite(float(rdMolDescriptors.CalcFractionCSP3(mol)))
-        ring_count = rdMolDescriptors.CalcNumRings(mol)
-        fallback = 2.0 + (mw / 150.0) + (ring_count * 0.4) - (fsp3 * 1.5)
-        return round(max(1.0, min(10.0, _safe_finite(fallback, 5.0))), 2)
+    def _compute_sascore(self, mol: Chem.Mol) -> float:
+        if self._ertl_sascorer is None:
+            raise RuntimeError(
+                "RDKit Ertl SA_Score contrib module (Contrib/SA_Score/sascorer.py) is required but unavailable."
+            )
+        raw_score = float(self._ertl_sascorer.calculateScore(mol))
+        if not math.isfinite(raw_score):
+            raise ValueError(f"Non-finite Ertl SA score computed: {raw_score}")
+        return round(max(1.0, min(10.0, raw_score)), 2)
 
     def evaluate_candidates(
         self, candidates: list[MoleculeCandidate]
@@ -142,8 +139,15 @@ class ADMETCriticAgent:
             if len(Chem.GetMolFrags(mol)) > 1:
                 desalted = self._salt_stripper.choose(mol)
                 if desalted is not None and desalted.GetNumAtoms() > 0:
-                    Chem.SanitizeMol(desalted)
+                    try:
+                        Chem.SanitizeMol(desalted)
+                    except Exception as exc:
+                        cand.admet_verdict = "REJECT"
+                        cand.admet_notes.append(f"Desalted fragment sanitization failed: {exc}")
+                        rejected_count += 1
+                        continue
                     mol = desalted
+                    cand.smiles = Chem.MolToSmiles(desalted, isomericSmiles=True)
                     cand.is_salt_desalted = True
 
             # Descriptors (finite-guarded)
@@ -160,7 +164,7 @@ class ADMETCriticAgent:
             cand.rotatable_bonds = int(rdMolDescriptors.CalcNumRotatableBonds(mol))
             cand.qed = round(raw_qed, 3)
             cand.molecular_formula = rdMolDescriptors.CalcMolFormula(mol)
-            cand.sascore = self._compute_sascore(mol, cand.mw)
+            cand.sascore = self._compute_sascore(mol)
 
             # Structural alert catalogs (PAINS A/B/C and BRENK)
             cand.pains_alerts = [

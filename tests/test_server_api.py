@@ -26,7 +26,7 @@ class TestServerStaticAndSecurityHeaders:
         assert res.status_code == 200
         assert res.headers["x-content-type-options"] == "nosniff"
         assert res.headers["x-frame-options"] in ("DENY", "SAMEORIGIN")
-        assert res.headers["x-xss-protection"] == "1; mode=block"
+        assert "x-xss-protection" not in res.headers
         assert "default-src 'self'" in res.headers["content-security-policy"]
 
     def test_non_whitelisted_root_file_blocked(self, client):
@@ -74,7 +74,8 @@ class TestTargetAndBenchmarkEndpoints:
         assert res_bad.status_code == 400
         assert res_bad.json()["error"] == "VALIDATION_FAILED"
 
-    def test_redock_malformed_json_rejected(self, client):
+    def test_redock_malformed_json_rejected(self, client, monkeypatch):
+        monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "true")
         # Non-JSON or malformed syntax returns 400
         res = client.post("/api/redock", content=b"invalid-binary-content-not-json", headers={"Content-Type": "application/json"})
         assert res.status_code == 400
@@ -111,12 +112,135 @@ class TestAuthAndQuotaEndpoints:
         test_email = "scientist_hermetic_unit_test@stanford.edu"
         reg_payload = {
             "email": test_email,
-            "password_hash": "sha256_mock_hash_for_testing",
+            "password": "StrongPassword123!",
+            "full_name": "Hermetic Scientist",
             "organization": "Stanford BioE",
-            "fingerprint": "fp_test_scientist_42"
         }
-        reg_res = client.post("/api/auth/register", json=reg_payload)
-        assert reg_res.status_code in (200, 400)
+        reg_res = client.post(
+            "/api/auth/register",
+            json=reg_payload,
+            headers={"X-BioNeMo-CSRF": "1"},
+        )
+        assert reg_res.status_code == 200, f"Registration failed: {reg_res.text}"
+        reg_body = reg_res.json()
+        assert reg_body["success"] is True
+        assert "token" not in reg_body
+        assert "bionemo_auth_token" in reg_res.cookies
 
-        login_res = client.post("/api/auth/login", json={"email": test_email, "password_hash": "sha256_mock_hash_for_testing"})
-        assert login_res.status_code in (200, 401)
+        # Duplicate registration must be rejected with 400
+        dup_res = client.post(
+            "/api/auth/register",
+            json=reg_payload,
+            headers={"X-BioNeMo-CSRF": "1"},
+        )
+        assert dup_res.status_code == 400
+
+        # Valid login must succeed and issue HttpOnly auth cookie
+        login_res = client.post(
+            "/api/auth/login",
+            json={"email": test_email, "password": "StrongPassword123!"},
+            headers={"X-BioNeMo-CSRF": "1"},
+        )
+        assert login_res.status_code == 200
+        assert login_res.json()["success"] is True
+        assert "bionemo_auth_token" in login_res.cookies
+
+        # Wrong password must fail closed with 401
+        bad_login = client.post(
+            "/api/auth/login",
+            json={"email": test_email, "password": "WrongPassword999!"},
+            headers={"X-BioNeMo-CSRF": "1"},
+        )
+        assert bad_login.status_code == 401
+
+
+class TestPhase0HardeningAndAllowlists:
+    """Verifies fail-closed defaults, TrustedHost, HSTS, CORS on ASGI errors, and allowlisted routes."""
+
+    def test_version_and_fail_closed_default(self, client, monkeypatch):
+        assert app.version == "2.3.0"
+        monkeypatch.delenv("DISABLE_TRIAL_LIMIT", raising=False)
+        res = client.post("/api/redock", json={"smiles": "CC", "target": "KRAS"})
+        assert res.status_code == 401
+        assert res.json()["error"] == "AUTHENTICATION_REQUIRED"
+
+    def test_trusted_host_rejects_untrusted_host(self, client):
+        res = client.get("/api/health", headers={"Host": "evil.attacker.example"})
+        assert res.status_code == 400
+
+    def test_hsts_emitted_only_over_trusted_https(self, client):
+        http_res = client.get("/api/health")
+        assert http_res.status_code == 200
+        assert "strict-transport-security" not in http_res.headers
+
+        https_res = client.get("/api/health", headers={"X-Forwarded-Proto": "https"})
+        assert https_res.status_code == 200
+        assert https_res.headers.get("strict-transport-security") == "max-age=31536000; includeSubDomains"
+
+    def test_negative_content_length_and_cors_on_asgi_errors(self, client):
+        res = client.post(
+            "/api/target/fetch",
+            content=b"{}",
+            headers={
+                "Content-Type": "application/json",
+                "Content-Length": "-5",
+                "Origin": "http://127.0.0.1:8000",
+            },
+        )
+        assert res.status_code == 400
+        assert res.json()["error"] == "INVALID_CONTENT_LENGTH"
+        assert res.headers.get("access-control-allow-origin") == "http://127.0.0.1:8000"
+        assert res.headers.get("access-control-allow-credentials") == "true"
+
+    def test_allowlisted_data_and_results_routes(self, client):
+        from pathlib import Path
+
+        from bionemo_benchmark.server import serializers
+
+        data_dir = Path(serializers.DATA_DIR)
+        pdbs_dir = data_dir / "pdbs"
+        results_dir = Path(serializers.RESULTS_DIR)
+        pdbs_dir.mkdir(parents=True, exist_ok=True)
+        results_dir.mkdir(parents=True, exist_ok=True)
+
+        (data_dir / "sample_complexes.json").write_text("[]", encoding="utf-8")
+        (data_dir / "screened_candidates_summary.csv").write_text("id\n1\n", encoding="utf-8")
+        (pdbs_dir / "7RPZ.pdb").write_text("HEADER    TEST\nEND\n", encoding="utf-8")
+        (results_dir / "benchmark_summary.json").write_text("{}", encoding="utf-8")
+
+        assert client.get("/data/sample_complexes.json").status_code == 200
+        assert client.get("/data/screened_candidates_summary.csv").status_code == 200
+        assert client.get("/data/pdbs/7RPZ.pdb").status_code == 200
+        assert client.get("/data/pdbs/7RPZ").status_code == 200
+        assert client.get("/data/pdbs/INVALID_ID").status_code == 400
+        assert client.get("/results/benchmark_summary.json").status_code == 200
+        assert client.get("/results/runs/secret.json").status_code == 404
+        assert client.get("/results/.env").status_code == 404
+
+    def test_free_port_skips_bound_socket_and_local_flag(self, monkeypatch):
+        import os
+        import socket
+        import sys
+
+        import uvicorn
+
+        app_mod = sys.modules["bionemo_benchmark.server.app"]
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as bound:
+            bound.bind(("127.0.0.1", 0))
+            busy_port = bound.getsockname()[1]
+            chosen = app_mod._free_port("127.0.0.1", busy_port, tries=10)
+            assert chosen != busy_port
+
+        captured: dict[str, object] = {}
+
+        def _fake_run(asgi_app, host="127.0.0.1", port=8000, reload=False):
+            captured["host"] = host
+            captured["port"] = port
+
+        monkeypatch.setattr(uvicorn, "run", _fake_run)
+        monkeypatch.delenv("PORT", raising=False)
+        monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "false")
+        app_mod.main(["--host", "127.0.0.1", "--port", "0", "--local"])
+        assert os.environ.get("DISABLE_TRIAL_LIMIT") == "true"
+        assert captured["host"] == "127.0.0.1"

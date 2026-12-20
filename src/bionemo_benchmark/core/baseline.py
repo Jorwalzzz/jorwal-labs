@@ -1,9 +1,11 @@
 """
 Local CPU Baseline Benchmark Runner for Protein Embedding Generation.
 
-Benchmarks Hugging Face's lightweight `facebook/esm2_t6_8M_UR50D` model on local CPU
-without GPU acceleration to evaluate time-per-residue (ms/residue), token throughput
-(tokens/sec), and memory footprint.
+Benchmarks Hugging Face's lightweight `facebook/esm2_t6_8M_UR50D` (8M parameters) model
+on local CPU without GPU acceleration to evaluate time-per-residue (ms/residue), token
+throughput (tokens/sec), and memory footprint. Note: NVIDIA NIM serves the 650M-parameter
+ESM-2 model (`nvidia/esm2-650m`), so local CPU 8M measurements reflect a smaller baseline
+architecture unless an explicitly matched 650M model is configured.
 """
 
 from __future__ import annotations
@@ -127,6 +129,8 @@ class LocalCPUBaseline:
         """
         clean_seq = sequence.strip().upper()
         seq_len = len(clean_seq)
+        if seq_len == 0:
+            raise ValueError("Protein sequence cannot be empty for CPU baseline benchmarking.")
 
         if not self._is_loaded:
             self.load_model()
@@ -142,31 +146,37 @@ class LocalCPUBaseline:
             for _ in range(warmup_runs):
                 _ = self.model(**inputs)
 
-        # Memory profiling with tracemalloc
-        tracemalloc.start()
-        start_mem_peak = tracemalloc.get_traced_memory()[1]
+        # Memory profiling with tracemalloc (guaranteed cleanup via try/finally)
+        started_tracing = False
+        if not tracemalloc.is_tracing():
+            tracemalloc.start()
+            started_tracing = True
+        try:
+            start_mem_peak = tracemalloc.get_traced_memory()[1]
 
-        # Tokenization timing
-        t_tok_start = time.perf_counter()
-        tokenized_inputs = self.tokenizer(clean_seq, return_tensors="pt")
-        tokenized_inputs = {k: v.to(self.device) for k, v in tokenized_inputs.items()}
-        t_tok_end = time.perf_counter()
-        tokenization_ms = (t_tok_end - t_tok_start) * 1000.0
+            # Tokenization timing
+            t_tok_start = time.perf_counter()
+            tokenized_inputs = self.tokenizer(clean_seq, return_tensors="pt")
+            tokenized_inputs = {k: v.to(self.device) for k, v in tokenized_inputs.items()}
+            t_tok_end = time.perf_counter()
+            tokenization_ms = (t_tok_end - t_tok_start) * 1000.0
 
-        # Timed forward passes
-        forward_times = []
-        last_hidden_state = None
+            # Timed forward passes
+            forward_times = []
+            last_hidden_state = None
 
-        with torch.no_grad():
-            for _ in range(max(1, benchmark_runs)):
-                t_fwd_start = time.perf_counter()
-                outputs = self.model(**tokenized_inputs)
-                t_fwd_end = time.perf_counter()
-                forward_times.append((t_fwd_end - t_fwd_start) * 1000.0)
-                last_hidden_state = outputs.last_hidden_state
+            with torch.no_grad():
+                for _ in range(max(1, benchmark_runs)):
+                    t_fwd_start = time.perf_counter()
+                    outputs = self.model(**tokenized_inputs)
+                    t_fwd_end = time.perf_counter()
+                    forward_times.append((t_fwd_end - t_fwd_start) * 1000.0)
+                    last_hidden_state = outputs.last_hidden_state
 
-        _current_mem, peak_mem = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
+            _current_mem, peak_mem = tracemalloc.get_traced_memory()
+        finally:
+            if started_tracing:
+                tracemalloc.stop()
 
         peak_memory_mb = max(0.01, (peak_mem - start_mem_peak) / (1024.0 * 1024.0))
 
@@ -201,7 +211,18 @@ class LocalCPUBaseline:
             tensor_shape=tensor_shape,
             model_name=self.model_name,
             is_mock=False,
-            metadata={"benchmark_runs": benchmark_runs, "device": str(self.device)},
+            metadata={
+                "benchmark_runs": benchmark_runs,
+                "device": str(self.device),
+                "baseline_model_params": "8M" if "8M" in self.model_name else "custom",
+                "nim_comparison_model": "nvidia/esm2-650m (650M)",
+                "model_size_mismatch": "8M" in self.model_name,
+                "comparison_note": (
+                    "CPU baseline uses 8M ESM-2 vs. 650M NIM GPU model; not parameter-matched."
+                    if "8M" in self.model_name
+                    else "Custom CPU baseline model."
+                ),
+            },
         )
 
     def _benchmark_mock(self, clean_seq: str, seq_len: int) -> BaselineProfileResult:
@@ -210,14 +231,16 @@ class LocalCPUBaseline:
         On an average modern x86 CPU, 8M ESM-2 runs at roughly 0.45 - 1.2 ms per residue
         with quadratic attention growth overhead at longer sequences.
         """
+        if seq_len <= 0:
+            raise ValueError("Protein sequence cannot be empty for CPU baseline benchmarking.")
         # Baseline CPU performance characteristics
         tok_ms = 0.5 + (seq_len * 0.005)
         # O(N) feedforward + O(N^2) unaccelerated attention component
         fwd_ms = (seq_len * 0.55) + (0.0004 * (seq_len**2))
         total_ms = tok_ms + fwd_ms
 
-        ms_per_res = total_ms / seq_len
-        tokens_per_sec = seq_len / (total_ms / 1000.0)
+        ms_per_res = total_ms / max(1, seq_len)
+        tokens_per_sec = (seq_len / (total_ms / 1000.0)) if total_ms > 0 else 0.0
 
         # Emulate CPU processing delay (proportional but bounded for quick benchmark execution)
         emulated_delay = min(0.08, total_ms / 2000.0)
@@ -238,7 +261,13 @@ class LocalCPUBaseline:
             peak_memory_mb=round(peak_mem_mb, 2),
             tensor_bytes=tensor_bytes,
             tensor_shape=tensor_shape,
-            model_name=f"{self.model_name} (CPU Simulated)",
+            model_name=f"{self.model_name} (8M CPU Simulated vs 650M NIM)",
             is_mock=True,
-            metadata={"device": "cpu-simulated"},
+            metadata={
+                "device": "cpu-simulated",
+                "baseline_model_params": "8M" if "8M" in self.model_name else "custom",
+                "nim_comparison_model": "nvidia/esm2-650m (650M)",
+                "model_size_mismatch": "8M" in self.model_name,
+                "comparison_note": "Simulated CPU 8M baseline vs. 650M NIM GPU model; not parameter-matched.",
+            },
         )

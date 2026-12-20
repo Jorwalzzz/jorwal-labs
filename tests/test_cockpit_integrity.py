@@ -12,54 +12,26 @@ Copyright (C) 2026 Jorwalzzz.
 
 from __future__ import annotations
 
-import http.server
-import socketserver
-import threading
-from pathlib import Path
+from typing import Any
 
 import pytest
 
-sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-@pytest.fixture(scope="module")
-def cockpit_server_url():
-    import functools
-
-    class QuietHTTPHandler(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, format, *args):
-            return
-
-    class ThreadedServer(socketserver.ThreadingTCPServer):
-        request_queue_size = 128
-        daemon_threads = True
-        allow_reuse_address = True
-
-    handler = functools.partial(QuietHTTPHandler, directory=str(REPO_ROOT))
-    server = ThreadedServer(("127.0.0.1", 0), handler)
-    port = server.server_address[1]
-
-    t = threading.Thread(target=server.serve_forever, daemon=True)
-    t.start()
-    yield f"http://127.0.0.1:{port}"
-    server.shutdown()
-    server.server_close()
-    t.join(timeout=3.0)
-
-
+@pytest.mark.browser
 class TestCockpitIntegrityPlaywright:
     """Automated Playwright proofs for scientific integrity and UI consistency."""
 
-    def test_clean_idle_state_on_load(self, cockpit_server_url):
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            page = browser.new_page()
-            console_errors = []
-            page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+    def test_clean_idle_state_on_load(self, static_site_url: str, browser: Any) -> None:
+        context = browser.new_context()
+        try:
+            page = context.new_page()
+            console_errors: list[str] = []
+            page.on(
+                "console",
+                lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+            )
 
-            page.goto(f"{cockpit_server_url}/cockpit.html", wait_until="networkidle")
+            page.goto(f"{static_site_url}/cockpit.html", wait_until="networkidle")
 
             # (a) Verify all 4 KPI cards are initialized to idle dash '—'
             kpi_aff = page.locator("#kpiAffinity").inner_text().strip()
@@ -83,16 +55,20 @@ class TestCockpitIntegrityPlaywright:
             assert "SIMULATION" in prov_badge
 
             assert len(console_errors) == 0, f"Unexpected console errors: {console_errors}"
-            browser.close()
+        finally:
+            context.close()
 
-    def test_run_4mne_target_isolation(self, cockpit_server_url):
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            page = browser.new_page()
-            console_errors = []
-            page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+    def test_run_4mne_target_isolation(self, static_site_url: str, browser: Any) -> None:
+        context = browser.new_context()
+        try:
+            page = context.new_page()
+            console_errors: list[str] = []
+            page.on(
+                "console",
+                lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+            )
 
-            page.goto(f"{cockpit_server_url}/cockpit.html", wait_until="networkidle")
+            page.goto(f"{static_site_url}/cockpit.html", wait_until="networkidle")
 
             # Select 4MNE (BRAF V600E) preset
             page.select_option("#targetSelect", "4MNE")
@@ -112,7 +88,7 @@ class TestCockpitIntegrityPlaywright:
             page.click("#runBtn")
 
             # Wait for run to complete (runBtn disabled disappears, done state reached)
-            page.wait_for_selector('#runBtn:not([disabled])', timeout=15000)
+            page.wait_for_selector("#runBtn:not([disabled])", timeout=15000)
             page.wait_for_timeout(500)
 
             # (b) Verify running 4MNE outputs VEMURAFENIB-SIM-01 and never MRTX1133 or Thr790
@@ -132,23 +108,25 @@ class TestCockpitIntegrityPlaywright:
                 f"SCREENED count {kpi_screened} does not match lead cards count {lead_cards_count}"
             )
 
-            # Verify Export JSON button works and creates download or contains runResult
+            # Verify Export JSON button works and contains runResult
             run_result_valid = page.evaluate("""() => {
-                return window.activeRunResult && 
+                return window.activeRunResult &&
                        window.activeRunResult.screenedCount === window.activeRunResult.leads.length &&
                        window.activeRunResult.passedCount + window.activeRunResult.flaggedCount === window.activeRunResult.screenedCount;
             }""")
             assert run_result_valid is True, "activeRunResult must maintain mathematical parity"
 
             assert len(console_errors) == 0, f"Unexpected console errors: {console_errors}"
-            browser.close()
+        finally:
+            context.close()
 
-    def test_static_mode_hides_signin_and_shows_demo_pill(self, cockpit_server_url):
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            page = browser.new_page()
-
-            page.goto(f"{cockpit_server_url}/cockpit.html", wait_until="networkidle")
+    def test_static_mode_hides_signin_and_shows_demo_pill(
+        self, static_site_url: str, browser: Any
+    ) -> None:
+        context = browser.new_context()
+        try:
+            page = context.new_page()
+            page.goto(f"{static_site_url}/cockpit.html", wait_until="networkidle")
 
             # Emulate static host (non-loopback hostname, e.g. jorwalzzz.github.io)
             page.evaluate("() => window.updateHeaderAuthUI(true)")
@@ -169,5 +147,5 @@ class TestCockpitIntegrityPlaywright:
             # Close modal
             page.click('#staticDemoModal button[aria-label="Close static demo dialog"]')
             page.wait_for_selector("#staticDemoModal", state="hidden")
-
-            browser.close()
+        finally:
+            context.close()

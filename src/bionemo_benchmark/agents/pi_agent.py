@@ -33,7 +33,7 @@ class PrincipalInvestigatorAgent:
         2. Drug-likeness (max QED)
         3. Synthetic accessibility (min SAScore)
         """
-        docked = [c for c in candidates if c.binding_affinity < 0]
+        docked = [c for c in candidates if c.binding_affinity < 0 or c.poses]
         if not docked:
             return [], AgentMessage(
                 agent_name=self.name,
@@ -44,6 +44,12 @@ class PrincipalInvestigatorAgent:
                 status="FAILED",
             )
 
+        def _aff_score(cand: MoleculeCandidate) -> float:
+            # Lower is better when binding_affinity < 0; fall back to -diffdock_confidence
+            if cand.binding_affinity < 0:
+                return cand.binding_affinity
+            return -cand.diffdock_confidence
+
         # Multi-objective Pareto dominance calculation
         for i, c1 in enumerate(docked):
             c1.is_pareto_optimal = True
@@ -51,12 +57,12 @@ class PrincipalInvestigatorAgent:
                 if i == j:
                     continue
                 # c2 dominates c1 if it is at least as good in all and strictly better in at least one
-                better_or_equal_affinity = c2.binding_affinity <= c1.binding_affinity
+                better_or_equal_affinity = _aff_score(c2) <= _aff_score(c1)
                 better_or_equal_qed = c2.qed >= c1.qed
                 better_or_equal_sa = c2.sascore <= c1.sascore
 
                 strictly_better = (
-                    c2.binding_affinity < c1.binding_affinity
+                    _aff_score(c2) < _aff_score(c1)
                     or c2.qed > c1.qed
                     or c2.sascore < c1.sascore
                 )
@@ -72,10 +78,9 @@ class PrincipalInvestigatorAgent:
 
         # Composite multi-attribute score for ranking
         for c in docked:
-            # Score favors strong affinity (negative ΔG), high QED, and low SAScore
-            # Normalization weights
+            aff_term = abs(c.binding_affinity) if c.binding_affinity < 0 else (c.diffdock_confidence * 5.0)
             c.composite_rank_score = (
-                (abs(c.binding_affinity) * 1.5) + (c.qed * 10.0) - (c.sascore * 0.5)
+                (aff_term * 1.5) + (c.qed * 10.0) - (c.sascore * 0.5)
             )
 
         ranked = sorted(docked, key=lambda c: c.composite_rank_score, reverse=True)
@@ -112,29 +117,44 @@ class PrincipalInvestigatorAgent:
         timestamp_str = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
         screened_count = len(all_candidates)
         passed_admet = sum(1 for c in all_candidates if c.admet_verdict == "PASS")
-        docked_count = sum(1 for c in all_candidates if c.binding_affinity < 0)
+        docked_count = sum(1 for c in all_candidates if c.binding_affinity < 0 or c.poses)
         pareto_count = sum(1 for c in all_candidates if c.is_pareto_optimal)
 
         best = top_leads[0] if top_leads else None
-        best_lipinski_violations = 0
         if best:
-            best_lipinski_violations = sum([
-                best.mw > 500,
-                best.logp > 5,
-                best.hbd > 5,
-                best.hba > 10,
-            ])
+            violated_reasons: list[str] = []
+            if best.mw > 500:
+                violated_reasons.append(f"MW={best.mw:.1f} > 500 Da")
+            if best.logp > 5:
+                violated_reasons.append(f"LogP={best.logp:.2f} > 5.0")
+            if best.hbd > 5:
+                violated_reasons.append(f"HBD={best.hbd} > 5")
+            if best.hba > 10:
+                violated_reasons.append(f"HBA={best.hba} > 10")
             lip_compliance_str = (
                 "Complies with Lipinski Rule of 5"
-                if best_lipinski_violations == 0
-                else f"Sub-optimal ({best_lipinski_violations} Lipinski violations: MW > 500 Da, LogP > 5.0)"
-                if (best.mw > 500 and best.logp > 5)
-                else f"Sub-optimal ({best_lipinski_violations} Lipinski violation{'s' if best_lipinski_violations > 1 else ''})"
+                if not violated_reasons
+                else f"Sub-optimal ({len(violated_reasons)} Lipinski violation{'s' if len(violated_reasons) > 1 else ''}: {', '.join(violated_reasons)})"
             )
-            affinity_note = " (Screening hit; optimization recommended)" if best.binding_affinity > -7.0 else " (Potent lead)"
+            if best.binding_affinity < 0:
+                affinity_note = " (Screening hit; optimization recommended)" if best.binding_affinity > -7.0 else " (Potent lead)"
+            else:
+                affinity_note = f" (DiffDock confidence: {best.diffdock_confidence:.3f}; kcal/mol N/A)"
         else:
             lip_compliance_str = "N/A"
             affinity_note = ""
+
+        total_pains = sum(len(c.pains_alerts) for c in top_leads)
+        leads_with_pains = sum(1 for c in top_leads if c.pains_alerts)
+        upper_target = f"{target.name} {target.gene}".upper()
+        if "KRAS" in upper_target:
+            cellular_assay = "SOS1-catalyzed nucleotide exchange (BODIPY-GDP / HTRF) and cellular pERK inhibition assay in mutant KRAS cell line."
+        elif "MPRO" in upper_target or "SARS" in upper_target:
+            cellular_assay = "FRET peptide cleavage enzymatic IC50 assay and cellular antiviral CPE/replicon assay."
+        elif any(k in upper_target for k in ("EGFR", "BRAF", "HER2", "ERBB2", "ABL")):
+            cellular_assay = "NanoBRET cellular kinase target engagement and phospho-substrate inhibition assay in mutant cell line."
+        else:
+            cellular_assay = "Cellular target engagement (CETSA / HiBiT) and downstream pathway pharmacodynamic assay."
 
         summary_md = f"""# Drug Candidate Selection Dossier: {target.name}
 **Target:** {target.name} ({target.gene}) | **UniProt:** {target.uniprot_id} | **PDB:** {target.pdb_id}  
@@ -142,16 +162,16 @@ class PrincipalInvestigatorAgent:
 **Generated by:** BioNeMo NIM Autonomous Discovery Benchmark Suite  
 
 > [!NOTE]
-> **Research & Academic Demonstration Use Only:** This dossier summarizes in silico computational screening hypotheses. 
-> All predicted binding affinities and ADMET classifications require independent wet-lab biophysical confirmation (SPR/MST) and GLP toxicology profiling.
+> **Illustrative In Silico Screening Output (Not For Clinical Use):** This dossier summarizes computational screening hypotheses generated by a sequential rule-based pipeline (and heuristic/RDKit fallbacks where live NIMs are inactive). 
+> All predicted affinities and ADMET classifications require independent wet-lab biophysical confirmation (SPR/MST) and GLP toxicology profiling.
 
 ---
 
 ## 1. Executive Summary & Clinical Rationale
-Targeting oncogenic **{target.name}** represents a transformative therapeutic avenue in clinical oncology. 
+Targeting **{target.name}** represents an active therapeutic avenue in translational discovery. 
 {target.description}
 
-Using an autonomous closed-loop agentic workflow powered by **NVIDIA NIM MolMIM**, **RDKit ADMET screening**, and **NVIDIA NIM DiffDock**, we screened {screened_count} bioisosteric derivatives of reference scaffold **{target.reference_ligand_name}**.
+Using a sequential multi-agent computational workflow (RDKit cheminformatics, ADMET filtering, and docking/conformer scoring), we screened {screened_count} derivatives seeded from **{target.reference_ligand_name}**.
 
 ### Key Discovery Highlights:
 - **Nominated Lead:** `{best.id if best else "N/A"}`
@@ -177,14 +197,14 @@ Using an autonomous closed-loop agentic workflow powered by **NVIDIA NIM MolMIM*
 ## 3. ADMET & Liability Assessment
 - **Blood-Brain Barrier (BBB) Permeability:** {sum(1 for c in top_leads if c.bbb_permeable)} of top {len(top_leads)} leads meet CNS permeability heuristics.
 - **Cardiotoxicity (hERG Alert):** {sum(1 for c in top_leads if c.herg_liability)} flagged liabilities.
-- **PAINS Motifs:** 0 reactive or assay-interfering sub-structures in final leads.
+- **PAINS Motifs:** {total_pains} reactive/assay-interfering alert(s) across {leads_with_pains} of {len(top_leads)} final leads.
 
 ---
 
 ## 4. Recommended Experimental Next Steps (In Vitro & In Vivo)
-1. **Chemical Synthesis**: Solubilization and solid-phase synthesis targeting the core scaffold of `{best.id if best else "top lead"}`.
+1. **Chemical Synthesis**: Solubilization and solution/solid-phase synthesis targeting the core scaffold of `{best.id if best else "top lead"}`.
 2. **Biophysical Validation**: Surface Plasmon Resonance (SPR) and Microscale Thermophoresis (MST) to determine $K_D$ dissociation constant against recombinant {target.name}.
-3. **Cellular Target Engagement**: NanoBRET cellular kinase binding assay in mutant cell line.
+3. **Cellular Target Engagement**: {cellular_assay}
 
 ---
 

@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
   --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -8,17 +8,16 @@
   --font-heading: "Instrument Sans", "IBM Plex Sans", sans-serif;
   --font-display: "Instrument Sans", "IBM Plex Sans", sans-serif;
 
-  --color-nvidia-green: #76b900;
-  --color-nvidia-bright: #a3e635;
+  --color-nvidia-green: var(--color-signal-green, #34D399);
+  --color-nvidia-bright: var(--color-signal-green-bright, #10B981);
 
-  --color-cyber-cyan: #00f1fd;
-  --color-cyber-purple: #a855f7;
+  --color-cyber-cyan: var(--color-cold-cyan, #38BDF8);
+  --color-cyber-purple: var(--color-violet-accent, #C4B5FD);
   --color-cyber-blue: #3b82f6;
 
-  --color-surface-base: var(--color-canvas, #0b0e14);
-  --color-surface-card: var(--color-surface, #111622);
-  --color-surface-elevated: var(--color-surface-elevated, #171e2e);
-  --color-surface-border: var(--border-hairline, rgba(255, 255, 255, 0.1));
+  --color-surface-base: var(--color-canvas, #090B0E);
+  --color-surface-card: var(--color-surface, #101318);
+  --color-surface-border: var(--border-hairline, #232833);
 
   --animate-pulse-glow: pulseGlow 2s ease-in-out infinite;
   --animate-slide-in: slideIn 0.4s ease-out;
@@ -28,7 +27,7 @@
   --animate-agent-run: agentRun 1.5s ease-in-out infinite;
 
   @keyframes pulseGlow {
-    0%, 100% { opacity: 0.6; }
+    0%, 100% { opacity: 0.72; }
     50% { opacity: 1; }
   }
   @keyframes slideIn {
@@ -48,7 +47,15 @@
     50% { transform: translateY(-6px); }
   }
   @keyframes agentRun {
-    0%, 100% { box-shadow: 0 0 5px rgba(118, 185, 0, 0.3); }
-    50% { box-shadow: 0 0 20px rgba(118, 185, 0, 0.8), 0 0 40px rgba(118, 185, 0, 0.3); }
+    0%, 100% { border-color: var(--border-hairline-bright, #333A48); opacity: 0.85; }
+    50% { border-color: var(--color-signal-green, #34D399); opacity: 1; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

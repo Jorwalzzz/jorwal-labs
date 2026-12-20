@@ -5,6 +5,7 @@ Tests all endpoints, pipeline functions, data models, error handlers, and edge c
 
 import ast
 import os
+import secrets
 
 import pytest
 from fastapi.testclient import TestClient
@@ -39,7 +40,7 @@ def client():
 class TestExtremeLoop1APIEndpointsAndBoundaryConditions:
     """Loop 1: Test all FastAPI endpoints with boundary, empty, and adversarial payloads."""
 
-    def test_health_and_trial_endpoints(self, client):
+    def test_health_and_trial_endpoints(self, client, monkeypatch):
         r1 = client.get("/api/health")
         assert r1.status_code == 200
         assert r1.json()["status"] == "healthy"
@@ -49,13 +50,15 @@ class TestExtremeLoop1APIEndpointsAndBoundaryConditions:
         data = r2.json()
         assert "allowed" in data
 
+        admin_key = secrets.token_hex(32)
+        monkeypatch.setenv("ADMIN_RESET_KEY", admin_key)
+
         # 1. Without admin key, reset must be rejected with 403 Forbidden (Anti-Exploit)
         r3_unauth = client.post("/api/reset-trial")
         assert r3_unauth.status_code == 403
         assert r3_unauth.json()["error"] == "UNAUTHORIZED_ADMIN_KEY"
 
         # 2. With valid admin key, reset succeeds
-        admin_key = os.environ.get("ADMIN_RESET_KEY", "bionemo-admin-prod-9821")
         r3_auth = client.post(
             "/api/reset-trial",
             headers={"X-Admin-Key": admin_key, "X-BioNeMo-CSRF": "1"},
@@ -131,7 +134,8 @@ class TestExtremeLoop1APIEndpointsAndBoundaryConditions:
         parsed = ast.parse(d["ot2_protocol_py"])
         assert parsed is not None
 
-    def test_resistance_evolve_endpoint_adversarial(self, client):
+    def test_resistance_evolve_endpoint_adversarial(self, client, monkeypatch):
+        monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "true")
         payload = {
             "target": "KRAS G12D",
             "mutation": "G12D -> G12C (Switch-II Escape)",

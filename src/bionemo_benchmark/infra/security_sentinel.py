@@ -11,17 +11,20 @@ Designed to satisfy NVIDIA Inception, GxP, and HIPAA zero-trust guidelines:
 4. SafeSanitizer: Linear-time, ReDoS-safe input sanitization for SMILES, PDB IDs, and Python AST parameters.
 """
 
+import contextlib
 import ipaddress
 import os
 import re
 import socket
 import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 import requests
+import urllib3.util.connection as _urllib3_conn
 
 # ==============================================================================
 # 1. BIOSECURITY & DUAL-USE TOXIN SCREENING
@@ -62,8 +65,8 @@ class BiosecurityScreener:
     HAZARDOUS_MOTIFS = [
         re.compile(r"EAARF", re.IGNORECASE),  # Ricin A-chain catalytic core
         re.compile(
-            r"HE[LIVM][A-Z]H", re.IGNORECASE
-        ),  # Botulinum zinc-endopeptidase consensus
+            r"HE[LIVM][A-FH-Z]H", re.IGNORECASE
+        ),  # Clostridial BoNT/TeNT zinc-endopeptidase consensus (excludes human MMP/ACE HE[LIVM]GH)
         re.compile(
             r"Y[FILV]R[FILV][A-Z]{2}[DE]", re.IGNORECASE
         ),  # Shiga-like ribosome-inactivating signature
@@ -113,43 +116,57 @@ class BiosecurityScreener:
 
 class TokenBucketRateLimiter:
     """
-    Sliding-window token bucket rate limiter for in-flight HTTP and SSE connections.
-    Enforces per-IP burst limits and sustained rate limits with zero external dependencies.
+    Bounded LRU/TTL token bucket rate limiter for in-flight HTTP and SSE connections.
+    Enforces per-IP burst limits and sustained rate limits with monotonic timing.
     """
 
-    def __init__(self, capacity: int = 30, refill_rate_per_sec: float = 0.5):
+    def __init__(
+        self,
+        capacity: int = 30,
+        refill_rate_per_sec: float = 0.5,
+        max_buckets: int = 10_000,
+        ttl_seconds: float = 3600.0,
+    ):
         """
         :param capacity: Max burst token bucket size.
         :param refill_rate_per_sec: Rate at which tokens refill (0.5 = 1 token every 2s, 30/min).
+        :param max_buckets: Maximum tracked IP buckets before LRU eviction.
+        :param ttl_seconds: Idle expiration window for bucket cleanup.
         """
         self.capacity = float(capacity)
         self.refill_rate = float(refill_rate_per_sec)
-        self._buckets: dict[str, dict[str, float]] = {}
+        self.max_buckets = max_buckets
+        self.ttl_seconds = float(ttl_seconds)
+        self._buckets: OrderedDict[str, dict[str, float]] = OrderedDict()
         self._lock = threading.Lock()
+
+    def _evict_stale_locked(self, now: float) -> None:
+        cutoff = now - self.ttl_seconds
+        stale = [k for k, v in self._buckets.items() if v["last_check"] <= cutoff]
+        for k in stale:
+            self._buckets.pop(k, None)
+        while len(self._buckets) >= self.max_buckets:
+            self._buckets.popitem(last=False)
 
     def allow_request(self, ip_str: str, cost: float = 1.0) -> tuple[bool, float]:
         """
         Checks if IP is allowed to proceed.
         Returns (allowed: bool, retry_after_seconds: float).
         """
-        now = time.time()
+        now = time.monotonic()
         with self._lock:
-            # Periodic cleanup if registry exceeds 10,000 IPs to prevent memory bloat
-            if len(self._buckets) > 10000:
-                cutoff = now - 3600
-                self._buckets = {
-                    k: v for k, v in self._buckets.items() if v["last_check"] > cutoff
-                }
-
             if ip_str not in self._buckets:
+                if len(self._buckets) >= self.max_buckets:
+                    self._evict_stale_locked(now)
                 self._buckets[ip_str] = {
                     "tokens": self.capacity - cost,
                     "last_check": now,
                 }
                 return True, 0.0
 
+            self._buckets.move_to_end(ip_str)
             bucket = self._buckets[ip_str]
-            elapsed = now - bucket["last_check"]
+            elapsed = max(0.0, now - bucket["last_check"])
             bucket["last_check"] = now
             bucket["tokens"] = min(
                 self.capacity, bucket["tokens"] + elapsed * self.refill_rate
@@ -158,10 +175,9 @@ class TokenBucketRateLimiter:
             if bucket["tokens"] >= cost:
                 bucket["tokens"] -= cost
                 return True, 0.0
-            else:
-                deficit = cost - bucket["tokens"]
-                retry_after = deficit / self.refill_rate
-                return False, round(retry_after, 1)
+            deficit = cost - bucket["tokens"]
+            retry_after = deficit / self.refill_rate
+            return False, round(retry_after, 1)
 
 
 # ==============================================================================
@@ -172,18 +188,38 @@ class TokenBucketRateLimiter:
 class SecretScrubber:
     """
     Deep sanitizes log strings, JSON payloads, and exception messages to prevent
-    NVIDIA API keys, Bearer tokens, or internal server paths from leaking.
+    NVIDIA API keys, Bearer tokens, webhook URLs, or internal server secrets from leaking.
     """
 
     SECRET_PATTERNS = [
-        re.compile(r"nvapi-[a-zA-Z0-9_-]{20,}", re.IGNORECASE),
+        re.compile(r"nvapi-[a-zA-Z0-9_-]{8,}", re.IGNORECASE),
         re.compile(r"Bearer\s+[a-zA-Z0-9_\-\.]{15,}", re.IGNORECASE),
         re.compile(
-            r'(?:NVIDIA_API_KEY|api_key|api-key)\s*[:=]\s*["\']?([^"\'\s]+)["\']?',
+            r"https://hooks\.slack\.com/services/[^\s\"'<>]+",
             re.IGNORECASE,
         ),
-        re.compile(r'password\s*[:=]\s*["\']?([^"\'\s]+)["\']?', re.IGNORECASE),
+        re.compile(
+            r"https://(?:discord|discordapp)\.com/api/webhooks/[^\s\"'<>]+",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"(?:NVIDIA_API_KEY|ADMIN_RESET_KEY|TURNSTILE_SECRET_KEY|FEEDBACK_WEBHOOK_URL|"
+            r"BIONEMO_OWNER_BOOT_TOKEN|AUTH_SECRET_KEY|TRIAL_SECRET_KEY|signing_key_hex|"
+            r"scrypt_hash_hex|api_key|api-key)\s*[:=]\s*[\"']?([^\"'\s,;]+)[\"']?",
+            re.IGNORECASE,
+        ),
+        re.compile(r"password\s*[:=]\s*[\"']?([^\"'\s,;]+)[\"']?", re.IGNORECASE),
     ]
+
+    _ENV_SECRET_NAMES = (
+        "NVIDIA_API_KEY",
+        "ADMIN_RESET_KEY",
+        "TURNSTILE_SECRET_KEY",
+        "FEEDBACK_WEBHOOK_URL",
+        "BIONEMO_OWNER_BOOT_TOKEN",
+        "AUTH_SECRET_KEY",
+        "TRIAL_SECRET_KEY",
+    )
 
     @classmethod
     def scrub(cls, text: str) -> str:
@@ -191,10 +227,10 @@ class SecretScrubber:
         if not text:
             return ""
         s = str(text)
-        # Redact active environment API key if configured
-        env_key = os.getenv("NVIDIA_API_KEY", "").strip()
-        if env_key and len(env_key) >= 8 and env_key in s:
-            s = s.replace(env_key, "[REDACTED_SECRET]")
+        for env_name in cls._ENV_SECRET_NAMES:
+            env_val = os.getenv(env_name, "").strip()
+            if env_val and len(env_val) >= 8 and env_val in s:
+                s = s.replace(env_val, "[REDACTED_SECRET]")
 
         for pat in cls.SECRET_PATTERNS:
             s = pat.sub("[REDACTED_SECRET]", s)
@@ -222,6 +258,18 @@ class SafeSanitizer:
         "api.nvcf.nvidia.com",
     })
 
+    FEEDBACK_WEBHOOK_ALLOWED_HOSTS = frozenset({
+        "hooks.slack.com",
+        "discord.com",
+        "discordapp.com",
+        "ntfy.sh",
+    })
+
+    _PIN_STATE = threading.local()
+    _PIN_INSTALL_LOCK = threading.Lock()
+    _PIN_INSTALLED = False
+    _ORIG_CREATE_CONNECTION = _urllib3_conn.create_connection
+
     @classmethod
     def validate_pdb_id(cls, pdb_id: str) -> str:
         """
@@ -244,9 +292,25 @@ class SafeSanitizer:
     )
 
     @classmethod
-    def _effective_allowed_hosts(cls) -> frozenset[str]:
+    def _effective_allowed_hosts(
+        cls, allowed_hosts: frozenset[str] | set[str] | None = None
+    ) -> frozenset[str]:
+        if allowed_hosts is not None:
+            return frozenset(item.strip().rstrip(".").lower() for item in allowed_hosts if item and "*" not in item)
         hosts = set(cls.ALLOWED_OUTBOUND_HOSTS)
         extra = os.environ.get("NIM_ALLOWED_HOSTS", "").strip()
+        if extra:
+            for item in extra.split(","):
+                clean = item.strip().rstrip(".").lower()
+                if clean and "*" not in clean:
+                    hosts.add(clean)
+        return frozenset(hosts)
+
+    @classmethod
+    def feedback_webhook_allowed_hosts(cls) -> frozenset[str]:
+        """Allowlist for opt-in feedback webhooks (Slack/Discord/ntfy + FEEDBACK_WEBHOOK_ALLOWED_HOSTS)."""
+        hosts = set(cls.FEEDBACK_WEBHOOK_ALLOWED_HOSTS)
+        extra = os.environ.get("FEEDBACK_WEBHOOK_ALLOWED_HOSTS", "").strip()
         if extra:
             for item in extra.split(","):
                 clean = item.strip().rstrip(".").lower()
@@ -275,14 +339,12 @@ class SafeSanitizer:
             )
 
     @classmethod
-    def validate_outbound_url(cls, url: str) -> str:
-        """
-        Validates outbound HTTP requests against CWE-918 (SSRF):
-        - Enforces HTTPS only and prohibits embedded userinfo.
-        - Enforces exact host allowlist (RCSB/NVIDIA NIM + NIM_ALLOWED_HOSTS).
-        - Validates literal IPs and DNS resolutions against private/loopback/link-local/reserved IPs
-          (unless NIM_ALLOW_PRIVATE_HOSTS=true) and unconditionally blocks cloud metadata CIDRs.
-        """
+    def _resolve_and_validate_url(
+        cls,
+        url: str,
+        *,
+        allowed_hosts: frozenset[str] | set[str] | None = None,
+    ) -> tuple[str, str, int, list[str]]:
         if not url or not isinstance(url, str):
             raise ValueError("URL must be a non-empty string.")
         if "\x00" in url or any(ord(c) < 32 for c in url):
@@ -297,10 +359,10 @@ class SafeSanitizer:
         if not host:
             raise ValueError("Outbound URL must contain a valid hostname.")
 
-        allowed_hosts = cls._effective_allowed_hosts()
-        if host not in allowed_hosts:
+        effective_hosts = cls._effective_allowed_hosts(allowed_hosts)
+        if host not in effective_hosts:
             raise ValueError(
-                f"Outbound host '{host}' is not in allowed hosts whitelist: {sorted(allowed_hosts)}"
+                f"Outbound host '{host}' is not in allowed hosts whitelist: {sorted(effective_hosts)}"
             )
 
         allow_private = os.environ.get("NIM_ALLOW_PRIVATE_HOSTS", "").lower() in ("true", "1", "yes")
@@ -309,24 +371,109 @@ class SafeSanitizer:
         except ValueError:
             literal_ip = None
 
+        port = parsed.port or 443
         if literal_ip is not None:
             cls._validate_resolved_ip(literal_ip, allow_private=allow_private)
-            return url
+            return url, host, port, [str(literal_ip)]
 
-        port = parsed.port or 443
         try:
             infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         except socket.gaierror as exc:
-            if host in cls.ALLOWED_OUTBOUND_HOSTS:
-                return url
             raise ValueError(f"DNS resolution failed for outbound host '{host}': {exc}") from exc
 
+        resolved_ips: list[str] = []
         for _, _, _, _, sockaddr in infos:
             ip_raw = sockaddr[0].split("%")[0]
             ip_obj = ipaddress.ip_address(ip_raw)
             cls._validate_resolved_ip(ip_obj, allow_private=allow_private)
+            ip_str = str(ip_obj)
+            if ip_str not in resolved_ips:
+                resolved_ips.append(ip_str)
 
-        return url
+        if not resolved_ips:
+            raise ValueError(f"DNS resolution returned no addresses for outbound host '{host}'.")
+
+        return url, host, port, resolved_ips
+
+    @classmethod
+    def validate_outbound_url(
+        cls,
+        url: str,
+        *,
+        allowed_hosts: frozenset[str] | set[str] | None = None,
+    ) -> str:
+        """
+        Validates outbound HTTP requests against CWE-918 (SSRF):
+        - Enforces HTTPS only and prohibits embedded userinfo.
+        - Enforces exact host allowlist (RCSB/NVIDIA NIM + NIM_ALLOWED_HOSTS or explicit allowed_hosts).
+        - Validates literal IPs and DNS resolutions against private/loopback/link-local/reserved IPs
+          (unless NIM_ALLOW_PRIVATE_HOSTS=true) and unconditionally blocks cloud metadata CIDRs.
+        - Fails closed on DNS resolution failure.
+        """
+        validated_url, _, _, _ = cls._resolve_and_validate_url(
+            url, allowed_hosts=allowed_hosts
+        )
+        return validated_url
+
+    @classmethod
+    def _ensure_dns_pin_hook(cls) -> None:
+        if cls._PIN_INSTALLED:
+            return
+        with cls._PIN_INSTALL_LOCK:
+            if cls._PIN_INSTALLED:
+                return
+            orig_create_conn = cls._ORIG_CREATE_CONNECTION
+
+            def _pinned_create_connection(
+                address: tuple[str, int],
+                timeout: Any = _urllib3_conn._DEFAULT_TIMEOUT,
+                source_address: tuple[str, int] | None = None,
+                socket_options: Any = None,
+            ) -> socket.socket:
+                pin_map: dict[tuple[str, int], list[str]] | None = getattr(
+                    cls._PIN_STATE, "pins", None
+                )
+                host, port = address
+                clean_host = host.strip("[]").rstrip(".").lower()
+                if pin_map and (clean_host, int(port)) in pin_map:
+                    last_err: OSError | None = None
+                    for pinned_ip in pin_map[(clean_host, int(port))]:
+                        try:
+                            return orig_create_conn(
+                                (pinned_ip, port),
+                                timeout=timeout,
+                                source_address=source_address,
+                                socket_options=socket_options,
+                            )
+                        except OSError as exc:
+                            last_err = exc
+                    if last_err is not None:
+                        raise last_err
+                return orig_create_conn(
+                    address,
+                    timeout=timeout,
+                    source_address=source_address,
+                    socket_options=socket_options,
+                )
+
+            _urllib3_conn.create_connection = _pinned_create_connection
+            cls._PIN_INSTALLED = True
+
+    @classmethod
+    @contextlib.contextmanager
+    def _pinned_dns_context(cls, host: str, port: int, pinned_ips: list[str]) -> Any:
+        cls._ensure_dns_pin_hook()
+        prev_pins = getattr(cls._PIN_STATE, "pins", None)
+        merged = dict(prev_pins) if prev_pins else {}
+        merged[(host, int(port))] = pinned_ips
+        cls._PIN_STATE.pins = merged
+        try:
+            yield
+        finally:
+            if prev_pins is None:
+                cls._PIN_STATE.pins = None
+            else:
+                cls._PIN_STATE.pins = prev_pins
 
     @classmethod
     def safe_http_request(
@@ -338,19 +485,25 @@ class SafeSanitizer:
         json_payload: dict[str, Any] | None = None,
         data: bytes | str | None = None,
         timeout: float = 15.0,
+        stream: bool = False,
+        allowed_hosts: frozenset[str] | set[str] | None = None,
     ) -> requests.Response:
-        """Execute an SSRF-validated HTTPS request with redirects strictly disabled."""
-        validated_url = cls.validate_outbound_url(url)
-        return requests.request(
-            method=method.upper(),
-            url=validated_url,
-            headers=headers,
-            json=json_payload,
-            data=data,
-            timeout=timeout,
-            verify=True,
-            allow_redirects=False,
+        """Execute an SSRF-validated, DNS-pinned HTTPS request with redirects disabled."""
+        validated_url, host, port, pinned_ips = cls._resolve_and_validate_url(
+            url, allowed_hosts=allowed_hosts
         )
+        with cls._pinned_dns_context(host, port, pinned_ips):
+            return requests.request(
+                method=method.upper(),
+                url=validated_url,
+                headers=headers,
+                json=json_payload,
+                data=data,
+                timeout=timeout,
+                verify=True,
+                allow_redirects=False,
+                stream=stream,
+            )
 
     @staticmethod
     def validate_safe_path(path: str | Path, base_dir: str | Path) -> Path:
@@ -390,21 +543,32 @@ class SafeSanitizer:
         # Formula injection mitigation
         if re.match(r"^\s*[=+\-@\t\r]", s):
             s = "'" + s
-        # HTML tag neutralization
-        s = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
         return s
 
     @staticmethod
     def sanitize_chemical_smiles(smiles: str, max_length: int = 500) -> str:
         """
         Sanitizes small molecule SMILES string.
-        Enforces maximum length and canonical SMILES character whitelist.
+        Enforces maximum length, rejects control characters, and applies canonical SMILES whitelist.
+        Raises ValueError on empty or invalid SMILES instead of substituting a fallback molecule.
         """
-        if not smiles:
-            return "CC(=O)N1CCNCC1"
-        s = str(smiles).strip()[:max_length]
+        if not smiles or not isinstance(smiles, str):
+            raise ValueError("SMILES string must be non-empty.")
+        if "\x00" in smiles or any(ord(c) < 32 for c in smiles):
+            raise ValueError("SMILES contains illegal control characters or null bytes.")
+        s = smiles.strip()
+        if not s:
+            raise ValueError("SMILES string must be non-empty.")
+        if len(s) > max_length:
+            raise ValueError(f"SMILES exceeds maximum allowed length of {max_length} characters.")
         cleaned = re.sub(r"[^A-Za-z0-9@+\-\[\]\(\)\\\/=#%.:]", "", s)
-        return cleaned or "CC(=O)N1CCNCC1"
+        if not cleaned:
+            raise ValueError("SMILES contains no valid chemical characters.")
+        from rdkit import Chem
+
+        if Chem.MolFromSmiles(cleaned) is None:
+            raise ValueError("SMILES failed RDKit molecular graph validation.")
+        return cleaned
 
     @classmethod
     def sanitize_pdb_id(cls, pdb_id: str) -> str:

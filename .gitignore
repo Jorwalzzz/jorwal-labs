@@ -8,7 +8,7 @@ __pycache__/
 *.so
 .Python
 
-# Secrets & Environment
+# Secrets, Databases & Runtime Ledgers
 .env
 .env.local
 *.trial_secret
@@ -18,16 +18,24 @@ data/trial_ledger.json
 data/.auth_secret
 data/users_auth.json
 data/feedback_submissions.json
+data/owner_auth.json
+.owner_boot_token
 .auth_secret
 trial_ledger.json
+*.db
+*.db-wal
+*.db-shm
+data/*.db*
 
 # Results & Artifacts
 results/*.png
 results/*.csv
 !results/.gitkeep
 
-# Pytest & Coverage
+# Pytest, Lint & Coverage
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
 .coverage
 htmlcov/
 
@@ -37,7 +45,8 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Build Artifacts
+# Build & Staged Site Artifacts
+_site/
 node_modules/
 package-lock.json
 *.egg-info/
@@ -52,26 +61,13 @@ dist_npm/
 docs/guides/*.pdf
 docs/guides/*.html
 *.pdf
+!results/FDA_IND_Section2_Briefing_KRAS_G12D.pdf
 
 # AI scaffolding and local dev files — not for public repo
 scratch/
 
 # Local Playwright & visual audit artifacts (keep results/ and assets/ tracked)
 /audit/
-
-# Python bytecode & test/lint caches
-__pycache__/
-*.py[cod]
-*$py.class
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-
-# Virtual environments & OS/editor clutter
-.venv/
-venv/
-.DS_Store
-Thumbs.db
 
 # wrangler files
 .wrangler

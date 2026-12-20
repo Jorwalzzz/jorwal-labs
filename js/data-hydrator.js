@@ -20,7 +20,9 @@
       gpu_hardware: "NVIDIA H100 80GB SXM5 (TensorRT FP16/FP8 Accelerated)",
       cpu_hardware: "AMD EPYC 7763 (16 Cores allocated, PyTorch 2.2 / RDKit C++ baseline)",
       network_latency_included: false,
-      inference_mode: "Warm container inference, n=5 runs (mean reported)",
+      is_reference_projection: true,
+      data_provenance: "Illustrative NVIDIA H100 SXM5 NIM reference profile (non-local hardware projection); local CLI/CI runs record real host CPU baselines and live or fallback NIM telemetry in results/benchmark_summary.csv",
+      inference_mode: "Reference warm-container profile, n=5 runs (mean reported)",
       headline_metric: {
         mean_model_speedup: 54.8,
         geometric_mean_speedup: 54.1,
@@ -29,7 +31,8 @@
         cpu_cycle_seconds: 32.40,
         nim_cycle_seconds: 0.55,
         time_saved_hours_10k: 88.5,
-        calculation_formula: "(32.40s - 0.55s) * 10,000 / 3600 = 88.47 hours"
+        calculation_formula: "(32.40s - 0.55s) * 10,000 / 3600 = 88.47 hours",
+        cycle_definition: "Representative single-complex screening cycle projection (Illustrative: 32.40s host CPU / 0.55s H100 NIM = 58.9x), distinct from the 5-workload suite aggregate in totals (313.50s / 5.170s = 60.6x)."
       }
     },
     benchmarks: [
@@ -63,7 +66,7 @@
         id: "bench_03",
         target_complex: "Human BCR-ABL1 Kinase (2HYY)",
         uniprot_id: "P00519",
-        input_spec: "275 aa receptor + 42-atom ligand (Imatinib)",
+        input_spec: "275 aa receptor + 37 heavy-atom (68 total atom) ligand (Imatinib)",
         nim_service: "DiffDock",
         nim_container: "nvidia/diffdock:24.03",
         task_type: "SE(3) Equivariant Molecular Docking (10 steps, 5 poses)",
@@ -109,11 +112,19 @@
   };
 
   /**
-   * Compute derived metrics dynamically to ensure mathematical rigor.
+   * Compute derived metrics dynamically while preserving epistemic provenance.
    */
   function enrichBenchmarkData(raw) {
-    const data = structuredClone(raw);
+    const data = structuredClone(raw || FALLBACK_BENCHMARK_DATA);
     const benchmarks = data.benchmarks || [];
+
+    if (!data.benchmark_metadata || typeof data.benchmark_metadata !== 'object') {
+      data.benchmark_metadata = {};
+    }
+    const isRefProj = data.benchmark_metadata.is_reference_projection !== false;
+    data.benchmark_metadata.is_reference_projection = isRefProj;
+    data.is_reference_projection = isRefProj;
+    data.provenance_label = isRefProj ? 'Illustrative' : 'Measured';
 
     let sumSpeedup = 0;
     let logSumSpeedup = 0;
@@ -134,7 +145,7 @@
     const n = benchmarks.length || 1;
     const arithmeticMean = Number((sumSpeedup / n).toFixed(1));
     const geometricMean = Number(Math.exp(logSumSpeedup / n).toFixed(1));
-    const totalSpeedup = Number((totalCpu / totalGpu).toFixed(1));
+    const totalSpeedup = Number((totalCpu / (totalGpu || 1)).toFixed(1));
 
     data.computed = {
       arithmetic_mean_speedup: arithmeticMean,
@@ -154,8 +165,9 @@
    * Dynamic Campaign Calculator engine.
    * Computes wall-time, hours saved, and energy reduction for arbitrary screening scale.
    */
-  function calculateCampaignMetrics(complexCount, workloadKey = 'cycle') {
-    const data = window.BioNeMoData || enrichBenchmarkData(FALLBACK_BENCHMARK_DATA);
+  function calculateCampaignMetrics(complexCount, workloadKey = 'cycle', overrideData = null) {
+    const globalData = typeof window !== 'undefined' ? window.BioNeMoData : globalThis.BioNeMoData;
+    const data = overrideData || globalData || enrichBenchmarkData(FALLBACK_BENCHMARK_DATA);
     let cpuSecPerUnit = 32.40;
     let nimSecPerUnit = 0.55;
     let workloadLabel = "End-to-End Discovery Cycle";
@@ -186,9 +198,9 @@
     const speedupRatio = Number((cpuTotalSeconds / (nimTotalSeconds || 0.001)).toFixed(1));
 
     // Approximate energy calculation:
-    // AMD EPYC 7763 (16 allocated cores): ~280W sustained socket draw
+    // AMD EPYC 7763 (64-core socket, 280W TDP -> 16 allocated cores = 70W proportional share)
     // NVIDIA H100 80GB SXM5: ~700W peak active draw
-    const cpuKwh = (cpuHours * 280) / 1000;
+    const cpuKwh = (cpuHours * 70) / 1000;
     const nimKwh = (nimHours * 700) / 1000;
     const kwhSaved = Math.max(0, cpuKwh - nimKwh);
     const energyReductionPct = cpuKwh > 0 ? Number(((kwhSaved / cpuKwh) * 100).toFixed(1)) : 0;
@@ -206,7 +218,9 @@
       cpuKwh: Number(cpuKwh.toFixed(1)),
       nimKwh: Number(nimKwh.toFixed(2)),
       kwhSaved: Number(kwhSaved.toFixed(1)),
-      energyReductionPct
+      energyReductionPct,
+      isReferenceProjection: Boolean(data.is_reference_projection ?? data.benchmark_metadata?.is_reference_projection ?? true),
+      provenanceLabel: data.provenance_label || 'Illustrative'
     };
   }
 
@@ -228,24 +242,39 @@
     }
 
     const enriched = enrichBenchmarkData(rawData || FALLBACK_BENCHMARK_DATA);
-    window.BioNeMoData = enriched;
-
-    // Dispatch global event for listeners
-    window.dispatchEvent(new CustomEvent('bionemo:data-ready', { detail: enriched }));
+    if (typeof window !== 'undefined') {
+      window.BioNeMoData = enriched;
+      window.dispatchEvent(new CustomEvent('bionemo:data-ready', { detail: enriched }));
+    } else {
+      globalThis.BioNeMoData = enriched;
+    }
     return enriched;
   }
 
-  // Expose API on global namespace
-  window.BioNeMoHydrator = {
+  // Expose API on global namespace and CommonJS for Node tests
+  const hydratorApi = {
     init: initBenchmarkData,
+    enrichBenchmarkData,
     calculateCampaign: calculateCampaignMetrics,
     getFallbackData: () => structuredClone(FALLBACK_BENCHMARK_DATA)
   };
 
-  // Auto-init on script load
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initBenchmarkData);
-  } else {
-    initBenchmarkData();
+  if (typeof window !== 'undefined') {
+    window.BioNeMoHydrator = hydratorApi;
+  }
+  if (typeof globalThis !== 'undefined') {
+    globalThis.BioNeMoHydrator = hydratorApi;
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = hydratorApi;
+  }
+
+  // Auto-init on script load in browser environments
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initBenchmarkData);
+    } else {
+      initBenchmarkData();
+    }
   }
 })();

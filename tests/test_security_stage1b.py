@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -89,7 +90,8 @@ class TestPureASGIStreamingAndChunkedCap:
                     headers={"Content-Type": "application/json", "X-BioNeMo-CSRF": "1"},
                 )
 
-        resp = asyncio.run(_run())
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            resp = pool.submit(asyncio.run, _run()).result()
         assert resp.status_code == 413
         assert resp.json()["error"] == "PAYLOAD_TOO_LARGE"
 
@@ -116,7 +118,8 @@ class TestPureASGIStreamingAndChunkedCap:
                                 break
                 return events
 
-        seen_events = asyncio.run(_stream_ok())
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            seen_events = pool.submit(asyncio.run, _stream_ok()).result()
         assert seen_events[0] == "stream_ready"
         assert "campaign_complete" in seen_events
 
@@ -130,7 +133,9 @@ class TestPureASGIStreamingAndChunkedCap:
             json={"email": "sse_refund@stanford.edu", "password": "StrongPassword123!"},
         )
         assert reg.status_code == 200
-        tok = reg.json()["token"]
+        assert "token" not in reg.json()
+        auth_cookie = reg.cookies.get("bionemo_auth_token")
+        assert auth_cookie
 
         class BrokenStreamOrch:
             def run_discovery_campaign(self, **kwargs):
@@ -142,21 +147,26 @@ class TestPureASGIStreamingAndChunkedCap:
             async def _stream_fail():
                 transport = httpx.ASGITransport(app=app)
                 async with (
-                    httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as ac,
+                    httpx.AsyncClient(
+                        transport=transport,
+                        base_url="http://127.0.0.1:8000",
+                        cookies={"bionemo_auth_token": auth_cookie},
+                    ) as ac,
                     ac.stream(
                         "POST",
                         "/api/stream",
                         json={"target": "KRAS G12D", "candidates": 2},
-                        headers={"Authorization": f"Bearer {tok}", "X-BioNeMo-CSRF": "1"},
+                        headers={"X-BioNeMo-CSRF": "1"},
                     ) as resp,
                 ):
                     assert resp.status_code == 200
                     return [json.loads(ln[6:]).get("event") async for ln in resp.aiter_lines() if ln.startswith("data: ")]
 
-            fail_events = asyncio.run(_stream_fail())
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                fail_events = pool.submit(asyncio.run, _stream_fail()).result()
             assert "campaign_error" in fail_events
 
-        me_res = sync_client.get("/api/auth/me", headers={"Authorization": f"Bearer {tok}"})
+        me_res = sync_client.get("/api/auth/me")
         assert me_res.status_code == 200
         assert me_res.json()["quota"]["runs_remaining"] == 5
 
@@ -241,3 +251,74 @@ class TestMCPAndDOMXSSRegression:
         assert "fixBtn.addEventListener('click'" in api_js
         regex_line = next(line for line in api_js.splitlines() if "const EMAIL_STRICT_REGEX" in line)
         assert "'*" not in regex_line
+
+
+class TestPhase1BInfraSecurityHardening:
+    """Verify Phase 1B loopback normalization, DNS fail-closed/pinning, scrubber, motifs, and rate limiters."""
+
+    def test_loopback_excludes_testclient_and_normalizes_ipv4_mapped(self):
+        from bionemo_benchmark.infra.owner_security import OwnerSecurityManager, sign_session_token
+        from bionemo_benchmark.infra.trial_limiter import TrialLimiter
+
+        assert OwnerSecurityManager.is_loopback("testclient") is False
+        assert OwnerSecurityManager.is_loopback("127.0.0.1") is True
+        assert OwnerSecurityManager.is_loopback("::1") is True
+        assert OwnerSecurityManager.is_loopback("::ffff:127.0.0.1") is True
+
+        assert TrialLimiter.normalize_ip("testclient") != ("127.0.0.1", "127.0.0.1/32")
+        assert TrialLimiter.normalize_ip("::ffff:127.0.0.1") == ("127.0.0.1", "127.0.0.1/32")
+
+        with pytest.raises(ValueError):
+            sign_session_token("owner", "")
+
+    def test_dns_fail_closed_and_webhook_allowlist(self, monkeypatch: pytest.MonkeyPatch):
+        from bionemo_benchmark.infra.bot_guard import dispatch_feedback_webhook
+
+        def fail_dns(*args, **kwargs):
+            raise socket.gaierror("DNS lookup failed")
+
+        monkeypatch.setattr(socket, "getaddrinfo", fail_dns)
+        with pytest.raises(ValueError, match="DNS resolution failed"):
+            SafeSanitizer.validate_outbound_url("https://files.rcsb.org/download/7RPZ.pdb")
+
+        # Slack/Discord webhook hosts rejected by default NIM allowlist, accepted by webhook allowlist
+        monkeypatch.setattr(
+            socket,
+            "getaddrinfo",
+            lambda host, port, **kw: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))],
+        )
+        with pytest.raises(ValueError, match="not in allowed hosts"):
+            SafeSanitizer.validate_outbound_url("https://hooks.slack.com/services/T00/B00/XXX")
+
+        monkeypatch.setenv("FEEDBACK_WEBHOOK_URL", "https://hooks.slack.com/services/T00/B00/XXX")
+        monkeypatch.setattr("bionemo_benchmark.infra.security_sentinel.requests.request", lambda **kw: MagicMock(status_code=200))
+        assert dispatch_feedback_webhook({"rating": 5, "comments": "Test"}) is True
+
+    def test_smiles_no_fallback_csv_no_html_escape_and_scrubber(self, monkeypatch: pytest.MonkeyPatch):
+        from bionemo_benchmark.infra.security_sentinel import BiosecurityScreener, SecretScrubber
+
+        with pytest.raises(ValueError):
+            SafeSanitizer.sanitize_chemical_smiles("")
+        with pytest.raises(ValueError):
+            SafeSanitizer.sanitize_chemical_smiles("   ")
+
+        assert SafeSanitizer.sanitize_csv_cell("<script>alert(1)</script>") == "<script>alert(1)</script>"
+        assert SafeSanitizer.sanitize_csv_cell("AT&T") == "AT&T"
+        assert SafeSanitizer.sanitize_csv_cell("=CMD()") == "'=CMD()"
+
+        monkeypatch.setenv("ADMIN_RESET_KEY", "super-admin-secret-9999")
+        monkeypatch.setenv("BIONEMO_OWNER_BOOT_TOKEN", "boot-token-secret-value-12345")
+        scrubbed = SecretScrubber.scrub(
+            "ADMIN_RESET_KEY=super-admin-secret-9999 TURNSTILE_SECRET_KEY=ts_123456789 "
+            "signing_key_hex=abcdef0123456789 boot-token-secret-value-12345"
+        )
+        assert "super-admin-secret-9999" not in scrubbed
+        assert "ts_123456789" not in scrubbed
+        assert "abcdef0123456789" not in scrubbed
+        assert "boot-token-secret-value-12345" not in scrubbed
+
+        # Benign human MMP catalytic sequence (HELGH) must not false-positive
+        ok_mmp, _ = BiosecurityScreener.screen_target("Human MMP-1", sequence="VAAHELGHSLGLSHST")
+        assert ok_mmp is True
+        bad_bont, _ = BiosecurityScreener.screen_target("Unknown", sequence="MKTIIALSYIFCLVFAHELIHIVLKVT")
+        assert bad_bont is False

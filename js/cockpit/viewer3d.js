@@ -1,6 +1,6 @@
 /**
  * 3Dmol.js WebGL molecular visualizer engine, in-memory PDB cache,
- * de novo folding coordinate generation, and client-side redocking evaluator.
+ * target structure loader, and client-side heuristic redocking evaluator.
  */
 
 import { state, probeBackendHealth, TARGETS } from './state.js';
@@ -13,15 +13,51 @@ import { openModalDialog, closeModalDialog } from '../shared/dom-utils.js';
 // In-Memory PDB Text Cache (eliminates 636KB eager pdb_data.js bundle)
 export const pdbCache = new Map();
 
+const AA_1_TO_3 = Object.freeze({
+  A: 'ALA', C: 'CYS', D: 'ASP', E: 'GLU', F: 'PHE',
+  G: 'GLY', H: 'HIS', I: 'ILE', K: 'LYS', L: 'LEU',
+  M: 'MET', N: 'ASN', P: 'PRO', Q: 'GLN', R: 'ARG',
+  S: 'SER', T: 'THR', V: 'VAL', W: 'TRP', Y: 'TYR'
+});
+
+export function toThreeLetterAA(aa) {
+  const key = String(aa || '').trim().toUpperCase();
+  if (key.length === 3 && Object.values(AA_1_TO_3).includes(key)) return key;
+  return AA_1_TO_3[key] || 'UNK';
+}
+
+function renderViewerNoticeBanner(container, title, detail) {
+  if (!container || typeof document === 'undefined') return;
+  container.replaceChildren();
+  const wrap = document.createElement('div');
+  wrap.className = 'h-full w-full flex flex-col items-center justify-center p-4 text-center';
+  const card = document.createElement('div');
+  card.className = 'max-w-sm p-3 rounded-xl border border-dashed border-amber-500/50 bg-amber-500/10 text-amber-300 space-y-1.5';
+  const badge = document.createElement('div');
+  badge.className = 'badge-illustrative text-[10px] inline-block';
+  badge.textContent = 'Illustrative Notice';
+  const heading = document.createElement('div');
+  heading.className = 'text-xs font-bold text-amber-200';
+  heading.textContent = title;
+  const body = document.createElement('p');
+  body.className = 'text-[11px] text-gray-300 leading-snug';
+  body.textContent = detail;
+  card.append(badge, heading, body);
+  wrap.appendChild(card);
+  container.appendChild(wrap);
+}
+
 /**
- * On-demand asynchronous PDB loader with multi-tier fallback:
+ * On-demand asynchronous PDB loader with multi-tier real structure lookup:
  * 1. In-memory Map cache
  * 2. Local relative static data/pdbs/<PDB_ID>.pdb
  * 3. Official RCSB PDB CDN
+ * 4. Optional offline preloaded global coordinate cache
  */
 export async function loadPdb(pdbId) {
   if (!pdbId) return null;
   const cleanId = String(pdbId).trim().toUpperCase();
+  if (!/^[A-Z0-9]{4}$/.test(cleanId)) return null;
   if (pdbCache.has(cleanId)) {
     return pdbCache.get(cleanId);
   }
@@ -56,61 +92,31 @@ export async function loadPdb(pdbId) {
     console.warn(`RCSB PDB fetch failed or timed out (4000ms) for ${cleanId}:`, err);
   }
 
-  // 3. Offline coordinate cache fallback
+  // 3. Offline coordinate cache fallback (if explicitly provided)
   if (typeof window !== 'undefined' && window['PDB_' + cleanId]) {
     const offlineText = window['PDB_' + cleanId];
     pdbCache.set(cleanId, offlineText);
     return offlineText;
   }
 
-  // 4. Autonomous Client-Side Synthetic Backbone Generator as offline guarantee
-  const defaultSeq = (cleanId === '7RPZ' || cleanId === '8AZV')
-    ? 'MTEYKLVVVGADGVGKSALTIQLIQNHFVDEYDPTIEDSYRKQVVIDGETCLLDILDTAGQEEYSAMRDQYMRTGEGFLCVFAINNTKSFEDIHHYREQIKRVKDSEDVPMVLVGNKCDLPSRTVDTKQAQDLARSYGIPFIETSAKTRQRVEDAFYTLVREIRQYRLKKISKEEKTPGCVKIKKCIIM'
-    : 'MTEYKLVVVGADGVGKSALTIQLIQNHFVDEYDPTIEDSYRKQVVIDGETCLLDILDTAGQEE';
-  const gen = generateClientDeNovoPdb(defaultSeq);
-  if (gen && gen.pdbText) {
-    pdbCache.set(cleanId, gen.pdbText);
-    return gen.pdbText;
-  }
-
   return null;
 }
 
-// Client-Side Autonomous De Novo Peptide Coordinate Generator
-export function generateClientDeNovoPdb(sequence) {
-  const clean = (sequence || '').toUpperCase().replace(/[^ACDEFGHIKLMNPQRSTVWY]/g, '');
-  const lines = ['HEADER    DE NOVO ESMFOLD PREDICTION (AUTONOMOUS CLIENT FALLBACK)'];
-  const plddts = [];
-  for (let i = 0; i < clean.length; i++) {
-    const aa = clean[i];
-    const phi = (i + 1) * 1.7;
-    const r = 6.0 + Math.sin((i + 1) * 0.35) * 2.0;
-    const x = (r * Math.cos(phi)).toFixed(3);
-    const y = (r * Math.sin(phi)).toFixed(3);
-    const z = ((i + 1) * 1.5).toFixed(3);
-    let plddt = (i <= 6 || i >= clean.length - 5) ? (72.0 + (i % 5) * 2.5) : (88.5 + (i % 8) * 1.3);
-    plddt = Math.min(97.8, Math.max(54.0, plddt));
-    plddts.push(plddt);
-    const atomIdx = String(i + 1).padStart(5, ' ');
-    const resIdx = String(i + 1).padStart(4, ' ');
-    const xStr = String(x).padStart(8, ' ');
-    const yStr = String(y).padStart(8, ' ');
-    const zStr = String(z).padStart(8, ' ');
-    const plddtStr = plddt.toFixed(2).padStart(6, ' ');
-    lines.push(`ATOM  ${atomIdx}  CA  ${aa.padEnd(3, ' ')} A${resIdx}    ${xStr}${yStr}${zStr}  1.00 ${plddtStr}           C`);
-  }
-  lines.push('END');
-  const meanPlddt = plddts.length > 0 ? (plddts.reduce((a, b) => a + b, 0) / plddts.length) : 89.5;
+// Synthetic spiral CA helix & fabricated pLDDT generator intentionally disabled.
+export function generateClientDeNovoPdb() {
   return {
-    pdbText: lines.join('\n') + '\n',
-    meanPlddt: Number(meanPlddt.toFixed(1)),
-    pocketResidues: [Math.floor(clean.length * 0.3), Math.floor(clean.length * 0.5), Math.floor(clean.length * 0.7)]
+    available: false,
+    pdbText: null,
+    meanPlddt: null,
+    pocketResidues: [],
+    isIllustrative: true,
+    error: 'Live ESMFold prediction requires the local FastAPI backend with NVIDIA_API_KEY.'
   };
 }
 
 export async function foldDeNovoSequence() {
-  const txt = (document.getElementById('esmfoldSeqInput').value || '').trim();
-  const clean = txt.replace(/^>.*$/gm, '').replace(/\s+/g, '');
+  const txt = (document.getElementById('esmfoldSeqInput')?.value || '').trim();
+  const clean = txt.replace(/^>.*$/gm, '').replace(/\s+/g, '').toUpperCase();
   if (!clean || clean.length < 15) {
     showToast('Please enter an amino acid sequence (min 15 residues).');
     return;
@@ -129,40 +135,79 @@ export async function foldDeNovoSequence() {
       if (res.ok) {
         data = await res.json();
       } else {
-        console.warn(`Backend responded with HTTP ${res.status}. Engaging client-side ESMFold generator.`);
+        console.warn(`Backend ESMFold endpoint responded with HTTP ${res.status}.`);
       }
     }
   } catch (err) {
-    console.warn(`Network/Static environment detected (${err.message}). Engaging client-side ESMFold generator.`);
+    console.warn(`Backend unavailable for ESMFold (${err.message}).`);
   }
 
   if (!data || !data.pdb_text) {
-    const fallback = generateClientDeNovoPdb(clean);
-    data = {
-      name: 'De Novo Peptide / Variant',
-      pdb_text: fallback.pdbText,
-      pocket_residues: fallback.pocketResidues,
-      is_esmfold: true,
-      mean_plddt: fallback.meanPlddt,
-      indication: 'De Novo Engineered Scaffold',
-      pocket: 'Predicted Catalytic Core'
-    };
+    state.currentTargetPdbText = '';
+    state.currentTargetPocketResidues = [];
+    state.currentTargetIsEsmfold = true;
+    state.currentTargetMeanPlddt = null;
+    state.currentTargetSeq = clean;
+
+    const targetNameEl = document.getElementById('targetName');
+    const targetPdbEl = document.getElementById('targetPdb');
+    const targetIndEl = document.getElementById('targetInd');
+    const targetPocketEl = document.getElementById('targetPocket');
+    const targetMutEl = document.getElementById('targetMut');
+    const teleBadgeEl = document.getElementById('targetTelemetryBadge');
+    const viewerBadgeEl = document.getElementById('viewer3dBadge');
+
+    if (targetNameEl) {
+      targetNameEl.textContent = 'ESMFold Prediction Unavailable';
+      targetNameEl.style.color = '#FF8A4C';
+    }
+    if (targetPdbEl) targetPdbEl.textContent = 'LOCAL BACKEND REQUIRED';
+    if (targetIndEl) targetIndEl.textContent = 'De Novo Folding (NVIDIA NIM ESMFold)';
+    if (targetPocketEl) targetPocketEl.textContent = 'Requires live ESMFold prediction';
+    if (targetMutEl) targetMutEl.textContent = `${clean.length} aa Sequence`;
+    if (teleBadgeEl) {
+      teleBadgeEl.textContent = 'Illustrative Notice';
+      teleBadgeEl.className = 'badge-illustrative text-[10px]';
+    }
+    if (viewerBadgeEl) {
+      viewerBadgeEl.textContent = 'ESMFold Offline (Backend Required)';
+      viewerBadgeEl.className = 'badge-illustrative font-mono';
+    }
+
+    disposePrimaryViewer();
+    const container = document.getElementById('molViewer3D');
+    renderViewerNoticeBanner(
+      container,
+      'ESMFold 3D Folding Requires Local Backend',
+      'Live ESMFold folding and per-residue pLDDT require running python serve_cockpit.py with NVIDIA_API_KEY configured. Synthetic helix fabrication is disabled.'
+    );
+    showToast('ESMFold 3D prediction requires local FastAPI backend + NVIDIA_API_KEY.');
+    return;
   }
 
   state.currentTargetPdbText = data.pdb_text || '';
   state.currentTargetPocketResidues = data.pocket_residues || [];
   state.currentTargetIsEsmfold = true;
-  state.currentTargetMeanPlddt = data.mean_plddt || 89.7;
+  state.currentTargetMeanPlddt = typeof data.mean_plddt === 'number' ? data.mean_plddt : null;
   state.currentTargetSeq = clean;
 
-  document.getElementById('targetName').textContent = data.name;
-  document.getElementById('targetName').style.color = '#a855f7';
-  document.getElementById('targetPdb').textContent = `DE NOVO (pLDDT ${state.currentTargetMeanPlddt.toFixed(1)})`;
-  document.getElementById('targetInd').textContent = data.indication || 'De Novo Protein Folding';
-  document.getElementById('targetPocket').textContent = data.pocket || 'Predicted Catalytic Pocket';
-  document.getElementById('targetMut').textContent = 'Variant / De Novo';
+  const targetNameEl = document.getElementById('targetName');
+  const targetPdbEl = document.getElementById('targetPdb');
+  const targetIndEl = document.getElementById('targetInd');
+  const targetPocketEl = document.getElementById('targetPocket');
+  const targetMutEl = document.getElementById('targetMut');
+  const plddtStr = state.currentTargetMeanPlddt !== null ? state.currentTargetMeanPlddt.toFixed(1) : 'N/A';
 
-  showToast(`ESMFold folded structure with mean pLDDT: ${state.currentTargetMeanPlddt.toFixed(1)}%.`);
+  if (targetNameEl) {
+    targetNameEl.textContent = data.name || 'De Novo Peptide / Variant';
+    targetNameEl.style.color = '#a855f7';
+  }
+  if (targetPdbEl) targetPdbEl.textContent = `DE NOVO (pLDDT ${plddtStr})`;
+  if (targetIndEl) targetIndEl.textContent = data.indication || 'De Novo Protein Folding';
+  if (targetPocketEl) targetPocketEl.textContent = data.pocket || 'Predicted Catalytic Pocket';
+  if (targetMutEl) targetMutEl.textContent = 'Variant / De Novo';
+
+  showToast(`ESMFold folded structure with mean pLDDT: ${plddtStr}%.`);
   render3DComplex(state.currentTargetPdbText, null, state.currentTargetPocketResidues, true, state.currentTargetMeanPlddt);
 }
 
@@ -176,6 +221,20 @@ export let currentPoseSdf = '';
 export let activeContactShapes = [];
 export let activeContactLabels = [];
 
+let primaryContainerEl = null;
+let primaryCanvasEl = null;
+let primaryResizeObserver = null;
+let primaryResizeRaf = 0;
+let isPrimaryContextLost = false;
+
+let modalContainerEl = null;
+let modalCanvasEl = null;
+let modalResizeObserver = null;
+let modalResizeRaf = 0;
+let modalSurfaceObj = null;
+let isModalContextLost = false;
+let lastRenderedContacts = [];
+
 const CONTACT_TYPE_COLORS = {
   'H-Bond': '#facc15',
   'Salt Bridge': '#5CE1FF',
@@ -183,6 +242,202 @@ const CONTACT_TYPE_COLORS = {
   'Pi-Stacking': '#c084fc',
   'Halogen Bond': '#fb923c'
 };
+
+function loseCanvasWebGLContext(canvas) {
+  if (!canvas || typeof canvas.getContext !== 'function') return;
+  canvas.__bionemoDisposed = true;
+  for (const ctxType of ['webgl', 'webgl2', 'experimental-webgl']) {
+    try {
+      const gl = canvas.getContext(ctxType);
+      if (gl) {
+        const ext = gl.getExtension('WEBGL_lose_context');
+        if (ext && typeof ext.loseContext === 'function') {
+          ext.loseContext();
+        }
+        break;
+      }
+    } catch (_) { /* ignore */ }
+  }
+}
+
+function disposePrimaryViewer() {
+  if (primaryResizeRaf) {
+    cancelAnimationFrame(primaryResizeRaf);
+    primaryResizeRaf = 0;
+  }
+  if (primaryResizeObserver) {
+    try { primaryResizeObserver.disconnect(); } catch (_) { /* ignore */ }
+    primaryResizeObserver = null;
+  }
+  clearContactOverlays();
+  if (primaryViewer) {
+    if (surfaceObj) {
+      try { primaryViewer.removeSurface(surfaceObj); } catch (_) { /* ignore */ }
+    }
+    try { primaryViewer.spin(false); } catch (_) { /* ignore */ }
+    try { primaryViewer.clear(); } catch (_) { /* ignore */ }
+  }
+  if (primaryCanvasEl) {
+    loseCanvasWebGLContext(primaryCanvasEl);
+    primaryCanvasEl = null;
+  }
+  if (primaryContainerEl) {
+    primaryContainerEl.querySelectorAll('canvas').forEach(loseCanvasWebGLContext);
+  }
+  const activeContainer = typeof document !== 'undefined' ? document.getElementById('molViewer3D') : null;
+  if (activeContainer) {
+    activeContainer.querySelectorAll('canvas').forEach(loseCanvasWebGLContext);
+    activeContainer.replaceChildren();
+  }
+  primaryContainerEl = null;
+  primaryViewer = null;
+  surfaceObj = null;
+  is3DSurfaceOn = false;
+  isPrimaryContextLost = false;
+}
+
+function disposeModalViewer() {
+  if (modalResizeRaf) {
+    cancelAnimationFrame(modalResizeRaf);
+    modalResizeRaf = 0;
+  }
+  if (modalResizeObserver) {
+    try { modalResizeObserver.disconnect(); } catch (_) { /* ignore */ }
+    modalResizeObserver = null;
+  }
+  if (modalViewer) {
+    if (modalSurfaceObj) {
+      try { modalViewer.removeSurface(modalSurfaceObj); } catch (_) { /* ignore */ }
+    }
+    try { modalViewer.spin(false); } catch (_) { /* ignore */ }
+    try { modalViewer.clear(); } catch (_) { /* ignore */ }
+  }
+  if (modalCanvasEl) {
+    loseCanvasWebGLContext(modalCanvasEl);
+    modalCanvasEl = null;
+  }
+  if (modalContainerEl) {
+    modalContainerEl.querySelectorAll('canvas').forEach(loseCanvasWebGLContext);
+  }
+  const activeModalContainer = typeof document !== 'undefined' ? document.getElementById('modalMolViewer3D') : null;
+  if (activeModalContainer) {
+    activeModalContainer.querySelectorAll('canvas').forEach(loseCanvasWebGLContext);
+    activeModalContainer.replaceChildren();
+  }
+  modalContainerEl = null;
+  modalViewer = null;
+  modalSurfaceObj = null;
+  isModalContextLost = false;
+}
+
+function bindPrimaryLifecycleListeners(container) {
+  if (!container) return;
+  const canvas = container.querySelector('canvas');
+  primaryCanvasEl = canvas || null;
+  if (canvas) {
+    canvas.addEventListener('webglcontextlost', (ev) => {
+      ev.preventDefault();
+      if (canvas.__bionemoDisposed) return;
+      isPrimaryContextLost = true;
+      const badge = document.getElementById('viewer3dBadge');
+      if (badge) {
+        badge.textContent = 'WebGL Context Lost — Recovering';
+        badge.className = 'badge-illustrative font-mono';
+      }
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      if (canvas.__bionemoDisposed) return;
+      isPrimaryContextLost = false;
+      if (state.currentTargetPdbText && state.currentTargetPdbText.length > 50) {
+        render3DComplex(
+          state.currentTargetPdbText,
+          state.currentPoseSdf || currentPoseSdf || null,
+          state.currentTargetPocketResidues,
+          state.currentTargetIsEsmfold,
+          state.currentTargetMeanPlddt,
+          lastRenderedContacts
+        );
+      }
+    });
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    if (primaryResizeObserver) {
+      try { primaryResizeObserver.disconnect(); } catch (_) { /* ignore */ }
+    }
+    primaryResizeObserver = new ResizeObserver(() => {
+      if (!primaryViewer || isPrimaryContextLost) return;
+      if (primaryResizeRaf) cancelAnimationFrame(primaryResizeRaf);
+      primaryResizeRaf = requestAnimationFrame(() => {
+        primaryResizeRaf = 0;
+        if (!primaryViewer || isPrimaryContextLost) return;
+        try {
+          primaryViewer.resize();
+          primaryViewer.render();
+        } catch (_) { /* ignore */ }
+      });
+    });
+    primaryResizeObserver.observe(container);
+  }
+}
+
+function bindModalLifecycleListeners(container) {
+  if (!container) return;
+  const canvas = container.querySelector('canvas');
+  modalCanvasEl = canvas || null;
+  if (canvas) {
+    canvas.addEventListener('webglcontextlost', (ev) => {
+      ev.preventDefault();
+      if (canvas.__bionemoDisposed) return;
+      isModalContextLost = true;
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      if (canvas.__bionemoDisposed) return;
+      isModalContextLost = false;
+      if (modalViewer) {
+        try {
+          modalViewer.resize();
+          modalViewer.render();
+        } catch (_) { /* ignore */ }
+      }
+    });
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    if (modalResizeObserver) {
+      try { modalResizeObserver.disconnect(); } catch (_) { /* ignore */ }
+    }
+    modalResizeObserver = new ResizeObserver(() => {
+      if (!modalViewer || isModalContextLost) return;
+      if (modalResizeRaf) cancelAnimationFrame(modalResizeRaf);
+      modalResizeRaf = requestAnimationFrame(() => {
+        modalResizeRaf = 0;
+        if (!modalViewer || isModalContextLost) return;
+        try {
+          modalViewer.resize();
+          modalViewer.render();
+        } catch (_) { /* ignore */ }
+      });
+    });
+    modalResizeObserver.observe(container);
+  }
+}
+
+function syncViewerControlButtons() {
+  if (typeof document === 'undefined') return;
+  const spinBtn = document.getElementById('btnSpin');
+  if (spinBtn) {
+    spinBtn.classList.toggle('text-emerald-400', is3DSpinning);
+    spinBtn.classList.toggle('font-bold', is3DSpinning);
+    spinBtn.setAttribute('aria-pressed', String(is3DSpinning));
+  }
+  const surfaceBtn = document.getElementById('btnSurface');
+  if (surfaceBtn) {
+    surfaceBtn.classList.toggle('text-cyan-400', is3DSurfaceOn);
+    surfaceBtn.classList.toggle('font-bold', is3DSurfaceOn);
+    surfaceBtn.setAttribute('aria-pressed', String(is3DSurfaceOn));
+  }
+}
 
 export function clearContactOverlays() {
   if (primaryViewer) {
@@ -197,9 +452,9 @@ export function clearContactOverlays() {
   activeContactLabels = [];
 }
 
-function renderContactOverlays(contacts, highlightIndex = -1) {
-  if (!primaryViewer || !Array.isArray(contacts) || contacts.length === 0) return;
-  clearContactOverlays();
+function renderContactOverlays(contacts, highlightIndex = -1, targetViewer = primaryViewer, trackPrimary = true) {
+  if (!targetViewer || !Array.isArray(contacts) || contacts.length === 0) return;
+  if (trackPrimary) clearContactOverlays();
   contacts.forEach((c, idx) => {
     const lig = Array.isArray(c.lig_coords) ? c.lig_coords : null;
     const rec = Array.isArray(c.rec_coords) ? c.rec_coords : null;
@@ -208,14 +463,14 @@ function renderContactOverlays(contacts, highlightIndex = -1) {
     const end = { x: Number(rec[0]), y: Number(rec[1]), z: Number(rec[2]) };
     const isFocused = idx === highlightIndex;
     const color = CONTACT_TYPE_COLORS[c.type] || '#facc15';
-    const shape = primaryViewer.addCylinder({
+    const shape = targetViewer.addCylinder({
       start,
       end,
       radius: isFocused ? 0.14 : 0.08,
       color,
       dashed: true
     });
-    if (shape) activeContactShapes.push(shape);
+    if (trackPrimary && shape) activeContactShapes.push(shape);
     if (isFocused || idx < 4) {
       const mid = {
         x: (start.x + end.x) / 2,
@@ -223,17 +478,17 @@ function renderContactOverlays(contacts, highlightIndex = -1) {
         z: (start.z + end.z) / 2
       };
       const lblText = `${c.type || 'Contact'} · ${c.residue || ''} (${Number(c.distance_a || 0).toFixed(2)}Å)`;
-      const lbl = primaryViewer.addLabel(lblText, {
+      const lbl = targetViewer.addLabel(lblText, {
         position: mid,
         backgroundColor: 'rgba(5, 7, 10, 0.88)',
         fontColor: color,
         fontSize: isFocused ? 11 : 9,
         showBackground: true
       });
-      if (lbl) activeContactLabels.push(lbl);
+      if (trackPrimary && lbl) activeContactLabels.push(lbl);
     }
   });
-  primaryViewer.render();
+  targetViewer.render();
 }
 
 export function focusContactIn3D(contactIndex) {
@@ -323,16 +578,23 @@ if (typeof window !== 'undefined' && !window.__bionemoCockpitViewerThemeBound) {
 export function init3DViewer() {
   const container = document.getElementById('molViewer3D');
   if (!container || typeof $3Dmol === 'undefined') return null;
-  container.replaceChildren();
+  disposePrimaryViewer();
+  primaryContainerEl = container;
   primaryViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
+  bindPrimaryLifecycleListeners(container);
+  syncViewerControlButtons();
   return primaryViewer;
 }
 
-const NON_DRUG_HETATMS = new Set([
-  'HOH', 'WAT', 'DOD', 'SO4', 'PO4', 'GOL', 'EDO', 'DMS', 'PEG', 'PGE', '1PE',
-  'MPD', 'ACT', 'TRS', 'FMT', 'CL', 'NA', 'MG', 'ZN', 'CA', 'K', 'MN', 'FE',
-  'CU', 'NI', 'CO', 'BR', 'I', 'CIT', 'TLA', 'EPE', 'MES', 'HEPES'
-]);
+const NON_LIGAND_HETATMS = [
+  'HOH', 'WAT', 'DOD', 'H2O',
+  'NA', 'CL', 'MG', 'ZN', 'CA', 'K', 'MN', 'FE', 'CU', 'NI', 'CO', 'BR', 'I', 'IOD',
+  'SO4', 'PO4', 'NO3', 'BCT', 'AZI',
+  'GOL', 'EDO', 'DMS', 'DMSO', 'PEG', 'PGE', '1PE', 'MPD', 'ACT', 'TRS', 'FMT', 'CIT', 'TLA', 'EPE', 'MES', 'HEPES',
+  'ACE', 'NME', 'NH2'
+];
+
+const NON_DRUG_HETATMS = new Set(NON_LIGAND_HETATMS);
 
 const COFACTOR_NUCLEOTIDES = new Set(['GDP', 'GTP', 'ADP', 'ATP', 'ANP', 'ACP', 'GNP', 'GCP', 'NAD', 'FAD']);
 
@@ -427,19 +689,65 @@ export function computeBindingPocketCentroid(pdbText, pocketResidues, fallbackCo
 
 export function render3DComplex(pdbText, sdfText, pocketResidues, isEsmfold, plddt, contacts = null) {
   const container = document.getElementById('molViewer3D');
-  if (!container || typeof $3Dmol === 'undefined') return;
+  if (!container) return;
 
-  container.replaceChildren();
+  const hasPdb = Boolean(pdbText && pdbText.length > 50);
+  const hasSdf = Boolean(sdfText && sdfText.length > 50);
+  if (!hasPdb && !hasSdf) {
+    disposePrimaryViewer();
+    const badge = document.getElementById('viewer3dBadge');
+    if (badge) {
+      badge.textContent = isEsmfold ? 'ESMFold Offline (Backend Required)' : 'Structure Unavailable';
+      badge.className = 'badge-illustrative font-mono';
+    }
+    renderViewerNoticeBanner(
+      container,
+      isEsmfold ? 'ESMFold 3D Folding Requires Local Backend' : '3D Structure Coordinates Unavailable',
+      isEsmfold
+        ? 'Live ESMFold folding and per-residue pLDDT require running python serve_cockpit.py with NVIDIA_API_KEY configured.'
+        : 'No experimental PDB or docked SDF coordinates were returned for this selection.'
+    );
+    return;
+  }
+
+  if (typeof $3Dmol === 'undefined') return;
+
+  const canReusePrimary = Boolean(
+    primaryViewer &&
+    !isPrimaryContextLost &&
+    primaryContainerEl === container &&
+    primaryCanvasEl &&
+    !primaryCanvasEl.__bionemoDisposed &&
+    container.contains(primaryCanvasEl)
+  );
+
   clearContactOverlays();
-  primaryViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
+  if (canReusePrimary) {
+    if (surfaceObj) {
+      try { primaryViewer.removeSurface(surfaceObj); } catch (_) { /* ignore */ }
+      surfaceObj = null;
+    }
+    try { primaryViewer.spin(false); } catch (_) { /* ignore */ }
+    try { primaryViewer.clear(); } catch (_) { /* ignore */ }
+    try { primaryViewer.setBackgroundColor(getThemeViewerBg()); } catch (_) { /* ignore */ }
+  } else {
+    disposePrimaryViewer();
+    primaryContainerEl = container;
+    primaryViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
+    bindPrimaryLifecycleListeners(container);
+  }
+
   is3DSurfaceOn = false;
   surfaceObj = null;
+  lastRenderedContacts = Array.isArray(contacts) ? contacts : [];
+  syncViewerControlButtons();
 
   // Status badge update
   const badge = document.getElementById('viewer3dBadge');
   if (badge) {
     if (isEsmfold) {
-      badge.textContent = `ESMFold (pLDDT: ${(plddt || 89.7).toFixed(1)}%)`;
+      const plddtDisplay = typeof plddt === 'number' ? `${plddt.toFixed(1)}%` : 'N/A';
+      badge.textContent = `ESMFold (pLDDT: ${plddtDisplay})`;
       badge.className = 'font-mono text-purple-400 font-bold';
     } else {
       badge.textContent = 'DiffDock 3D';
@@ -472,8 +780,8 @@ export function render3DComplex(pdbText, sdfText, pocketResidues, isEsmfold, pld
       }
     }
 
-    // Highlight crystallized bound ligand in PDB in #76F5A2 (Bio-Signal Green)
-    primaryViewer.setStyle({ model: 0, hetflag: true }, {
+    // Highlight non-water/non-ion/non-buffer crystallized bound ligand in PDB in #76F5A2
+    primaryViewer.setStyle({ model: 0, hetflag: true, not: { resn: NON_LIGAND_HETATMS } }, {
       stick: { color: '#76F5A2', radius: 0.28 }
     });
   }
@@ -487,7 +795,7 @@ export function render3DComplex(pdbText, sdfText, pocketResidues, isEsmfold, pld
     });
 
     if (Array.isArray(contacts) && contacts.length > 0) {
-      renderContactOverlays(contacts, -1);
+      renderContactOverlays(contacts, -1, primaryViewer, true);
     } else {
       try {
         const selTargetVal = document.getElementById('targetSelect')?.value || '7RPZ';
@@ -522,12 +830,14 @@ export function render3DComplex(pdbText, sdfText, pocketResidues, isEsmfold, pld
     }
   }
 
-  // Zoom to pocket residues and/or bound ligand (hetflag: true)
+  // Zoom to pocket residues and/or bound ligand (excluding water/ions/buffers)
   try {
     if (resiNums && resiNums.length > 0) {
       primaryViewer.zoomTo({ model: 0, resi: resiNums });
+    } else if (sdfText && sdfText.length > 50) {
+      primaryViewer.zoomTo({ model: -1 });
     } else {
-      primaryViewer.zoomTo({ hetflag: true });
+      primaryViewer.zoomTo({ model: 0 });
     }
   } catch (err) {
     primaryViewer.zoomTo();
@@ -546,45 +856,55 @@ export function toggle3DSpin() {
       else v.spin(false);
     }
   });
-
-  const btn = document.getElementById('btnSpin');
-  if (btn) {
-    if (is3DSpinning) btn.classList.add('text-emerald-400', 'font-bold');
-    else btn.classList.remove('text-emerald-400', 'font-bold');
-  }
+  syncViewerControlButtons();
 }
 
 export function toggle3DSurface() {
+  if (!primaryViewer && !modalViewer) return;
   is3DSurfaceOn = !is3DSurfaceOn;
-  const btn = document.getElementById('btnSurface');
-  
+
+  const resiNums = (state.currentTargetPocketResidues || []).map(r => {
+    if (typeof r === 'number') return r;
+    const m = String(r).match(/\d+/);
+    return m ? parseInt(m[0], 10) : null;
+  }).filter(r => r !== null);
+  const sel = resiNums.length > 0 ? { model: 0, resi: resiNums } : { model: 0 };
+
   if (primaryViewer) {
     if (is3DSurfaceOn) {
       try {
-        const resiNums = (state.currentTargetPocketResidues || []).map(r => {
-          if (typeof r === 'number') return r;
-          const m = String(r).match(/\d+/);
-          return m ? parseInt(m[0], 10) : null;
-        }).filter(r => r !== null);
-
-        const sel = resiNums.length > 0 ? { resi: resiNums } : {};
         surfaceObj = primaryViewer.addSurface($3Dmol.SurfaceType.VDW, {
           opacity: 0.35,
           color: '#00f1fd'
         }, sel);
-        if (btn) btn.classList.add('text-cyan-400', 'font-bold');
       } catch (e) {
         console.warn('Surface generation error:', e);
       }
-    } else {
-      if (surfaceObj) {
-        primaryViewer.removeSurface(surfaceObj);
-        surfaceObj = null;
-      }
-      if (btn) btn.classList.remove('text-cyan-400', 'font-bold');
+    } else if (surfaceObj) {
+      try { primaryViewer.removeSurface(surfaceObj); } catch (_) { /* ignore */ }
+      surfaceObj = null;
     }
     primaryViewer.render();
   }
+
+  if (modalViewer) {
+    if (is3DSurfaceOn) {
+      try {
+        modalSurfaceObj = modalViewer.addSurface($3Dmol.SurfaceType.VDW, {
+          opacity: 0.35,
+          color: '#00f1fd'
+        }, sel);
+      } catch (e) {
+        console.warn('Modal surface generation error:', e);
+      }
+    } else if (modalSurfaceObj) {
+      try { modalViewer.removeSurface(modalSurfaceObj); } catch (_) { /* ignore */ }
+      modalSurfaceObj = null;
+    }
+    modalViewer.render();
+  }
+
+  syncViewerControlButtons();
 }
 
 export function reset3DView() {
@@ -603,25 +923,41 @@ export function open3DModal() {
   if (!modal) return;
   openModalDialog(modal);
 
-  const targetName = document.getElementById('targetName').textContent || 'Target Complex';
+  const targetName = document.getElementById('targetName')?.textContent || 'Target Complex';
   const lead = state.currentSelectedLead;
-  document.getElementById('modal3DTitle').textContent = `${targetName} · ${lead ? lead.id : 'Pocket View'}`;
+  const titleEl = document.getElementById('modal3DTitle');
+  if (titleEl) {
+    titleEl.textContent = `${targetName} · ${lead ? lead.id : 'Pocket View'}`;
+  }
 
-  if (lead) {
-    document.getElementById('modal3DMetrics').textContent = `ΔG: ${lead.affinity} kcal/mol | QED: ${lead.qed} | SAScore: ${lead.sascore}`;
+  const metricsEl = document.getElementById('modal3DMetrics');
+  if (metricsEl) {
+    if (lead) {
+      const affStr = typeof lead.affinity === 'number' ? lead.affinity.toFixed(2) : (lead.affinity ?? '—');
+      const qedStr = typeof lead.qed === 'number' ? lead.qed.toFixed(3) : (lead.qed ?? '—');
+      const saStr = typeof lead.sascore === 'number' ? lead.sascore.toFixed(2) : (lead.sascore ?? '—');
+      metricsEl.textContent = `ΔG: ${affStr} kcal/mol | QED: ${qedStr} | SAScore: ${saStr}`;
+    } else {
+      metricsEl.textContent = 'Receptor / Binding Pocket View';
+    }
   }
 
   requestAnimationFrame(() => {
+    if (!modal.open) return;
     const container = document.getElementById('modalMolViewer3D');
     if (!container || typeof $3Dmol === 'undefined') return;
-    container.replaceChildren();
-    modalViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
 
+    disposeModalViewer();
+    modalContainerEl = container;
+    modalViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
+    bindModalLifecycleListeners(container);
+
+    let resiNums = [];
     if (state.currentTargetPdbText && state.currentTargetPdbText.length > 50) {
       modalViewer.addModel(state.currentTargetPdbText, 'pdb');
       modalViewer.setStyle({ model: 0 }, { cartoon: { color: 'spectrum', opacity: 0.85 } });
 
-      const resiNums = (state.currentTargetPocketResidues || []).map(r => {
+      resiNums = (state.currentTargetPocketResidues || []).map(r => {
         if (typeof r === 'number') return r;
         const m = String(r).match(/\d+/);
         return m ? parseInt(m[0], 10) : null;
@@ -633,17 +969,47 @@ export function open3DModal() {
           stick: { colorscheme: 'cyanCarbon', radius: 0.18 }
         });
       }
+
+      modalViewer.setStyle({ model: 0, hetflag: true, not: { resn: NON_LIGAND_HETATMS } }, {
+        stick: { color: '#76F5A2', radius: 0.28 }
+      });
     }
 
-    if (currentPoseSdf && currentPoseSdf.length > 50) {
-      modalViewer.addModel(currentPoseSdf, 'sdf');
+    const activePose = Array.isArray(lead?.poses) ? (lead.poses[state.activePoseIndex || 0] || null) : null;
+    const activeSdf = (activePose && activePose.sdf_data) ? activePose.sdf_data : (currentPoseSdf || lead?.pose_sdf || '');
+    const activeContacts = (activePose && Array.isArray(activePose.interaction_contacts) && activePose.interaction_contacts.length > 0)
+      ? activePose.interaction_contacts
+      : (Array.isArray(lead?.interaction_contacts) ? lead.interaction_contacts : lastRenderedContacts);
+
+    if (activeSdf && activeSdf.length > 50) {
+      modalViewer.addModel(activeSdf, 'sdf');
       modalViewer.setStyle({ model: -1 }, {
         stick: { colorscheme: 'greenCarbon', radius: 0.3 }
       });
     }
 
+    if (Array.isArray(activeContacts) && activeContacts.length > 0) {
+      renderContactOverlays(activeContacts, -1, modalViewer, false);
+    }
+
+    if (is3DSurfaceOn) {
+      try {
+        const surfSel = resiNums.length > 0 ? { model: 0, resi: resiNums } : { model: 0 };
+        modalSurfaceObj = modalViewer.addSurface($3Dmol.SurfaceType.VDW, {
+          opacity: 0.35,
+          color: '#00f1fd'
+        }, surfSel);
+      } catch (_) { /* ignore */ }
+    }
+
     modalViewer.resize();
-    modalViewer.zoomTo();
+    if (resiNums.length > 0) {
+      modalViewer.zoomTo({ model: 0, resi: resiNums });
+    } else if (activeSdf && activeSdf.length > 50) {
+      modalViewer.zoomTo({ model: -1 });
+    } else {
+      modalViewer.zoomTo();
+    }
     modalViewer.render();
     if (is3DSpinning) modalViewer.spin('y', 1);
   });
@@ -657,10 +1023,7 @@ export function close3DModal(e) {
 
 export function close3DModalDirect() {
   closeModalDialog(document.getElementById('viewer3DModal'));
-  if (modalViewer) {
-    modalViewer.spin(false);
-    modalViewer = null;
-  }
+  disposeModalViewer();
 }
 
 export async function updateLead3DView(lead) {
@@ -697,7 +1060,7 @@ export async function updateLead3DView(lead) {
           state.currentTargetPdbText = data.pdb_text || '';
           state.currentTargetPocketResidues = data.pocket_residues || [];
           state.currentTargetIsEsmfold = data.is_esmfold || false;
-          state.currentTargetMeanPlddt = data.mean_plddt || 89.7;
+          state.currentTargetMeanPlddt = typeof data.mean_plddt === 'number' ? data.mean_plddt : null;
         } else {
           const loadedPdb = await loadPdb(pdbIdToLoad);
           if (loadedPdb) {
@@ -735,11 +1098,12 @@ export async function updateLead3DView(lead) {
 }
 
 let rcsbDebounceTimer = null;
+let customTargetReqSeq = 0;
 
 export async function queryRcsbMetadata(pdbId) {
   if (!pdbId) return null;
   const cleanId = String(pdbId).trim().toUpperCase();
-  if (cleanId.length !== 4) return null;
+  if (cleanId.length !== 4 || !/^[A-Z0-9]{4}$/.test(cleanId)) return null;
 
   try {
     const res = await fetch(`https://data.rcsb.org/rest/v1/core/entry/${cleanId}`, {
@@ -768,6 +1132,7 @@ export async function queryRcsbMetadata(pdbId) {
 
 export function onCustomTargetInput(val) {
   clearTimeout(rcsbDebounceTimer);
+  const seq = ++customTargetReqSeq;
   const clean = (val || '').trim().toUpperCase();
   const previewBox = document.getElementById('rcsbMetadataPreview');
   const previewPdb = document.getElementById('rcsbPreviewPdb');
@@ -780,6 +1145,7 @@ export function onCustomTargetInput(val) {
   }
 
   rcsbDebounceTimer = setTimeout(async () => {
+    if (seq !== customTargetReqSeq) return;
     if (previewBox) {
       previewBox.classList.remove('hidden');
       if (previewPdb) previewPdb.textContent = `PDB: ${clean}`;
@@ -788,6 +1154,8 @@ export function onCustomTargetInput(val) {
     }
 
     const meta = await queryRcsbMetadata(clean);
+    if (seq !== customTargetReqSeq) return;
+
     if (meta) {
       if (previewPdb) previewPdb.textContent = `PDB: ${meta.pdbId}`;
       if (previewRes) {
@@ -816,8 +1184,8 @@ export function onCustomTargetInput(val) {
       if (targetMut) targetMut.textContent = 'WT / Custom';
       if (targetLigand) targetLigand.textContent = 'Bound Ligand / Apo';
       if (badgeEl) {
-        badgeEl.textContent = 'Empirical In Silico';
-        badgeEl.className = 'badge-measured text-[10px]';
+        badgeEl.textContent = 'Illustrative In Silico';
+        badgeEl.className = 'badge-illustrative text-[10px]';
       }
     } else {
       if (previewRes) previewRes.textContent = 'Experimental Target';
@@ -829,21 +1197,25 @@ export function onCustomTargetInput(val) {
 export async function fetchCustomTarget() {
   const input = document.getElementById('customTargetInput');
   const code = (input?.value || '').trim().toUpperCase();
-  if (!code || code.length !== 4) {
+  if (!code || code.length !== 4 || !/^[A-Z0-9]{4}$/.test(code)) {
     showToast('Please enter a valid 4-character PDB code (e.g. 6LU7, 2ITZ)');
     return;
   }
+  const seq = ++customTargetReqSeq;
   showToast('Fetching PDB ' + code + ' from RCSB...');
 
   // 1. Query metadata from RCSB Data REST API
   const meta = await queryRcsbMetadata(code);
+  if (seq !== customTargetReqSeq) return;
   const title = meta?.title || `${code} Macromolecular Target`;
   const resStr = meta?.resolutionA ? `${meta.resolutionA.toFixed(2)} Å` : '—';
 
   const pdbText = await loadPdb(code);
+  if (seq !== customTargetReqSeq) return;
+
   if (pdbText && pdbText.length > 50) {
     state.currentTargetPdbText = pdbText;
-    state.currentTargetPocketResidues = [12, 13, 32, 60, 61, 96];
+    state.currentTargetPocketResidues = [];
     state.currentTargetIsEsmfold = false;
 
     const nameEl = document.getElementById('targetName');
@@ -870,13 +1242,21 @@ export async function fetchCustomTarget() {
     if (kdEl) kdEl.textContent = '—';
     if (deltaGEl) deltaGEl.textContent = '—';
     if (badgeEl) {
-      badgeEl.textContent = 'Empirical In Silico';
-      badgeEl.className = 'badge-measured text-[10px]';
+      badgeEl.textContent = 'Illustrative In Silico';
+      badgeEl.className = 'badge-illustrative text-[10px]';
     }
 
-    render3DComplex(pdbText, null, state.currentTargetPocketResidues, false, 95.0);
+    render3DComplex(pdbText, null, state.currentTargetPocketResidues, false, null);
     showToast(`PDB ${code} loaded (${resStr}).`);
   } else {
+    state.currentTargetPdbText = '';
+    disposePrimaryViewer();
+    const container = document.getElementById('molViewer3D');
+    renderViewerNoticeBanner(
+      container,
+      `PDB ${code} Unavailable`,
+      `Could not fetch experimental coordinates for ${code} from local ./data/pdbs/ or files.rcsb.org.`
+    );
     showToast(`Could not resolve PDB coordinates for ${code}.`);
   }
 }
@@ -952,23 +1332,45 @@ export function evaluateClientRedock(smiles, targetName) {
   let sascore = 1.8 + (numRings * 0.35) + (numChiral * 0.45) + ((numC + numN + numO) * 0.035) + (numRings >= 4 ? 1.2 : 0);
   sascore = Number(Math.min(8.5, Math.max(1.5, sascore)).toFixed(2));
 
-  // Target Pocket Interaction Energy (kcal/mol) — empirical heuristic scoring function.
+  // Target Pocket Interaction Energy (kcal/mol) — illustrative client-side heuristic scoring.
   // NOT DiffDock output. Approximated from per-target base constants + pharmacophore bonuses.
   // Do not interpret as measured binding free energy.
+  const rawTarget = targetName || (typeof document !== 'undefined' ? document.getElementById('targetSelect')?.value : '') || '';
+  const targetLookupKey = String(rawTarget).trim();
+  const targetMeta = (typeof TARGETS !== 'undefined')
+    ? (TARGETS[targetLookupKey] || TARGETS[targetLookupKey.toUpperCase()] || null)
+    : null;
+  const targetDesc = [
+    targetLookupKey,
+    targetMeta?.pdbId,
+    targetMeta?.name,
+    targetMeta?.gene
+  ].filter(Boolean).join(' ').toLowerCase();
+
   let baseAffinity = -8.80;
-  if (/mpro/i.test(targetName)) baseAffinity = -9.60;
-  else if (/her2/i.test(targetName)) baseAffinity = -9.30;
-  else if (/egfr/i.test(targetName)) baseAffinity = -9.10;
-  else if (/kras/i.test(targetName)) baseAffinity = -8.90;
+  if (/(7vh8|7bqy|mpro|3clpro)/.test(targetDesc)) baseAffinity = -9.60;
+  else if (/(6o0k|bcl-2|bcl2)/.test(targetDesc)) baseAffinity = -9.40;
+  else if (/(3pp0|her2|erbb2)/.test(targetDesc)) baseAffinity = -9.30;
+  else if (/(5p9j|btk)/.test(targetDesc)) baseAffinity = -9.25;
+  else if (/(4cli|alk)/.test(targetDesc)) baseAffinity = -9.20;
+  else if (/(5ds3|parp1)/.test(targetDesc)) baseAffinity = -9.15;
+  else if (/(3ika|2itz|egfr|4tzk|inha)/.test(targetDesc)) baseAffinity = -9.10;
+  else if (/(2hyy|abl1|bcr-abl|4jps|pi3k|pik3ca)/.test(targetDesc)) baseAffinity = -9.05;
+  else if (/(4mne|braf)/.test(targetDesc)) baseAffinity = -9.00;
+  else if (/(5l2i|cdk6)/.test(targetDesc)) baseAffinity = -8.95;
+  else if (/(7rpz|8azv|kras|7bv2|rdrp|nsp12)/.test(targetDesc)) baseAffinity = -8.90;
+  else if (/(5j89|pd-l1|cd274)/.test(targetDesc)) baseAffinity = -8.85;
+  else if (/(1dhf|dhfr)/.test(targetDesc)) baseAffinity = -8.75;
 
   // Pharmacophore bonuses
   const halogenBonus = Math.max(-1.8, (numF * -0.35) + (numCl * -0.40) + (numBr * -0.45));
   const aromaticBonus = Math.min(3, numRings) * -0.25;
   let targetBonus = 0;
-  if (/kras/i.test(targetName) && numN >= 2) targetBonus -= 0.65;
-  if (/egfr/i.test(targetName) && (s.includes('Nc') || s.includes('nc') || s.includes('n1c'))) targetBonus -= 0.70;
-  if (/mpro/i.test(targetName) && (s.includes('#N') || s.includes('C(=O)N') || s.includes('CCNC3=O'))) targetBonus -= 0.85;
-  if (/her2/i.test(targetName) && numCl > 0 && numF > 0) targetBonus -= 0.75;
+  if (/(7rpz|8azv|kras)/.test(targetDesc) && numN >= 2) targetBonus -= 0.65;
+  if (/(3ika|2itz|egfr)/.test(targetDesc) && (s.includes('Nc') || s.includes('nc') || s.includes('n1c'))) targetBonus -= 0.70;
+  if (/(7vh8|7bqy|mpro|3clpro)/.test(targetDesc) && (s.includes('#N') || s.includes('C(=O)N') || s.includes('CCNC3=O'))) targetBonus -= 0.85;
+  if (/(3pp0|her2|erbb2)/.test(targetDesc) && numCl > 0 && numF > 0) targetBonus -= 0.75;
+  if (/(4mne|braf|2hyy|abl1|4cli|alk|5p9j|btk|5l2i|cdk6)/.test(targetDesc) && (s.includes('Nc') || s.includes('nc') || s.includes('C(=O)N'))) targetBonus -= 0.55;
 
   // Steric / Size Fit
   let sizePenalty = 0;
@@ -987,6 +1389,8 @@ export function evaluateClientRedock(smiles, targetName) {
 
   return {
     valid: true,
+    is_simulated: true,
+    provenance: 'ILLUSTRATIVE_CLIENT_HEURISTIC',
     candidate_id: 'USER-EDIT-01',
     smiles: s,
     binding_affinity_kcal_mol: finalAffinity,
@@ -1007,23 +1411,25 @@ export function evaluateClientRedock(smiles, targetName) {
   };
 }
 
-export function triggerRedockFromWorkbench() {
-  if (!clientAuth.isLoggedIn() && !window.isOwner) {
+export async function triggerRedockFromWorkbench() {
+  const backendUp = await probeBackendHealth();
+  if (backendUp && !clientAuth.isLoggedIn() && !window.isOwner) {
     clientAuth.pendingAction = 'redock';
     openAuthModal('Sign-In Required: Please sign in or register to test chemical modifications and re-dock leads.');
     return;
   }
   const smilesInput = document.getElementById('workbenchSmilesInput');
   const smiles = smilesInput ? smilesInput.value : '';
-  let target = document.getElementById('targetSelect')?.value || 'KRAS G12D';
+  let target = document.getElementById('targetSelect')?.value || '7RPZ';
   if (state.currentTargetTab === 'esmfold') target = 'ESMFold De Novo';
   else if (state.currentTargetTab === 'rcsb') target = (document.getElementById('customTargetInput')?.value || '').trim() || 'RCSB Target';
-  redockModifiedLead(smiles, target);
+  await redockModifiedLead(smiles, target);
 }
 
 export async function redockModifiedLead(smiles, targetName) {
   showToast('Re-docking modified lead in 3D...');
   let data = null;
+  let usedClientHeuristic = false;
 
   try {
     const backendUp = await probeBackendHealth();
@@ -1041,10 +1447,11 @@ export async function redockModifiedLead(smiles, targetName) {
       }
     }
   } catch (e) {
-    console.warn('API redock endpoint unreachable. Engaging client-side evaluation:', e);
+    console.warn('API redock endpoint unreachable. Engaging client-side heuristic evaluation:', e);
   }
 
   if (!data || typeof data.valid === 'undefined') {
+    usedClientHeuristic = true;
     data = evaluateClientRedock(smiles, targetName);
   }
 
@@ -1064,6 +1471,12 @@ export async function redockModifiedLead(smiles, targetName) {
     sp2.textContent = `(QED ${Number(data.qed).toFixed(3)} · SAScore ${Number(data.sascore).toFixed(2)})`;
     affBox.appendChild(sp1);
     affBox.appendChild(sp2);
+    if (usedClientHeuristic || data.is_simulated) {
+      const sp3 = document.createElement('span');
+      sp3.className = 'badge-illustrative ml-1.5 text-[10px]';
+      sp3.textContent = 'Illustrative Heuristic';
+      affBox.appendChild(sp3);
+    }
   }
 
   if (state.currentSelectedLead) {
@@ -1077,6 +1490,8 @@ export async function redockModifiedLead(smiles, targetName) {
         smiles: lead.smiles,
         verdict: lead.verdict,
         admet_verdict: lead.admet_verdict,
+        provenance: lead.provenance,
+        is_simulated: lead.is_simulated,
         pains_alerts: lead.pains_alerts || [],
         brenk_alerts: lead.brenk_alerts || [],
         pose_sdf: lead.pose_sdf || '',
@@ -1090,6 +1505,11 @@ export async function redockModifiedLead(smiles, targetName) {
     lead.qed = data.qed;
     lead.sascore = data.sascore;
     lead.smiles = smiles;
+    if (usedClientHeuristic || data.is_simulated) {
+      lead.is_simulated = true;
+      lead.provenance = 'SIMULATED';
+      lead.redock_method = 'ILLUSTRATIVE_CLIENT_HEURISTIC';
+    }
     if (data.mw) lead.mw = data.mw;
     if (data.admet_verdict) {
       lead.verdict = data.admet_verdict;
@@ -1104,6 +1524,7 @@ export async function redockModifiedLead(smiles, targetName) {
     renderRedockDeltaStrip(lead);
   }
 
-  showToast(`Re-dock complete: ${data.binding_affinity_kcal_mol} kcal/mol.`);
+  const modeLabel = (usedClientHeuristic || data.is_simulated) ? ' (Illustrative client heuristic)' : '';
+  showToast(`Re-dock complete${modeLabel}: ${data.binding_affinity_kcal_mol} kcal/mol.`);
 }
 

@@ -8,6 +8,7 @@ import hmac
 import os
 from typing import Any
 
+import anyio
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
@@ -18,13 +19,14 @@ from bionemo_benchmark.infra.bot_guard import (
     validate_human_submission,
     verify_turnstile_token,
 )
+from bionemo_benchmark.infra.security_sentinel import SecretScrubber
 from bionemo_benchmark.server.serializers import (
     AUTH_COOKIE_NAME,
-    COOKIE_NAME,
     auth_manager,
     client_ip,
     get_authenticated_user,
     get_client_identifiers,
+    is_secure_request,
     sanitize_target_query,
     trial_limiter,
     verify_request_origin,
@@ -160,7 +162,7 @@ def gate_run(
 
 @router.get("/api/trial-status")
 def get_trial_status(request: Request) -> Response:
-    """Check remaining trial runs for caller across session, fingerprint, IP, and global daily ceiling."""
+    """Check remaining trial runs aligned with gate_run quota source."""
     from bionemo_benchmark.server.routes_owner import get_trial_policy
 
     owner_policy = get_trial_policy(request)
@@ -175,28 +177,45 @@ def get_trial_status(request: Request) -> Response:
                 "owner_id": owner_policy.owner_id,
                 "unlimited_trials": True,
                 "is_locked": False,
+                "quota_source": "owner",
                 "reset_time": "Unlimited Workstation Mode",
             }
         )
 
     session_id, signed_token, fp_hash, cip, _ = get_client_identifiers(request)
-    usage = trial_limiter.check_usage(session_id, fp_hash, cip)
+    if os.environ.get("DISABLE_TRIAL_LIMIT", "").lower() not in ("true", "1", "yes"):
+        user = get_authenticated_user(request)
+        if user:
+            quota = auth_manager.get_user_quota(user["id"])
+            payload = {
+                **quota,
+                "max_runs": quota.get("daily_limit", auth_manager.daily_limit),
+                "is_locked": not bool(quota.get("allowed", True)),
+                "authenticated": True,
+                "requires_auth": False,
+                "quota_source": "auth_manager",
+            }
+        else:
+            cycle_info = auth_manager.get_cycle_info()
+            payload = {
+                "allowed": False,
+                "runs_used": 0,
+                "runs_remaining": 0,
+                "max_runs": auth_manager.daily_limit,
+                "daily_limit": auth_manager.daily_limit,
+                "is_locked": False,
+                "authenticated": False,
+                "requires_auth": True,
+                "quota_source": "auth_manager",
+                "reason": "Sign in required to run discovery campaigns (5 free runs/day, resets 3:00 PM IST).",
+                **cycle_info,
+            }
+    else:
+        payload = trial_limiter.check_usage(session_id, fp_hash, cip)
+        payload["quota_source"] = "trial_limiter"
 
-    resp = JSONResponse(usage)
-    is_secure = (
-        request.url.scheme == "https"
-        or request.headers.get("x-forwarded-proto") == "https"
-        or os.environ.get("SECURE_COOKIES", "").lower() in ("true", "1", "yes")
-    )
-    resp.set_cookie(
-        key=COOKIE_NAME,
-        value=signed_token,
-        max_age=86400 * 365,
-        httponly=True,
-        samesite="lax",
-        secure=is_secure,
-    )
-    resp.delete_cookie(key="creator_mode")
+    resp = with_cookie(JSONResponse(payload), signed_token, request=request)
+    resp.delete_cookie(key="creator_mode", path="/")
     return resp
 
 
@@ -240,20 +259,8 @@ def reset_trial(request: Request) -> Response:
             },
         }
     )
-    is_secure = (
-        request.url.scheme == "https"
-        or request.headers.get("x-forwarded-proto") == "https"
-        or os.environ.get("SECURE_COOKIES", "").lower() in ("true", "1", "yes")
-    )
-    resp.set_cookie(
-        key=COOKIE_NAME,
-        value=signed_token,
-        max_age=86400 * 365,
-        httponly=True,
-        samesite="lax",
-        secure=is_secure,
-    )
-    resp.delete_cookie(key="creator_mode")
+    resp = with_cookie(resp, signed_token, request=request)
+    resp.delete_cookie(key="creator_mode", path="/")
     return resp
 
 
@@ -276,9 +283,17 @@ async def api_validate_email(request: Request) -> Response:
         return guard_err
     try:
         body = await request.json()
-        raw_email = str(body.get("email", "")).strip()
     except Exception:
-        raw_email = ""
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
+        )
+    if not isinstance(body, dict):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_PAYLOAD", "message": "Request body must be a JSON object."},
+        )
+    raw_email = str(body.get("email", "")).strip()
     is_valid, msg, typo, classification = validate_email_address(raw_email)
     return JSONResponse(
         {
@@ -292,7 +307,7 @@ async def api_validate_email(request: Request) -> Response:
 
 @router.post("/api/auth/register")
 async def api_register(request: Request) -> Response:
-    """Registers a new researcher account."""
+    """Registers a new researcher account and sets HttpOnly session cookie."""
     if not verify_request_origin(request):
         return JSONResponse(
             status_code=403,
@@ -308,47 +323,56 @@ async def api_register(request: Request) -> Response:
             status_code=400,
             content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
         )
-
-    guard_err = _enforce_bot_and_rate_guards(
-        request, body, bucket="auth_register", limit=10, window_seconds=900
-    )
-    if guard_err is not None:
-        return guard_err
-
-    email = str(body.get("email", "")).strip()
-    password = str(body.get("password", "")).strip()
-    full_name = str(body.get("full_name", "")).strip()
-    organization = str(body.get("organization", "")).strip()
-
-    success, user_dict, err_msg = auth_manager.register_user(
-        email=email,
-        password=password,
-        full_name=full_name,
-        organization=organization,
-    )
-    if not success:
+    if not isinstance(body, dict):
         return JSONResponse(
             status_code=400,
-            content={"error": "REGISTRATION_FAILED", "message": err_msg},
+            content={"error": "INVALID_PAYLOAD", "message": "Request body must be a JSON object."},
         )
 
-    token = auth_manager.create_token(user_dict["id"])
-    quota = auth_manager.get_user_quota(user_dict["id"])
-    resp = JSONResponse(
-        {
-            "success": True,
-            "message": "Account created successfully.",
-            "token": token,
-            "user": user_dict,
-            "quota": quota,
-        }
-    )
-    return with_auth_cookie(resp, token, request)
+    def _register_sync() -> Response:
+        guard_err = _enforce_bot_and_rate_guards(
+            request, body, bucket="auth_register", limit=10, window_seconds=900
+        )
+        if guard_err is not None:
+            return guard_err
+
+        email = str(body.get("email", "")).strip()
+        password = str(body.get("password", "")).strip()
+        full_name = str(body.get("full_name", "")).strip()
+        organization = str(body.get("organization", "")).strip()
+
+        success, user_dict, err_msg = auth_manager.register_user(
+            email=email,
+            password=password,
+            full_name=full_name,
+            organization=organization,
+        )
+        if not success or not user_dict:
+            return JSONResponse(
+                status_code=400,
+                content={"error": "REGISTRATION_FAILED", "message": err_msg},
+            )
+
+        token = auth_manager.create_token(user_dict["id"])
+        quota = auth_manager.get_user_quota(user_dict["id"])
+        safe_user = dict(user_dict)
+        safe_user.pop("token", None)
+        resp = JSONResponse(
+            {
+                "success": True,
+                "message": "Account created successfully.",
+                "user": safe_user.get("user", safe_user),
+                "quota": quota,
+            }
+        )
+        return with_auth_cookie(resp, token, request)
+
+    return await anyio.to_thread.run_sync(_register_sync)
 
 
 @router.post("/api/auth/login")
 async def api_login(request: Request) -> Response:
-    """Authenticates researcher and issues session token."""
+    """Authenticates researcher and sets HttpOnly session cookie."""
     if not verify_request_origin(request):
         return JSONResponse(
             status_code=403,
@@ -364,40 +388,47 @@ async def api_login(request: Request) -> Response:
             status_code=400,
             content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
         )
-
-    guard_err = _enforce_bot_and_rate_guards(
-        request, body, bucket="auth_login", limit=20, window_seconds=900
-    )
-    if guard_err is not None:
-        return guard_err
-
-    email = str(body.get("email", "")).strip()
-    password = str(body.get("password", "")).strip()
-
-    success, auth_data, err_msg = auth_manager.authenticate_user(email, password)
-    if not success:
+    if not isinstance(body, dict):
         return JSONResponse(
-            status_code=401,
-            content={
-                "error": "AUTH_FAILED",
-                "message": err_msg or "Invalid credentials.",
-            },
+            status_code=400,
+            content={"error": "INVALID_PAYLOAD", "message": "Request body must be a JSON object."},
         )
 
-    resp = JSONResponse(
-        {
-            "success": True,
-            "token": auth_data["token"],
-            "user": auth_data["user"],
-            "quota": auth_data["quota"],
-        }
-    )
-    return with_auth_cookie(resp, auth_data["token"], request)
+    def _login_sync() -> Response:
+        guard_err = _enforce_bot_and_rate_guards(
+            request, body, bucket="auth_login", limit=20, window_seconds=900
+        )
+        if guard_err is not None:
+            return guard_err
+
+        email = str(body.get("email", "")).strip()
+        password = str(body.get("password", "")).strip()
+
+        success, auth_data, err_msg = auth_manager.authenticate_user(email, password)
+        if not success or not auth_data:
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "error": "AUTH_FAILED",
+                    "message": err_msg or "Invalid credentials.",
+                },
+            )
+
+        resp = JSONResponse(
+            {
+                "success": True,
+                "user": auth_data["user"],
+                "quota": auth_data["quota"],
+            }
+        )
+        return with_auth_cookie(resp, auth_data["token"], request)
+
+    return await anyio.to_thread.run_sync(_login_sync)
 
 
 @router.post("/api/auth/demo-login")
 def api_demo_login(request: Request) -> Response:
-    """1-Click Evaluator Account Login."""
+    """1-Click Evaluator Account Login (rate-limited, HttpOnly cookie)."""
     if not verify_request_origin(request):
         return JSONResponse(
             status_code=403,
@@ -406,10 +437,25 @@ def api_demo_login(request: Request) -> Response:
                 "message": "Cross-origin request rejected.",
             },
         )
-    success, auth_data, err_msg = auth_manager.authenticate_user(
-        "evaluator@bionemo.org", "DemoResearcher2026!"
+    guard_err = _enforce_bot_and_rate_guards(
+        request,
+        None,
+        bucket="auth_demo_login",
+        limit=20,
+        window_seconds=900,
+        check_human=False,
+        check_turnstile=False,
     )
-    if not success:
+    if guard_err is not None:
+        return guard_err
+
+    if hasattr(auth_manager, "authenticate_demo_evaluator"):
+        success, auth_data, err_msg = auth_manager.authenticate_demo_evaluator()
+    else:
+        success, auth_data, err_msg = auth_manager.authenticate_user(
+            "evaluator@bionemo.org", os.getenv("DEMO_EVALUATOR_PASSWORD", "")
+        )
+    if not success or not auth_data:
         return JSONResponse(
             status_code=500,
             content={
@@ -422,7 +468,6 @@ def api_demo_login(request: Request) -> Response:
         {
             "success": True,
             "demo": True,
-            "token": auth_data["token"],
             "user": auth_data["user"],
             "quota": auth_data["quota"],
         }
@@ -453,7 +498,13 @@ def api_logout(request: Request) -> Response:
         auth_manager.revoke_token(token)
 
     resp = JSONResponse({"success": True, "message": "Logged out successfully."})
-    resp.delete_cookie(AUTH_COOKIE_NAME)
+    resp.delete_cookie(
+        key=AUTH_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=is_secure_request(request),
+    )
     return resp
 
 
@@ -481,15 +532,6 @@ async def api_submit_feedback(request: Request) -> Response:
                 "message": "Cross-origin request rejected.",
             },
         )
-    user = get_authenticated_user(request)
-    if not user:
-        return JSONResponse(
-            status_code=401,
-            content={
-                "error": "AUTHENTICATION_REQUIRED",
-                "message": "You must be signed in to submit scientific feedback.",
-            },
-        )
     try:
         body = await request.json()
     except Exception:
@@ -497,54 +539,82 @@ async def api_submit_feedback(request: Request) -> Response:
             status_code=400,
             content={"error": "INVALID_JSON", "message": "Malformed JSON payload."},
         )
+    if not isinstance(body, dict):
+        return JSONResponse(
+            status_code=400,
+            content={"error": "INVALID_PAYLOAD", "message": "Request body must be a JSON object."},
+        )
 
-    guard_err = _enforce_bot_and_rate_guards(
-        request, body, bucket="feedback_submit", limit=10, window_seconds=900
-    )
-    if guard_err is not None:
-        return guard_err
-
+    raw_target = body.get("target_name", "KRAS G12D")
     try:
-        rating = int(body.get("rating", 5))
-    except (ValueError, TypeError):
-        rating = 5
-
-    category = str(body.get("category", "General Evaluation"))
-    comments = str(body.get("comments", "")).strip()
-    target_name = str(body.get("target_name", "KRAS G12D")).strip()
-
-    if not comments:
+        target_name = sanitize_target_query(
+            str(raw_target) if raw_target is not None else "KRAS G12D"
+        )
+    except ValueError as ve:
         return JSONResponse(
             status_code=400,
-            content={
-                "error": "EMPTY_COMMENTS",
-                "message": "Feedback comments cannot be empty.",
-            },
+            content={"error": "VALIDATION_FAILED", "message": SecretScrubber.scrub(str(ve))},
         )
 
-    success, fb_entry, err_msg = auth_manager.submit_feedback(
-        user_id=user["id"],
-        category=category,
-        rating=rating,
-        comments=comments,
-        target_complex=target_name,
-        client_ip=client_ip(request),
-    )
-    if not success:
-        return JSONResponse(
-            status_code=400,
-            content={"error": "FEEDBACK_FAILED", "message": err_msg},
+    def _submit_feedback_sync() -> Response:
+        user = get_authenticated_user(request)
+        if not user:
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "error": "AUTHENTICATION_REQUIRED",
+                    "message": "You must be signed in to submit scientific feedback.",
+                },
+            )
+
+        guard_err = _enforce_bot_and_rate_guards(
+            request, body, bucket="feedback_submit", limit=10, window_seconds=900
         )
-    webhook_sent = dispatch_feedback_webhook(fb_entry)
-    return JSONResponse(
-        {
-            "success": True,
-            "message": "Thank you! Your feedback has been recorded.",
-            "feedback_id": fb_entry["id"],
-            "feedback": fb_entry,
-            "webhook_dispatched": webhook_sent,
-        }
-    )
+        if guard_err is not None:
+            return guard_err
+
+        try:
+            rating = int(body.get("rating", 5))
+        except (ValueError, TypeError):
+            rating = 5
+
+        category = str(body.get("category", "General Evaluation"))[:80]
+        comments = str(body.get("comments", "")).strip()[:4000]
+
+        if not comments:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "EMPTY_COMMENTS",
+                    "message": "Feedback comments cannot be empty.",
+                },
+            )
+
+        success, fb_entry, err_msg = auth_manager.submit_feedback(
+            user_id=user["id"],
+            category=category,
+            rating=rating,
+            comments=comments,
+            target_complex=target_name,
+            client_ip=client_ip(request),
+        )
+        if not success or not fb_entry:
+            return JSONResponse(
+                status_code=400,
+                content={"error": "FEEDBACK_FAILED", "message": err_msg},
+            )
+        webhook_sent = dispatch_feedback_webhook(fb_entry)
+        return JSONResponse(
+            {
+                "success": True,
+                "message": "Thank you! Your feedback has been recorded.",
+                "feedback_id": fb_entry["id"],
+                "feedback": fb_entry,
+                "webhook_dispatched": webhook_sent,
+            }
+        )
+
+    return await anyio.to_thread.run_sync(_submit_feedback_sync)
 
 
 @router.get("/api/feedback")

@@ -148,20 +148,21 @@ if (typeof TARGET_PRESETS !== 'undefined' && TARGET_PRESETS.all) {
     TARGETS[t.pdbId] = entry;
     TARGETS[t.pdbId.toLowerCase()] = entry;
     TARGETS[t.name] = entry;
-    if (t.gene) TARGETS[t.gene] = entry;
+    if (t.gene && !TARGETS[t.gene]) TARGETS[t.gene] = entry;
   });
 }
 
 // Backwards-compatible aliases for legacy benchmark callers
 if (TARGETS['7RPZ']) {
   TARGETS['KRAS G12D'] = TARGETS['7RPZ'];
-  TARGETS['8AZV'] = TARGETS['7RPZ'];
 }
 if (TARGETS['4MNE']) TARGETS['BRAF V600E'] = TARGETS['4MNE'];
 if (TARGETS['2HYY']) TARGETS['BCR-ABL1'] = TARGETS['2HYY'];
 if (TARGETS['3IKA']) {
   TARGETS['EGFR T790M'] = TARGETS['3IKA'];
-  TARGETS['2ITZ'] = TARGETS['3IKA'];
+}
+if (TARGETS['2ITZ']) {
+  TARGETS['EGFR L858R'] = TARGETS['2ITZ'];
 }
 if (TARGETS['1DHF']) TARGETS['Human DHFR'] = TARGETS['1DHF'];
 if (TARGETS['3PP0']) TARGETS['HER2'] = TARGETS['3PP0'];
@@ -177,12 +178,12 @@ export const EMPIRICAL_TARGET_LEADS = {
     {
       "id": "MRTX1133-NIM-01",
       "name": "MRTX1133 G12D Specific Inhibitor",
-      "smiles": "O=C(N1CCN(C2=NC=C(F)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5",
+      "smiles": "C#CC1=C(C=CC2=CC(=CC(=C21)C3=NC=C4C(=C3F)N=C(N=C4N5CC6CCC(C5)N6)OCC78CCCN7CC(C8)F)O)F",
       "affinity": -10.45,
-      "qed": 0.309,
-      "mw": 531.51,
-      "logp": 5.55,
-      "sascore": 6.46,
+      "qed": 0.319,
+      "mw": 600.65,
+      "logp": 4.71,
+      "sascore": 5.79,
       "pareto": true,
       "verdict": "PASS",
       "contacts": "Asp12, Tyr96, Gln61, Gly10"

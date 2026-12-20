@@ -17,7 +17,7 @@ description: Core engineering discipline, zero-placeholder law, GitHub Pages rel
 
 ## 3. GitHub Pages Subpath & Asset Safety
 - **Strictly Relative Paths:** All static web assets (`href`, `src`, `url()`, `fetch()`, `data-*`) in `HTML`, `CSS`, and clientside `JS` must use strictly relative paths (`./css/...`, `./js/...`, `./data/...`, `./assets/...`).
-- **Forbidden Root Paths:** Never use root-relative paths (`/css/...`, `/assets/...`, `/data/...`). On GitHub Pages, this repository is hosted at `https://jorwalzzz.github.io/bionemo-nim-benchmark/`; root-relative paths resolve to `jorwalzzz.github.io/` and result in catastrophic HTTP 404 asset failures.
+- **Forbidden Root Paths:** Never use root-relative paths (`/css/...`, `/assets/...`, `/data/...`). On GitHub Pages, this repository is hosted at `https://jorwalzzz.github.io/jorwal-labs/bionemo/`; root-relative paths resolve to `jorwalzzz.github.io/` and result in catastrophic HTTP 404 asset failures.
 - **Anchor & Asset Verification:** All internal hash fragments (`#target`) must correspond to valid existing `id` attributes. All referenced local files must exist in the repository tree.
 
 ## 4. Terminal Verification Gate

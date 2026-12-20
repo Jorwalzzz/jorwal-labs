@@ -93,17 +93,31 @@
       }
     });
 
-    const navLinks = Array.from(document.querySelectorAll('.nav-links .nav-link[href^="#"]'));
+    const navLinks = Array.from(
+      document.querySelectorAll('.nav-links .nav-link[href^="#"], .mobile-section-strip .nav-link[href^="#"]')
+    );
     if (navLinks.length > 0 && typeof IntersectionObserver !== 'undefined') {
-      const sectionMap = new Map();
+      const sectionLinks = new Map();
+      const orderedSections = [];
       for (const link of navLinks) {
         const id = (link.getAttribute('href') || '').slice(1);
         const sec = id ? document.getElementById(id) : null;
-        if (sec) sectionMap.set(sec, link);
+        if (!sec) continue;
+        if (!sectionLinks.has(sec)) {
+          sectionLinks.set(sec, []);
+          orderedSections.push(sec);
+        }
+        sectionLinks.get(sec).push(link);
       }
-      const setActiveNav = (activeLink) => {
+      orderedSections.sort((a, b) => {
+        if (a === b) return 0;
+        const pos = a.compareDocumentPosition(b);
+        return pos & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+      });
+      const intersectingSections = new Set();
+      const setActiveHref = (activeHref) => {
         for (const link of navLinks) {
-          const isMatch = link === activeLink;
+          const isMatch = Boolean(activeHref) && link.getAttribute('href') === activeHref;
           link.classList.toggle('is-active', isMatch);
           link.classList.toggle('active', isMatch);
           if (isMatch) link.setAttribute('aria-current', 'location');
@@ -113,13 +127,23 @@
       const spyObserver = new IntersectionObserver((entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
-            const matched = sectionMap.get(entry.target);
-            if (matched) setActiveNav(matched);
-            break;
+            intersectingSections.add(entry.target);
+          } else {
+            intersectingSections.delete(entry.target);
           }
         }
+        if (intersectingSections.size === 0) return;
+        let activeSec = null;
+        for (const sec of orderedSections) {
+          if (intersectingSections.has(sec)) {
+            activeSec = sec;
+          }
+        }
+        if (activeSec && activeSec.id) {
+          setActiveHref(`#${activeSec.id}`);
+        }
       }, { rootMargin: '-25% 0px -60% 0px', threshold: 0.05 });
-      sectionMap.forEach((_link, sec) => spyObserver.observe(sec));
+      orderedSections.forEach((sec) => spyObserver.observe(sec));
     }
 
     const syncVisibilityClass = () => {
@@ -128,22 +152,65 @@
     document.addEventListener('visibilitychange', syncVisibilityClass);
     syncVisibilityClass();
 
+    const copyOriginalNodesMap = new WeakMap();
+    const copyTimerMap = new WeakMap();
+
+    function copyTextWithFallback(text) {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        return navigator.clipboard.writeText(text).catch(() => execCommandCopy(text));
+      }
+      return execCommandCopy(text);
+    }
+
+    function execCommandCopy(text) {
+      return new Promise((resolve, reject) => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (ok) resolve();
+          else reject(new Error('Clipboard copy unavailable'));
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
     // Native OS cursor enforced across all pages; custom dual-cursor RAF loop removed.
     window.copyHeroTerminal = (btn) => {
+      if (!btn) return;
       const text = 'git clone https://github.com/Jorwalzzz/jorwal-labs.git';
       const onCopied = () => {
-        const originalNodes = Array.from(btn.childNodes);
+        if (!copyOriginalNodesMap.has(btn)) {
+          copyOriginalNodesMap.set(btn, Array.from(btn.childNodes));
+        }
+        const prevTimer = copyTimerMap.get(btn);
+        if (prevTimer) {
+          clearTimeout(prevTimer);
+        }
         const feedback = document.createElement('span');
         feedback.className = 'hero-terminal-cmd';
         feedback.style.color = 'var(--color-signal-green)';
         feedback.style.fontWeight = '700';
         feedback.textContent = 'Copied git clone command';
         btn.replaceChildren(feedback);
-        setTimeout(() => {
-          btn.replaceChildren(...originalNodes);
+        const timerId = setTimeout(() => {
+          const originalNodes = copyOriginalNodesMap.get(btn);
+          if (originalNodes) {
+            btn.replaceChildren(...originalNodes);
+            copyOriginalNodesMap.delete(btn);
+          }
+          copyTimerMap.delete(btn);
         }, 2200);
+        copyTimerMap.set(btn, timerId);
       };
-      navigator.clipboard?.writeText?.(text).then(onCopied).catch(() => {});
+      copyTextWithFallback(text).then(onCopied).catch(() => {});
     };
 
     document.querySelectorAll('[data-action="copy-hero-terminal"]').forEach((el) => {

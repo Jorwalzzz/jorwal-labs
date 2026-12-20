@@ -16,16 +16,18 @@ concurrency:
 
 jobs:
   security-audit:
-    name: Bandit SAST, Pip-Audit CVE & Secret Pattern Gate
+    name: Bandit SAST, Dependency CVE & Gitleaks Gate
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
+      - name: Checkout Code (Full History for Secret Scanning)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Set up Python 3.14
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
           cache: "pip"
@@ -37,44 +39,24 @@ jobs:
 
       - name: Run Bandit SAST Scan (Medium & High Severity)
         run: |
-          bandit -r . -x ./tests,./.venv -ll
+          bandit -r src tools serve_cockpit.py run_benchmark.py scripts -c pyproject.toml -ll -q
 
       - name: Run Pip-Audit Dependency CVE Gate
         run: |
           pip-audit .
 
-      - name: Run Secret Pattern & Credential Leak Gate
+      - name: Set up Node.js & Run Npm Production Dependency Audit
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: Audit Npm Production Dependencies
         run: |
-          python - << 'EOF'
-          import subprocess
-          import re
-          import sys
+          npm ci --ignore-scripts
+          npm audit --omit=dev --audit-level=high
 
-          SECRET_PATTERNS = [
-              (re.compile(r'nvapi-[A-Za-z0-9_-]{20,}'), 'NVIDIA API Key'),
-              (re.compile(r'ghp_[0-9a-zA-Z]{36}'), 'GitHub Personal Access Token (classic)'),
-              (re.compile(r'github_pat_[0-9a-zA-Z_]{82}'), 'GitHub Fine-grained PAT'),
-              (re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH |)PRIVATE KEY-----'), 'Private Key Header'),
-          ]
-
-          tracked_files = subprocess.check_output(['git', 'ls-files'], text=True).splitlines()
-          violations = []
-
-          for file_path in tracked_files:
-              try:
-                  with open(file_path, 'r', encoding='utf-8', errors='ignore') as fp:
-                      for line_no, line in enumerate(fp, start=1):
-                          for pattern, label in SECRET_PATTERNS:
-                              if pattern.search(line):
-                                  violations.append((file_path, line_no, label))
-              except Exception:
-                  pass
-
-          if violations:
-              print(f"[SECURITY ALERT] {len(violations)} secret pattern(s) detected in tracked repository files:")
-              for fpath, lno, label in violations:
-                  print(f"  - {fpath}:{lno} [{label}]")
-              sys.exit(1)
-
-          print(f"[PASS] 0 secret patterns detected across {len(tracked_files)} tracked repository files.")
-          EOF
+      - name: Run Gitleaks Secret & Credential Scan
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

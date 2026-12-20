@@ -8,10 +8,10 @@ version = "2.3.0"
 description = "Benchmark suite and interactive cockpit for NVIDIA BioNeMo & NIM microservices (ESM-2, DiffDock, MolMIM, ESMFold)."
 readme = "README.md"
 authors = [
-  { name = "Jorwal", email = "contact@jorwal.dev" },
+  { name = "Aarav Jorwal", email = "contact@jorwal.dev" },
   { name = "Jorwalzzz", email = "jorwalzzz@users.noreply.github.com" }
 ]
-license = { text = "AGPL-3.0-only" }
+license = "AGPL-3.0-only"
 requires-python = ">=3.12"
 classifiers = [
   "Development Status :: 5 - Production/Stable",
@@ -64,7 +64,10 @@ dev = [
   "tqdm>=4.66.0",
   "ruff>=0.4.0",
   "bandit>=1.7.5",
-  "pip-audit>=2.6.0"
+  "pip-audit>=2.6.0",
+  "build>=1.2.0",
+  "setuptools>=84.1.0",
+  "wheel>=0.45.0"
 ]
 cpu = [
   "torch>=2.0.0",
@@ -89,9 +92,9 @@ Issues = "https://github.com/Jorwalzzz/jorwal-labs/issues"
 "Trademark Policy" = "https://github.com/Jorwalzzz/jorwal-labs/blob/main/TRADEMARK.md"
 
 [project.scripts]
-jorwal = "serve_cockpit:main"
-jorwal-nim = "serve_cockpit:main"
-bionemo-benchmark = "run_benchmark:main"
+jorwal = "bionemo_benchmark.cli.serve:main"
+jorwal-nim = "bionemo_benchmark.cli.serve:main"
+bionemo-benchmark = "bionemo_benchmark.cli.benchmark:main"
 bionemo-mcp = "bionemo_benchmark.mcp.server:main"
 
 [tool.pytest.ini_options]

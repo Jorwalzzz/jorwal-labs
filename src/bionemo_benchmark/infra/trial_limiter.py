@@ -20,10 +20,13 @@ import logging
 import os
 import secrets
 import sqlite3
+import tempfile
 import threading
 import time
 from pathlib import Path
 from typing import Any
+
+from bionemo_benchmark.infra.owner_security import apply_strict_file_acls
 
 logger = logging.getLogger("TrialLimiter")
 
@@ -33,17 +36,30 @@ BASE_DIR = os.path.dirname(
 DATA_DIR = os.path.join(BASE_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
+
+def _safe_env_int(name: str, default: int, min_val: int = 1) -> int:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        val = int(raw.strip())
+    except (ValueError, TypeError):
+        logger.warning("Invalid integer for %s=%r; using default %d", name, raw, default)
+        return default
+    return max(min_val, val)
+
+
 LEDGER_PATH = os.environ.get(
     "TRIAL_LEDGER_PATH", os.path.join(DATA_DIR, "trial_ledger.json")
 )
 SECRET_KEY_PATH = os.path.join(DATA_DIR, ".trial_secret")
 MIN_SECRET_BYTES = 32
-MAX_TRIAL_RUNS = int(os.environ.get("MAX_TRIAL_RUNS", "2"))
-MAX_SUBNET_RUNS = int(os.environ.get("MAX_SUBNET_RUNS", "4"))
-MAX_GLOBAL_DAILY_RUNS = int(os.environ.get("MAX_GLOBAL_DAILY_RUNS", "25"))
+MAX_TRIAL_RUNS = _safe_env_int("MAX_TRIAL_RUNS", 2)
+MAX_SUBNET_RUNS = _safe_env_int("MAX_SUBNET_RUNS", 4)
+MAX_GLOBAL_DAILY_RUNS = _safe_env_int("MAX_GLOBAL_DAILY_RUNS", 25)
 
-MAX_TARGET_CHARS = int(os.environ.get("MAX_TARGET_CHARS", "1500"))
-MAX_POCKET_RESIDUES = int(os.environ.get("MAX_POCKET_RESIDUES", "30"))
+MAX_TARGET_CHARS = _safe_env_int("MAX_TARGET_CHARS", 1500)
+MAX_POCKET_RESIDUES = _safe_env_int("MAX_POCKET_RESIDUES", 30)
 
 BLOCKED_USER_AGENTS = (
     "curl",
@@ -75,14 +91,24 @@ def parse_trusted_proxy_cidrs() -> list[ipaddress.IPv4Network | ipaddress.IPv6Ne
     return networks
 
 
+def _normalize_ip_addr(ip_str: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    clean = (ip_str or "").strip().split("%", 1)[0]
+    try:
+        addr = ipaddress.ip_address(clean)
+    except ValueError:
+        return None
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        return addr.ipv4_mapped
+    return addr
+
+
 def _ip_in_networks(
     ip_str: str, networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network]
 ) -> bool:
     if not networks:
         return False
-    try:
-        addr = ipaddress.ip_address(ip_str.strip())
-    except ValueError:
+    addr = _normalize_ip_addr(ip_str)
+    if addr is None:
         return False
     return any(addr in net for net in networks)
 
@@ -94,15 +120,17 @@ def extract_client_ip(peer_ip: str | None, forwarded_for: str | None = None) -> 
     the rightmost valid hop outside TRUSTED_PROXY_CIDRS (never trusting leftmost spoofed hops).
     """
     clean_peer = (peer_ip or "127.0.0.1").strip() or "127.0.0.1"
+    norm_peer = _normalize_ip_addr(clean_peer)
+    if norm_peer is not None:
+        clean_peer = str(norm_peer)
     trusted = parse_trusted_proxy_cidrs()
     if not trusted or not _ip_in_networks(clean_peer, trusted) or not forwarded_for:
         return clean_peer
 
     hops = [h.strip() for h in forwarded_for.split(",") if h.strip()]
     for hop in reversed(hops):
-        try:
-            addr = ipaddress.ip_address(hop)
-        except ValueError:
+        addr = _normalize_ip_addr(hop)
+        if addr is None:
             return clean_peer
         if not any(addr in net for net in trusted):
             return str(addr)
@@ -124,7 +152,8 @@ def _get_or_create_secret_key(data_dir: str | None = None) -> bytes:
         return raw
 
     target_file = os.path.join(data_dir, ".trial_secret") if data_dir else SECRET_KEY_PATH
-    os.makedirs(os.path.dirname(target_file), exist_ok=True)
+    target_dir = os.path.dirname(target_file)
+    os.makedirs(target_dir, exist_ok=True)
     if os.path.exists(target_file):
         with open(target_file, "rb") as f:
             key = f.read()
@@ -135,13 +164,16 @@ def _get_or_create_secret_key(data_dir: str | None = None) -> bytes:
         return key
 
     key = secrets.token_bytes(MIN_SECRET_BYTES)
-    tmp_path = f"{target_file}.tmp.{os.getpid()}"
-    with open(tmp_path, "wb") as f:
-        f.write(key)
-    os.replace(tmp_path, target_file)
-    if os.name != "nt":
+    fd, tmp_path = tempfile.mkstemp(prefix=".trial_secret.", dir=target_dir)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(key)
+        os.replace(tmp_path, target_file)
+    except Exception:
         with contextlib.suppress(OSError):
-            os.chmod(target_file, 0o600)
+            os.unlink(tmp_path)
+        raise
+    apply_strict_file_acls(Path(target_file))
     return key
 
 
@@ -253,7 +285,8 @@ class TrialLimiter:
                 )
                 conn.execute("COMMIT")
             except Exception:
-                conn.execute("ROLLBACK")
+                with contextlib.suppress(sqlite3.Error):
+                    conn.execute("ROLLBACK")
                 raise
             finally:
                 conn.close()
@@ -383,18 +416,19 @@ class TrialLimiter:
     @staticmethod
     def normalize_ip(ip_str: str) -> tuple[str, str]:
         """Normalize IPv4/IPv6 address and compute /24 or /48 subnet key."""
-        ip_str = ip_str.strip()
-        if ip_str in ("127.0.0.1", "::1", "localhost", "testclient"):
+        ip_clean = (ip_str or "").strip().split("%", 1)[0]
+        if ip_clean.lower() in ("127.0.0.1", "::1", "localhost"):
             return "127.0.0.1", "127.0.0.1/32"
-        try:
-            obj = ipaddress.ip_address(ip_str)
-            if obj.version == 4:
-                net = ipaddress.ip_network(f"{ip_str}/24", strict=False)
-                return str(obj), str(net)
-            net = ipaddress.ip_network(f"{ip_str}/48", strict=False)
-            return str(obj), str(net)
-        except ValueError:
-            return ip_str, ip_str
+        addr = _normalize_ip_addr(ip_clean)
+        if addr is None:
+            return ip_clean, ip_clean
+        if addr.is_loopback:
+            return "127.0.0.1", "127.0.0.1/32"
+        if addr.version == 4:
+            net = ipaddress.ip_network(f"{addr}/24", strict=False)
+            return str(addr), str(net)
+        net = ipaddress.ip_network(f"{addr}/48", strict=False)
+        return str(addr), str(net)
 
     @staticmethod
     def compute_composite_fingerprint(
@@ -677,16 +711,28 @@ class TrialLimiter:
         }
 
     def reset_caller(self, session_id: str, fp_hash: str, ip_str: str) -> None:
-        """Reset usage for a specific caller."""
+        """Reset usage for a specific caller without wiping other callers on the same subnet."""
         norm_ip, subnet = self.normalize_ip(ip_str)
         with self._lock:
             conn = self._connect()
             try:
                 conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT runs FROM trial_ips WHERE ip_str = ?", (norm_ip,)
+                ).fetchone()
+                ip_runs = int(row["runs"]) if row else 0
                 conn.execute("DELETE FROM trial_ips WHERE ip_str IN (?, ?)", (norm_ip, ip_str))
                 conn.execute("DELETE FROM trial_sessions WHERE session_id = ?", (session_id,))
                 conn.execute("DELETE FROM trial_fingerprints WHERE fp_hash = ?", (fp_hash,))
-                conn.execute("DELETE FROM trial_subnets WHERE subnet = ?", (subnet,))
+                if ip_runs > 0:
+                    conn.execute(
+                        "UPDATE trial_subnets SET runs = MAX(0, runs - ?) WHERE subnet = ?",
+                        (ip_runs, subnet),
+                    )
+                    conn.execute(
+                        "DELETE FROM trial_subnets WHERE subnet = ? AND runs <= 0",
+                        (subnet,),
+                    )
                 conn.execute("COMMIT")
             except Exception:
                 with contextlib.suppress(sqlite3.Error):
@@ -701,15 +747,15 @@ class TrialLimiter:
             conn = self._connect()
             try:
                 conn.execute("BEGIN IMMEDIATE")
-                for table in (
-                    "daily_usage",
-                    "trial_sessions",
-                    "trial_fingerprints",
-                    "trial_ips",
-                    "trial_subnets",
-                    "trial_history",
+                for stmt in (
+                    "DELETE FROM daily_usage",
+                    "DELETE FROM trial_sessions",
+                    "DELETE FROM trial_fingerprints",
+                    "DELETE FROM trial_ips",
+                    "DELETE FROM trial_subnets",
+                    "DELETE FROM trial_history",
                 ):
-                    conn.execute(f"DELETE FROM {table}")  # nosec B608
+                    conn.execute(stmt)
                 conn.execute("COMMIT")
             except Exception:
                 with contextlib.suppress(sqlite3.Error):

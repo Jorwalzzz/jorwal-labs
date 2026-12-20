@@ -11,7 +11,14 @@ from bionemo_benchmark.infra.auth_manager import AuthManager
 
 
 @pytest.fixture
-def auth_mgr():
+def demo_evaluator_password(monkeypatch: pytest.MonkeyPatch) -> str:
+    pw = "HermeticDemoEvalPass2026!"
+    monkeypatch.setenv("DEMO_EVALUATOR_PASSWORD", pw)
+    return pw
+
+
+@pytest.fixture
+def auth_mgr(demo_evaluator_password: str):
     with tempfile.TemporaryDirectory() as tmpdir:
         ledger = os.path.join(tmpdir, "test_auth.json")
         feedback = os.path.join(tmpdir, "test_feedback.json")
@@ -20,9 +27,13 @@ def auth_mgr():
 
 
 class TestAuthManager:
-    def test_default_evaluator_account_exists(self, auth_mgr):
-        """Default evaluator account is auto-provisioned."""
-        ok, res, _msg = auth_mgr.authenticate_user("evaluator@bionemo.org", "DemoResearcher2026!")
+    def test_default_evaluator_account_exists(self, auth_mgr, demo_evaluator_password):
+        """Default evaluator account is provisioned from DEMO_EVALUATOR_PASSWORD/ephemeral secret."""
+        ok_demo, res_demo, _ = auth_mgr.authenticate_demo_evaluator()
+        assert ok_demo is True
+        assert res_demo["email"] == "evaluator@bionemo.org"
+
+        ok, res, _msg = auth_mgr.authenticate_user("evaluator@bionemo.org", demo_evaluator_password)
         assert ok is True
         assert res["email"] == "evaluator@bionemo.org"
         assert res["quota"]["daily_limit"] == 5
@@ -128,7 +139,7 @@ class TestAuthManager:
 
 
 def test_api_auth_and_feedback_flow():
-    """Verify end-to-end FastAPI routes for auth and feedback."""
+    """Verify end-to-end FastAPI routes for cookie-based auth and feedback."""
     from starlette.testclient import TestClient
 
     from serve_cockpit import app
@@ -150,36 +161,34 @@ def test_api_auth_and_feedback_flow():
     )
     assert unauth_fb.status_code == 401
 
-    # 3. Demo evaluator login
+    # 3. Demo evaluator login authenticates via HttpOnly cookie (no raw bearer token in JSON)
     login_resp = client.post("/api/auth/demo-login", headers={"X-BioNeMo-CSRF": "1"})
     assert login_resp.status_code == 200
     login_data = login_resp.json()
     assert login_data["success"] is True
-    assert "token" in login_data
-    token = login_data["token"]
+    assert "token" not in login_data
+    assert "bionemo_auth_token" in login_resp.cookies
     assert login_data["user"]["email"] == "evaluator@bionemo.org"
 
-    headers = {"Authorization": f"Bearer {token}"}
-
-    # 4. Authenticated me
-    me_resp = client.get("/api/auth/me", headers=headers)
+    # 4. Authenticated me via HttpOnly cookie
+    me_resp = client.get("/api/auth/me")
     assert me_resp.status_code == 200
     me_data = me_resp.json()
     assert me_data["authenticated"] is True
     assert me_data["user"]["email"] == "evaluator@bionemo.org"
     assert me_data["quota"]["runs_remaining"] <= 5
 
-    # 5. Authenticated feedback submission succeeds
+    # 5. Authenticated feedback submission succeeds via cookie
     auth_fb = client.post(
         "/api/feedback",
-        headers=headers,
+        headers={"X-BioNeMo-CSRF": "1"},
         json={"rating": 5, "category": "Lead Candidates", "comments": "Excellent docking poses.", "target_name": "KRAS G12D"},
     )
     assert auth_fb.status_code == 200
     assert auth_fb.json()["success"] is True
 
     # 6. Retrieve feedback history
-    fb_list = client.get("/api/feedback", headers=headers)
+    fb_list = client.get("/api/feedback")
     assert fb_list.status_code == 200
     items = fb_list.json()["feedback"]
     assert len(items) >= 1
@@ -188,6 +197,9 @@ def test_api_auth_and_feedback_flow():
     # 7. Logout clears session
     logout_resp = client.post("/api/auth/logout", headers={"X-BioNeMo-CSRF": "1"})
     assert logout_resp.status_code == 200
+    me_after_logout = client.get("/api/auth/me")
+    assert me_after_logout.status_code == 200
+    assert me_after_logout.json()["authenticated"] is False
 
 
 def test_email_validation_rules():
@@ -402,8 +414,9 @@ def test_api_quota_enforcement_and_refund_on_upstream_5xx(monkeypatch):
         json={"email": "quota_tester@mit.edu", "password": "StrongPassword123!"},
     )
     assert reg.status_code == 200
-    token = reg.json()["token"]
-    hdrs = {"Authorization": f"Bearer {token}", "X-BioNeMo-CSRF": "1"}
+    assert "token" not in reg.json()
+    assert "bionemo_auth_token" in reg.cookies
+    hdrs = {"X-BioNeMo-CSRF": "1"}
 
     # Simulate upstream 5xx / runtime error inside orchestrator -> reservation MUST refund cleanly
     class FailingOrchestrator:
@@ -419,7 +432,7 @@ def test_api_quota_enforcement_and_refund_on_upstream_5xx(monkeypatch):
         assert failed.status_code == 500
 
     # Verify quota was refunded (still 5 runs remaining)
-    me_after_fail = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    me_after_fail = client.get("/api/auth/me")
     assert me_after_fail.status_code == 200
     assert me_after_fail.json()["quota"]["runs_remaining"] == 5
 
@@ -431,5 +444,50 @@ def test_api_quota_enforcement_and_refund_on_upstream_5xx(monkeypatch):
     blocked = client.post("/api/run?target=KRAS+G12D&candidates=2", headers=hdrs)
     assert blocked.status_code == 429
     assert blocked.json()["error"] == "DAILY_QUOTA_EXCEEDED"
+
+
+def test_shared_demo_logout_isolation_and_auth_hardening(auth_mgr):
+    """Verify token-level revocation isolates demo sessions, password policy, IP+account lockout, and rating=0 clamping."""
+    ok1, d1, _ = auth_mgr.authenticate_demo_evaluator()
+    ok2, d2, _ = auth_mgr.authenticate_demo_evaluator()
+    assert ok1 and ok2
+    tok1, tok2 = d1["token"], d2["token"]
+    assert tok1 != tok2
+
+    # Revoking one demo evaluator session must not kick out the other session
+    assert auth_mgr.revoke_token(tok1) is True
+    assert auth_mgr.verify_token(tok1) is None
+    assert auth_mgr.verify_token(tok2) == "evaluator-demo-001"
+    # Double revocation returns False cleanly
+    assert auth_mgr.revoke_token(tok1) is False
+
+    # change_password enforces >= 8 chars and alpha+digit
+    ok_reg, user, _ = auth_mgr.register_user("pwpolicy@stanford.edu", "StrongPass123!")
+    assert ok_reg is True
+    uid = user["user_id"]
+    assert auth_mgr.change_password(uid, "short1") is False
+    assert auth_mgr.change_password(uid, "onlyletters") is False
+    assert auth_mgr.change_password(uid, "12345678") is False
+    assert auth_mgr.change_password(uid, "ValidNewPass99!") is True
+
+    # IP+account throttling prevents one attacker IP from globally locking out another IP
+    for _ in range(5):
+        auth_mgr.authenticate_user("pwpolicy@stanford.edu", "Wrong!", client_ip="203.0.113.10")
+    ok_att, _, msg_att = auth_mgr.authenticate_user(
+        "pwpolicy@stanford.edu", "ValidNewPass99!", client_ip="203.0.113.10"
+    )
+    assert ok_att is False
+    assert "temporarily locked" in msg_att.lower()
+    ok_legit, _, _ = auth_mgr.authenticate_user(
+        "pwpolicy@stanford.edu", "ValidNewPass99!", client_ip="198.51.100.20"
+    )
+    assert ok_legit is True
+
+    # rating=0 must clamp to 1 (not default to 5)
+    fb_ok, fb_entry, _ = auth_mgr.submit_feedback(
+        user_id=uid, category="General", rating=0, comments="Low rating edge case"
+    )
+    assert fb_ok is True
+    assert fb_entry["rating"] == 1
 
 
