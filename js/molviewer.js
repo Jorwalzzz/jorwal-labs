@@ -378,7 +378,12 @@ export function resetCamera() {
 }
 
 function getThemeCanvasColor() {
-  return document.documentElement.getAttribute('data-theme') === 'light' ? '#F1F5F9' : '#05070A';
+  // #pose-lab sits inside .band-inkroom, so match inkroom ground in both global themes
+  const inInkroom = Boolean(document.getElementById('pose-lab')?.closest('.band-inkroom'));
+  if (inInkroom) {
+    return '#181B19';
+  }
+  return document.documentElement.getAttribute('data-theme') === 'light' ? '#F1F5F9' : '#141615';
 }
 
 function loseCanvasWebGLContext(canvas) {

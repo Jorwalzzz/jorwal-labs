@@ -157,22 +157,39 @@ import { escapeHtml } from './shared/dom-utils.js';
    * Render Custom Retina SVG Pareto Scatter Plot
    */
   function renderParetoScatter(container, candidates) {
-    if (!container || !candidates || candidates.length === 0) return;
+    if (!container) return;
+    if (!Array.isArray(candidates) || candidates.length === 0) {
+      container.innerHTML = `<div class="text-mono-meta" style="padding:2rem;text-align:center;">No candidates loaded for Pareto analysis.</div>`;
+      return;
+    }
 
-    const width = 480;
-    const height = 360;
-    const padding = { top: 30, right: 30, bottom: 50, left: 60 };
+    const validCandidates = candidates.filter(c => Number.isFinite(c?.affinity) && Number.isFinite(c?.qed));
+    if (validCandidates.length === 0) {
+      container.innerHTML = `<div class="text-mono-meta" style="padding:2rem;text-align:center;">No finite affinity/QED coordinates available.</div>`;
+      return;
+    }
+
+    const width = 560;
+    const height = 340;
+    const padding = { top: 28, right: 32, bottom: 50, left: 60 };
     const plotW = width - padding.left - padding.right;
     const plotH = height - padding.top - padding.bottom;
 
-    // Extents
-    const affinities = candidates.map(c => c.affinity);
-    const qeds = candidates.map(c => c.qed);
+    // Extents computed iteratively (avoids call-stack overflow on large datasets)
+    let rawMinAff = Infinity;
+    let rawMaxAff = -Infinity;
+    let rawMinQed = Infinity;
+    let rawMaxQed = -Infinity;
+    for (const c of validCandidates) {
+      if (c.affinity < rawMinAff) rawMinAff = c.affinity;
+      if (c.affinity > rawMaxAff) rawMaxAff = c.affinity;
+      if (c.qed < rawMinQed) rawMinQed = c.qed;
+      if (c.qed > rawMaxQed) rawMaxQed = c.qed;
+    }
 
-    const minAffinity = Math.min(-5.2, Math.min(...affinities) - 0.2);
-    const maxAffinity = Math.max(-3.5, Math.max(...affinities) + 0.2);
-    const minQed = Math.max(0, Math.min(0.15, Math.min(...qeds) - 0.05));
-    const rawMaxQed = Math.max(...qeds);
+    const minAffinity = Math.min(-5.2, rawMinAff - 0.2);
+    const maxAffinity = Math.max(-3.5, rawMaxAff + 0.2);
+    const minQed = Math.max(0, Math.min(0.15, rawMinQed - 0.05));
     const maxQed = rawMaxQed <= 1.0
       ? Math.min(1.05, Math.max(0.60, rawMaxQed + 0.05))
       : rawMaxQed + 0.05;
@@ -190,7 +207,7 @@ import { escapeHtml } from './shared/dom-utils.js';
     }
 
     // Sort Pareto points to form curve
-    const paretoPoints = candidates.filter(c => c.isPareto).sort((a, b) => a.affinity - b.affinity);
+    const paretoPoints = validCandidates.filter(c => c.isPareto).sort((a, b) => a.affinity - b.affinity);
 
     let curvePath = '';
     if (paretoPoints.length > 1) {
@@ -246,35 +263,86 @@ import { escapeHtml } from './shared/dom-utils.js';
       svgHtml += `<path d="${curvePath}" class="pareto-curve" />`;
     }
 
-    // Points
+    // Points with collision-free label placement (unified mineral circles: filled forest Pareto vs hollow ink dominated)
     svgHtml += `<g class="points-group">`;
-    candidates.forEach(c => {
+    const placedBoxes = [];
+    const candidateOffsets = [
+      { dx: 10, dy: -8, anchor: 'start' },
+      { dx: 10, dy: 14, anchor: 'start' },
+      { dx: -10, dy: -8, anchor: 'end' },
+      { dx: -10, dy: 14, anchor: 'end' },
+      { dx: 12, dy: -22, anchor: 'start' },
+      { dx: 12, dy: 28, anchor: 'start' },
+      { dx: -12, dy: -22, anchor: 'end' },
+      { dx: -12, dy: 28, anchor: 'end' },
+      { dx: 0, dy: -20, anchor: 'middle' },
+      { dx: 0, dy: 26, anchor: 'middle' }
+    ];
+
+    const maxLabels = 40;
+    let labelCount = 0;
+
+    validCandidates.forEach(c => {
       const cx = scaleX(c.affinity);
       const cy = scaleY(c.qed);
-      // Scale radius by SAScore: 7.7 -> ~6px, 4.8 -> ~8px
-      const r = Math.max(5, Math.min(9, 14 - c.sascore));
-      const color = c.isPareto ? 'var(--color-signal-green)' : '#F59E0B';
+      const sa = Number.isFinite(c.sascore) ? c.sascore : 7.5;
+      const r = Math.max(5.5, Math.min(8.5, 13.5 - sa));
       const isHovered = hoveredCandidateId === c.id;
+      const textColor = c.isPareto ? 'var(--color-signal-green)' : 'var(--color-ink-secondary)';
 
       const safeId = escapeHtml(c.id);
       const safeLabel = escapeHtml(`${c.id}: ${c.affinity} kcal/mol, QED ${c.qed}`);
-      const cleanShortId = escapeHtml(c.id.replace('NIM-LEAD-', ''));
+      const shortText = String(c.id || '').replace('NIM-LEAD-', '');
+      const cleanShortId = escapeHtml(shortText);
+
+      let labelHtml = '';
+      if (c.isPareto || isHovered || labelCount < maxLabels) {
+        labelCount += 1;
+        const estW = Math.max(36, shortText.length * 6.2 + 4);
+        const estH = 13;
+        let chosen = candidateOffsets[0];
+        for (const off of candidateOffsets) {
+          const tx = cx + off.dx;
+          const ty = cy + off.dy;
+          const left = off.anchor === 'end' ? tx - estW : (off.anchor === 'middle' ? tx - estW / 2 : tx);
+          const right = left + estW;
+          const top = ty - estH + 2;
+          const bottom = ty + 2;
+          const outOfBounds = left < padding.left + 2 || right > width - padding.right - 2 || top < padding.top + 2 || bottom > height - padding.bottom - 2;
+          const collides = placedBoxes.some(b => !(right + 3 < b.left || left - 3 > b.right || bottom + 2 < b.top || top - 2 > b.bottom));
+          if (!outOfBounds && !collides) {
+            chosen = off;
+            break;
+          }
+        }
+        const rawLx = cx + chosen.dx;
+        const rawLy = cy + chosen.dy;
+        const lx = Math.max(padding.left + 6, Math.min(width - padding.right - 6, rawLx));
+        const ly = Math.max(padding.top + 12, Math.min(height - padding.bottom - 6, rawLy));
+        const bLeft = chosen.anchor === 'end' ? lx - estW : (chosen.anchor === 'middle' ? lx - estW / 2 : lx);
+        placedBoxes.push({ left: bLeft, right: bLeft + estW, top: ly - estH + 2, bottom: ly + 2 });
+
+        const dist = Math.hypot(lx - cx, ly - cy);
+        const targetLy = chosen.anchor === 'middle' && ly < cy ? ly + 3 : ly - 4;
+        const leaderHtml = dist > 18
+          ? `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${targetLy.toFixed(1)}" stroke="var(--border-hairline-bright)" stroke-width="1" stroke-dasharray="2 2" />`
+          : '';
+
+        labelHtml = `${leaderHtml}<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-family="var(--font-mono)" font-size="9.5" text-anchor="${chosen.anchor}" fill="${textColor}" font-weight="${c.isPareto ? '600' : '400'}">${cleanShortId}</text>`;
+      }
 
       svgHtml += `
         <circle
           cx="${cx.toFixed(1)}"
           cy="${cy.toFixed(1)}"
           r="${isHovered ? 9 : r}"
-          fill="${color}"
-          class="pareto-point ${isHovered ? 'highlighted' : ''}"
+          class="pareto-point ${c.isPareto ? 'pareto-optimal' : 'pareto-dominated'} ${isHovered ? 'highlighted' : ''}"
           data-id="${safeId}"
           tabindex="0"
           role="button"
           aria-label="${safeLabel}"
         />
-        <text x="${(cx + 8).toFixed(1)}" y="${(cy - 6).toFixed(1)}" font-family="var(--font-mono)" font-size="9" fill="${color}" font-weight="${c.isPareto ? '700' : '400'}">
-          ${cleanShortId}
-        </text>
+        ${labelHtml}
       `;
     });
     svgHtml += `</g></svg>`;
@@ -308,12 +376,12 @@ import { escapeHtml } from './shared/dom-utils.js';
     candidates.forEach(c => {
       const isHovered = hoveredCandidateId === c.id;
       const paretoBadge = c.isPareto
-        ? `<span class="badge-measured" style="font-weight:700;">★ PARETO</span>`
+        ? `<span class="badge-measured" style="font-weight:600;">Pareto</span>`
         : `<span style="font-family:var(--font-mono);font-size:0.75rem;color:var(--color-ink-muted);">Standard</span>`;
 
       const ro5Badge = c.ro5Violations === 0
         ? `<span style="color:var(--color-signal-green);font-weight:600;">Pass (0)</span>`
-        : `<span style="color:#F59E0B;font-weight:600;">${c.ro5Violations} Alerts</span>`;
+        : `<span style="color:var(--color-amber-warn);font-weight:600;">${c.ro5Violations} Alerts</span>`;
 
       const safeId = escapeHtml(c.id);
       const safeSmiles = escapeHtml(c.smiles);
@@ -331,8 +399,8 @@ import { escapeHtml } from './shared/dom-utils.js';
           <td class="lead-score-cell" style="color:var(--color-signal-green);">
             ${c.affinity.toFixed(2)}
           </td>
-          <td class="lead-score-cell" style="color:#5CE1FF;">
-            ${c.mmgbsa ? c.mmgbsa.toFixed(2) : '-'}
+          <td class="lead-score-cell" style="color:var(--color-cold-cyan);">
+            ${Number.isFinite(c.mmgbsa) ? c.mmgbsa.toFixed(2) : '-'}
           </td>
           <td class="lead-score-cell">
             ${c.qed.toFixed(3)}
@@ -385,7 +453,7 @@ import { escapeHtml } from './shared/dom-utils.js';
     if (!statusEl) return;
     statusEl.classList.remove('hidden');
     statusEl.style.color =
-      level === 'error' ? '#EF4444' : level === 'warn' ? '#F59E0B' : 'var(--color-signal-green)';
+      level === 'error' ? 'var(--color-crimson-fail)' : level === 'warn' ? 'var(--color-amber-warn)' : 'var(--color-signal-green)';
     statusEl.textContent = message;
   }
 
