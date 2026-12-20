@@ -21,6 +21,7 @@ export const TOUR_STEPS = [
         select.value = '7RPZ';
         updateTargetInfo();
       }
+      showToast('Loaded KRAS G12D (PDB: 7RPZ).');
       runDiscovery();
     }
   },

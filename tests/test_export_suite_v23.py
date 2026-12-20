@@ -201,9 +201,10 @@ def test_playwright_all_six_export_formats_round_trip(
             [sdf_pose_1, sdf_pose_2],
         )
 
-        # 1. JSON
+        # 1. JSON (on Benchmarks & Exports tab)
+        page.locator("#studioTabBenchmarks").click()
         with page.expect_download() as dl_json:
-            page.locator('[data-action="export-run-json"]').click()
+            page.locator('#exportsLeadActions [data-action="export-run-json"]').click()
         json_path = tmp_path / dl_json.value.suggested_filename
         dl_json.value.save_as(json_path)
         parsed_json = json.loads(json_path.read_text(encoding="utf-8"))
@@ -250,7 +251,8 @@ def test_playwright_all_six_export_formats_round_trip(
         dl_md.value.save_as(md_path)
         md_text = md_path.read_text(encoding="utf-8")
         assert "## 1. Executive KPIs" in md_text
-        assert "## 6. License & Legal Attribution" in md_text
+        assert "## 6. Live NIM Telemetry & Provenance" in md_text
+        assert "## 7. License & Legal Attribution" in md_text
 
         # 6. Static Printable HTML Dossier (no <script>, no on*=)
         with page.expect_download() as dl_html:
@@ -262,7 +264,8 @@ def test_playwright_all_six_export_formats_round_trip(
         assert not re.search(r"\son[a-z]+\s*=", html_text, re.I)
         assert "@media print" in html_text
 
-        # 7. Static OT-2 .py parsed via ast.parse
+        # 7. Static OT-2 .py parsed via ast.parse (on Chem Lab & Synthesis tab)
+        page.locator("#studioTabChemlab").click()
         page.locator('[data-action="robot-protocol"]').click()
         with page.expect_download() as dl_py:
             page.locator('[data-action="download-ot2-py"]').click()

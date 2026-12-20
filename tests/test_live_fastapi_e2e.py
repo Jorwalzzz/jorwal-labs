@@ -140,7 +140,8 @@ def test_live_fastapi_cockpit_e2e(tmp_path: Path, browser: Any) -> None:
         run_id = page.evaluate("() => window.state?.runId || window.activeRunResult?.runId || ''")
         assert run_id, "Expected live discovery run to populate runId"
 
-        # 2. Verify POST ./api/molecule/svg renders as blob: <img> with zero CSP errors
+        # 2. Verify POST ./api/molecule/svg renders as blob: <img> with zero CSP errors (in Chem Lab tab)
+        page.locator("#studioTabChemlab").click()
         page.locator("#workbenchSmilesInput").fill("CC(=O)Nc1ccc(O)cc1")
         page.locator("#workbenchSmilesInput").dispatch_event("input")
         page.wait_for_function(
