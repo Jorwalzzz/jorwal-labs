@@ -98,6 +98,7 @@ class TestPureASGIStreamingAndChunkedCap:
     def test_sse_stream_delivers_events_incrementally_and_refunds_on_failure(
         self, monkeypatch: pytest.MonkeyPatch
     ):
+        monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "true")
         async def _stream_ok():
             transport = httpx.ASGITransport(app=app)
             async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as ac:

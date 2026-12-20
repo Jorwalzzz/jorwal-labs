@@ -228,8 +228,9 @@ def test_resistance_escape_engine_scan():
     assert len(scan.evolved_lead_smiles) > 5
 
 
-def test_api_resistance_evolve_endpoint(client):
+def test_api_resistance_evolve_endpoint(client, monkeypatch):
     """Verify POST /api/resistance/evolve endpoint handles requests cleanly."""
+    monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "true")
     resp = client.post(
         "/api/resistance/evolve",
         json={

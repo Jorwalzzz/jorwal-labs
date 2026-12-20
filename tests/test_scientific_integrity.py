@@ -34,7 +34,8 @@ def client():
 class TestBackendProvenanceContract:
     """Verifies that the FastAPI discovery endpoint adheres to the scientific provenance contract."""
 
-    def test_run_endpoint_returns_provenance_object(self, client):
+    def test_run_endpoint_returns_provenance_object(self, client, monkeypatch):
+        monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "true")
         res = client.post("/api/run?target=KRAS+G12D&candidates=3", headers={"X-BioNeMo-CSRF": "1"})
         assert res.status_code == 200, f"Expected 200, got {res.status_code}: {res.text}"
         data = res.json()
@@ -63,7 +64,8 @@ class TestBackendProvenanceContract:
         assert "timestamp_utc" in prov
         assert "T" in prov["timestamp_utc"]
 
-    def test_leads_are_stamped_with_provenance_and_simulation_flags(self, client):
+    def test_leads_are_stamped_with_provenance_and_simulation_flags(self, client, monkeypatch):
+        monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "true")
         res = client.post("/api/run?target=KRAS+G12D&candidates=3", headers={"X-BioNeMo-CSRF": "1"})
         assert res.status_code == 200
         data = res.json()

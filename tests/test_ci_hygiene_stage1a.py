@@ -92,7 +92,8 @@ def test_dockerfile_and_blueprint_ports_aligned_to_8000():
     assert "PORT=8000" in blueprint_compose
 
 
-def test_pytest_isolation_redirects_results_and_data_writes():
+def test_pytest_isolation_redirects_results_and_data_writes(monkeypatch):
+    monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "true")
     import bionemo_benchmark.infra.auth_manager as auth_manager_mod
     import bionemo_benchmark.infra.trial_limiter as trial_limiter_mod
     import bionemo_benchmark.server.routes_campaign as routes_campaign_mod

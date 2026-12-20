@@ -1,0 +1,18 @@
+title = "BIONEMO Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic placeholder unit-test literals inside tests/ only (never real credentials)"
+condition = "AND"
+paths = [
+  '''^tests/test_pipeline\.py$''',
+  '''^tests/test_client_strict_and_latency\.py$''',
+  '''^tests/test_security_stage1b\.py$''',
+]
+regexes = [
+  '''nvapi-test-key-1234567890''',
+  '''ts_123456789''',
+  '''abcdef0123456789''',
+]
