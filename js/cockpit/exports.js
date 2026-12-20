@@ -224,6 +224,16 @@ export async function downloadDossier() {
     const pv = sel.pose_validation && typeof sel.pose_validation === 'object' ? sel.pose_validation : null;
     const contacts = Array.isArray(sel.interaction_contacts) ? sel.interaction_contacts : [];
     const retroSteps = Array.isArray(ctx.retrosynthesis?.steps) ? ctx.retrosynthesis.steps : [];
+    const cp = state.activeRunResult?.council_provenance || null;
+    const resTel = state.latestResistanceData || null;
+    const telLines = [
+      cp
+        ? `- **Council provenance:** mode=${escapeMdCell(cp.mode || 'UNKNOWN')}, live_turns=${cp.live_turns ?? 0}, unverified_turns=${cp.unverified_turns ?? 0}, fallback_turns=${cp.fallback_turns ?? 0}${cp.model ? `, model=${escapeMdCell(cp.model)}` : ''}`
+        : `- **Council provenance:** N/A (offline client simulation)`,
+      resTel
+        ? `- **Resistance telemetry:** embedding_delta_metric=${escapeMdCell(resTel.embedding_delta_metric ?? 'N/A')}, scoring_method=${escapeMdCell(resTel.scoring_method || 'N/A')}, nim_request_id=${escapeMdCell(resTel.nim_request_id || 'N/A')}`
+        : `- **Resistance telemetry:** Not executed in this session.`
+    ];
 
     const md = [
       `# BioNeMo NIM Benchmark Suite — Candidate Selection Dossier`,
@@ -258,7 +268,10 @@ export async function downloadDossier() {
         ? ctx.baseline_diffs.map(d => `- **${escapeMdCell(d.lead_id)}:** ΔG ${d.original_affinity} → ${d.current_affinity} kcal/mol (ΔΔG ${d.delta_affinity}) | SMILES: \`${escapeMdCell(d.current_smiles)}\``).join('\n')
         : `- No post-run modifications from baseline.`,
       ``,
-      `## 6. License & Legal Attribution`,
+      `## 6. Live NIM Telemetry & Provenance`,
+      ...telLines,
+      ``,
+      `## 7. License & Legal Attribution`,
       `- **License:** AGPL-3.0-only`,
       `- ${ctx.legal_notice}`
     ].join('\n');
@@ -935,6 +948,21 @@ export async function runResistanceStressTest() {
 
     const mechEl = document.getElementById('resMechanismText');
     if (mechEl) mechEl.textContent = data.structural_mechanism || 'Bioisosteric latent transformation circumvents steric clash in binding pocket.';
+    const metaEl = document.getElementById('resTelemetryMeta');
+    const inlineEl = document.getElementById('resistanceInlineSummary');
+    const telText = [
+      `scoring_method: ${data.scoring_method || 'N/A'}`,
+      `embedding_delta_metric: ${data.embedding_delta_metric ?? 'N/A'}`,
+      `nim_request_id: ${data.nim_request_id || 'N/A'}`
+    ].join(' · ');
+    if (metaEl) {
+      metaEl.textContent = telText;
+      metaEl.classList.remove('hidden');
+    }
+    if (inlineEl) {
+      inlineEl.textContent = `${data.mutation_simulated || 'Resistance scan'} · ΔG ${data.original_affinity ?? '—'} → ${data.mutant_affinity ?? '—'} → ${data.evolved_affinity ?? '—'} kcal/mol · ${telText}`;
+      inlineEl.classList.remove('hidden');
+    }
     const smilesEl = document.getElementById('resEvolvedSmiles');
     if (smilesEl) smilesEl.textContent = data.evolved_smiles || '';
 
@@ -968,7 +996,10 @@ export async function runResistanceStressTest() {
       delta_recovery: deltaRec,
       structural_mechanism: `[Illustrative scripted scenario — not real resistance data] Simulated ${activeMutation} steric perturbation in ${activeTargetName} reduces pocket complementarity. Illustrative scaffold refinement models recovery across ${activeHotspots.join(', ')}.`,
       evolved_smiles: lead.smiles || targetInfo?.referenceSmiles || '',
-      verdict: 'ILLUSTRATIVE SCENARIO'
+      verdict: 'ILLUSTRATIVE SCENARIO',
+      scoring_method: 'heuristic_offline',
+      embedding_delta_metric: null,
+      nim_request_id: null
     };
     const titleEl = document.getElementById('resMutationTitle');
     if (titleEl) titleEl.textContent = state.latestResistanceData.mutation_simulated;
@@ -984,6 +1015,16 @@ export async function runResistanceStressTest() {
     if (deltaEl) deltaEl.textContent = `+${state.latestResistanceData.delta_recovery.toFixed(2)} kcal/mol`;
     const mechEl = document.getElementById('resMechanismText');
     if (mechEl) mechEl.textContent = state.latestResistanceData.structural_mechanism;
+    const metaEl = document.getElementById('resTelemetryMeta');
+    if (metaEl) {
+      metaEl.textContent = 'scoring_method: heuristic_offline · embedding_delta_metric: N/A · nim_request_id: N/A';
+      metaEl.classList.remove('hidden');
+    }
+    const inlineEl = document.getElementById('resistanceInlineSummary');
+    if (inlineEl) {
+      inlineEl.textContent = `${state.latestResistanceData.mutation_simulated} · Illustrative preview (${state.latestResistanceData.original_affinity.toFixed(2)} → ${state.latestResistanceData.mutant_affinity.toFixed(2)} → ${state.latestResistanceData.evolved_affinity.toFixed(2)} kcal/mol) · scoring_method: heuristic_offline · nim_request_id: N/A`;
+      inlineEl.classList.remove('hidden');
+    }
     const smilesEl = document.getElementById('resEvolvedSmiles');
     if (smilesEl) smilesEl.textContent = state.latestResistanceData.evolved_smiles;
     if (statusBadge) {

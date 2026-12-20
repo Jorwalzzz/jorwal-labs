@@ -534,7 +534,7 @@ export const EMPIRICAL_TARGET_LEADS = {
     },
     {
       "id": "LAPAT-NIM-04",
-      "name": "Lapatinib Fluorobenzyl Core",
+      "name": "Lapatinib Fluorobenzyl Core (analog reference; 3PP0 co-crystal is SYR127063 / CCD 03Q)",
       "smiles": "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC=C3C(=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",
       "affinity": -9.4,
       "qed": 0.179,

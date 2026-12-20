@@ -868,9 +868,35 @@ table th {
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html.theme-transitioning::view-transition-old(root),
+  html.theme-transitioning::view-transition-new(root) {
+    animation-duration: 280ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
 @media (max-width: 480px) {
   .ticker-inner {
     grid-template-columns: 1fr;
+  }
+  .nav-inner {
+    gap: 6px;
+    padding: 8px 12px;
+  }
+  .nav-brand {
+    padding-right: 8px;
+  }
+  .nav-actions {
+    gap: 5px;
+    padding-left: 2px;
+  }
+  .btn-nav-github {
+    padding: 0 7px;
+  }
+  .btn-nav-cockpit {
+    padding: 6px 10px;
+    font-size: 11px;
   }
 }
 

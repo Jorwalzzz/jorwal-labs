@@ -11,12 +11,15 @@ function getParetoThemeColors() {
   const isLight = document.documentElement.getAttribute('data-theme') === 'light';
   return {
     tick: isLight ? '#475569' : '#94A3B8',
-    grid: isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(255, 255, 255, 0.08)',
-    legend: isLight ? '#334155' : '#94A3B8',
-    tooltipBg: isLight ? '#FFFFFF' : '#111622',
-    tooltipBorder: isLight ? 'rgba(15, 23, 42, 0.18)' : 'rgba(255, 255, 255, 0.15)',
-    tooltipTitle: isLight ? '#059669' : '#10B981',
-    tooltipBody: isLight ? '#0F172A' : '#E2E8F0'
+    grid: isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.07)',
+    legend: isLight ? '#334155' : '#CBD5E1',
+    tooltipBg: isLight ? '#FFFFFF' : '#101318',
+    tooltipBorder: isLight ? '#CBD5E1' : '#333A48',
+    tooltipTitle: isLight ? '#065F46' : '#34D399',
+    tooltipBody: isLight ? '#0F172A' : '#F1F5F9',
+    paretoFill: isLight ? 'rgba(6, 95, 70, 0.85)' : 'rgba(52, 211, 153, 0.88)',
+    paretoStroke: isLight ? '#065F46' : '#34D399',
+    dominatedStroke: isLight ? 'rgba(71, 85, 105, 0.7)' : 'rgba(148, 163, 184, 0.65)'
   };
 }
 
@@ -40,6 +43,11 @@ if (typeof window !== 'undefined' && !window.__bionemoParetoThemeBound) {
         if (s.grid) s.grid.color = c.grid;
       }
     });
+    if (paretoChart.data?.datasets?.length >= 2) {
+      paretoChart.data.datasets[0].backgroundColor = c.paretoFill;
+      paretoChart.data.datasets[0].borderColor = c.paretoStroke;
+      paretoChart.data.datasets[1].borderColor = c.dominatedStroke;
+    }
     paretoChart.update('none');
   });
 }
@@ -108,22 +116,24 @@ export function renderPareto() {
     data: {
       datasets: [
         {
-          label: 'Pareto Optimal',
+          label: 'Pareto optimal',
           data: pareto.map(l => ({ x: l.affinity, y: l.qed, label: l.id })),
-          backgroundColor: 'rgba(16, 185, 129, 0.8)',
-          borderColor: '#10B981',
-          pointStyle: 'rectRot',
-          pointRadius: 7,
-          pointHoverRadius: 10,
+          backgroundColor: tc.paretoFill,
+          borderColor: tc.paretoStroke,
+          borderWidth: 1.5,
+          pointStyle: 'circle',
+          pointRadius: 6,
+          pointHoverRadius: 8,
         },
         {
           label: 'Dominated',
           data: dominated.map(l => ({ x: l.affinity, y: l.qed, label: l.id })),
-          backgroundColor: 'rgba(100, 116, 139, 0.45)',
-          borderColor: 'rgba(100, 116, 139, 0.7)',
+          backgroundColor: 'transparent',
+          borderColor: tc.dominatedStroke,
+          borderWidth: 1.5,
           pointStyle: 'circle',
-          pointRadius: 5,
-          pointHoverRadius: 7,
+          pointRadius: 4.5,
+          pointHoverRadius: 6.5,
         }
       ]
     },

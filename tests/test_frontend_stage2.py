@@ -185,7 +185,8 @@ def test_playwright_stage2_bugs_and_csp(static_site_url: str, browser: Any) -> N
         # Close first-time auto tour if launched, then verify Quickstart Step 1 selects 7RPZ (not 4OBE)
         tour_modal = page.locator("#tourCardModal")
         if not tour_modal.is_visible():
-            page.click('button[aria-label="Start quickstart guide"]')
+            page.click("#headerMenuBtn")
+            page.click('button[data-action="start-tour"]')
             page.wait_for_selector("#tourCardModal", state="visible")
         page.click("#btnTourAction")
         page.wait_for_timeout(150)
@@ -195,6 +196,7 @@ def test_playwright_stage2_bugs_and_csp(static_site_url: str, browser: Any) -> N
         assert "7RPZ" in toast_text
         page.click('button[data-action="close-tour"]')
         page.wait_for_selector("#tourCardModal", state="hidden")
+        page.wait_for_selector("#runBtn:not([disabled])", timeout=15000)
 
         # Run simulated campaign cleanly, then test workbench preset & live MW calculation
         page.select_option("#targetSelect", "7RPZ")
@@ -202,6 +204,7 @@ def test_playwright_stage2_bugs_and_csp(static_site_url: str, browser: Any) -> N
         page.dispatch_event("#candidateSlider", "input")
         page.click("#runBtn")
         page.wait_for_selector("#runBtn:not([disabled])", timeout=15000)
+        page.click("#studioTabChemlab")
         page.wait_for_selector('[data-action="load-wb-preset"][data-arg="egfr"]', state="visible")
 
         page.click('[data-action="load-wb-preset"][data-arg="egfr"]')
@@ -213,6 +216,7 @@ def test_playwright_stage2_bugs_and_csp(static_site_url: str, browser: Any) -> N
         assert 450.0 < wb_mw < 550.0, f"Expected chemical MW near Osimertinib (~499), got {wb_mw}"
 
         # Verify ESMFold tab preserves pasted amino acid sequence rather than forcing KRAS G12D
+        page.click("#studioTabDiscovery")
         page.click("#tabBtnEsmfold")
         page.click("#chipEsmUbiquitin")
         assert page.locator("#seqLenBadge").inner_text().strip() == "76 aa"

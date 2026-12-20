@@ -31,6 +31,8 @@ import {
   open3DModal,
   close3DModal,
   close3DModalDirect,
+  setViewerStyle,
+  saveViewerSnapshotPng,
   updateLead3DView,
   generateClientDeNovoPdb,
   foldDeNovoSequence,
@@ -69,6 +71,11 @@ import { closeModalDialog } from '../shared/dom-utils.js';
 import {
   setRounds,
   switchTargetTab,
+  switchStudioTab,
+  filterTargetsByCategory,
+  toggleHeaderMenu,
+  closeHeaderMenu,
+  copyWorkbenchSmiles,
   updateSeqCount,
   loadEsmPreset,
   onWorkbenchInput,
@@ -111,8 +118,6 @@ import {
   closeInstallModal,
   closeModalOnBackdrop,
   openBenchmarkModal,
-  closeBenchmarkModal,
-  closeBenchmarkModalDirect,
   openRobotModal,
   closeRobotModal,
   openResistanceModal,
@@ -232,6 +237,11 @@ window.addEventListener('DOMContentLoaded', async () => {
     notice: 'Idle standby mode. Select a target and run autonomous discovery to begin.'
   });
 
+  const initialHash = (window.location.hash || '').replace(/^#/, '');
+  if (['discovery', 'structure', 'chemlab', 'benchmarks'].includes(initialHash)) {
+    switchStudioTab(initialHash);
+  }
+
   // Quickstart tour is launched explicitly via the header Quickstart button (non-blocking initial workspace)
 });
 
@@ -242,13 +252,25 @@ if (typeof window !== 'undefined' && typeof window.isOwner !== 'boolean') {
 // ─── CSP-Compliant Delegated UI Event Dispatcher ─────────────────────────────
 function dispatchAction(action, el, event) {
   switch (action) {
-    case 'start-tour': return startInteractiveTour();
+    case 'switch-studio-tab': return switchStudioTab(el.dataset.arg);
+    case 'filter-target-category': return filterTargetsByCategory(el.dataset.arg);
+    case 'toggle-header-menu': return toggleHeaderMenu();
+    case 'go-to-discovery': return switchStudioTab('discovery');
+    case 'inspect-lead-tab': {
+      const idx = parseInt(el.dataset.leadIndex || '0', 10);
+      selectLead(idx);
+      switchStudioTab('structure');
+      return;
+    }
+    case 'set-viewer-style': return setViewerStyle(el.dataset.arg);
+    case 'save-viewer-png': return saveViewerSnapshotPng();
+    case 'copy-workbench-smiles': return copyWorkbenchSmiles();
+    case 'start-tour': closeHeaderMenu(); return startInteractiveTour();
     case 'close-tour': return closeInteractiveTour();
     case 'tour-prev': return prevTourStep();
     case 'tour-action': return executeTourAction();
     case 'tour-next': return nextTourStep();
     case 'open-benchmark-modal': return openBenchmarkModal();
-    case 'close-benchmark-modal': return closeBenchmarkModalDirect();
     case 'run-live-benchmark': return runLiveBenchmark();
     case 'open-feedback-modal': return openFeedbackModal();
     case 'close-feedback-modal': return closeFeedbackModal();
@@ -311,6 +333,8 @@ function dispatchAction(action, el, event) {
 }
 
 document.addEventListener('click', (e) => {
+  const menuWrap = e.target?.closest ? e.target.closest('.studio-menu-wrap') : null;
+  if (!menuWrap) closeHeaderMenu();
   if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-backdrop-close')) {
     dispatchAction(e.target.getAttribute('data-backdrop-close'), e.target, e);
     return;
@@ -359,6 +383,7 @@ document.addEventListener('submit', (e) => {
 // ─── Universal Keyboard Listeners (Escape & Non-Native Card Triggers) ────────
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || e.key === 'Esc') {
+    closeHeaderMenu();
     const openDialogs = Array.from(document.querySelectorAll('dialog[open]'));
     if (openDialogs.length > 0) {
       e.preventDefault();
@@ -394,6 +419,23 @@ window.addEventListener('keydown', (e) => {
 
   const openDialog = document.querySelector('dialog[open]');
   if (openDialog) return;
+
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') && e.target?.closest?.('.studio-tabs')) {
+    const tabs = Array.from(document.querySelectorAll('.studio-tabs [role="tab"]'));
+    const cur = tabs.indexOf(e.target.closest('[role="tab"]'));
+    if (cur >= 0) {
+      e.preventDefault();
+      let next = cur;
+      if (e.key === 'ArrowRight') next = (cur + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') next = (cur - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = tabs.length - 1;
+      const key = tabs[next].dataset.arg;
+      switchStudioTab(key);
+      tabs[next].focus();
+      return;
+    }
+  }
 
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target?.closest?.('#leadsContainer')) {
     const cards = Array.from(document.querySelectorAll('#leadsContainer .lead-card'));

@@ -506,8 +506,17 @@ export function focusContactIn3D(contactIndex) {
   renderContactOverlays(contacts, idx);
   document.querySelectorAll('[data-action="focus-contact"]').forEach((btn, bIdx) => {
     btn.classList.toggle('ring-1', bIdx === idx);
-    btn.classList.toggle('ring-cyan-400', bIdx === idx);
+    btn.classList.toggle('ring-[var(--color-signal-green)]', bIdx === idx);
   });
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const resMatch = String(targetContact.residue || '').match(/\d+/);
+  if (resMatch && typeof primaryViewer.zoomTo === 'function') {
+    const resNum = parseInt(resMatch[0], 10);
+    try {
+      primaryViewer.zoomTo({ model: 0, resi: resNum }, reducedMotion ? 0 : 350);
+      primaryViewer.render();
+    } catch (_) { /* ignore zoom errors */ }
+  }
   const distTxt = typeof targetContact.distance_a === 'number' ? `${targetContact.distance_a.toFixed(2)}Å` : '';
   const angTxt = typeof targetContact.angle_deg === 'number' ? ` · ${targetContact.angle_deg.toFixed(1)}°` : '';
   showToast(`Focused ${targetContact.type || 'contact'} with ${targetContact.residue || 'pocket'} (${distTxt}${angTxt})`);
@@ -559,8 +568,133 @@ export function selectDockedPose(poseIndex, options = {}) {
   showToast(`Loaded Pose #${chosenPose.rank || idx + 1} (${chosenPose.provenance || 'SIMULATED'})`);
 }
 
+let currentViewerStyle = 'cartoon';
+
+export function getCurrentViewerStyle() {
+  return currentViewerStyle;
+}
+
 function getThemeViewerBg() {
-  return document.documentElement.getAttribute('data-theme') === 'light' ? '#F1F5F9' : '#05070A';
+  return document.documentElement.getAttribute('data-theme') === 'light' ? '#F1F5F9' : '#0E1217';
+}
+
+function getThemeRibbonColor() {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? '#94A3B8' : '#64748B';
+}
+
+function getThemePocketColor() {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? '#065F46' : '#34D399';
+}
+
+function getThemeLigandColor() {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? '#047857' : '#34D399';
+}
+
+export function applyViewerRepresentation(viewer = primaryViewer, styleMode = currentViewerStyle) {
+  if (!viewer) return;
+  const isModal = Boolean(modalViewer && viewer === modalViewer);
+  const ribbonColor = getThemeRibbonColor();
+  const pocketColor = getThemePocketColor();
+  const ligandColor = getThemeLigandColor();
+  const resiNums = (state.currentTargetPocketResidues || []).map(r => {
+    if (typeof r === 'number') return r;
+    const m = String(r).match(/\d+/);
+    return m ? parseInt(m[0], 10) : null;
+  }).filter(r => r !== null);
+
+  try {
+    if (typeof viewer.removeAllSurfaces === 'function') {
+      try { viewer.removeAllSurfaces(); } catch (_) { /* ignore */ }
+    } else {
+      const existing = isModal ? modalSurfaceObj : surfaceObj;
+      if (existing) {
+        try { viewer.removeSurface(existing); } catch (_) { /* ignore */ }
+      }
+    }
+    if (isModal) modalSurfaceObj = null;
+    else surfaceObj = null;
+
+    if (styleMode === 'sticks') {
+      viewer.setStyle({ model: 0 }, { line: { color: ribbonColor, linewidth: 1.0, opacity: 0.55 } });
+      if (resiNums.length > 0) {
+        viewer.setStyle({ model: 0, resi: resiNums }, { stick: { color: pocketColor, radius: 0.16 } });
+      }
+    } else if (styleMode === 'surface') {
+      viewer.setStyle({ model: 0 }, { cartoon: { color: ribbonColor, opacity: 0.55 } });
+      if (resiNums.length > 0) {
+        viewer.setStyle({ model: 0, resi: resiNums }, { stick: { color: pocketColor, radius: 0.14 } });
+      }
+      const surf = viewer.addSurface($3Dmol.SurfaceType.VDW, {
+        opacity: 0.30,
+        color: ribbonColor
+      }, { model: 0 });
+      if (isModal) modalSurfaceObj = surf;
+      else surfaceObj = surf;
+    } else {
+      viewer.setStyle({ model: 0 }, { cartoon: { color: ribbonColor, opacity: 0.85 } });
+      if (resiNums.length > 0) {
+        viewer.setStyle({ model: 0, resi: resiNums }, {
+          cartoon: { color: pocketColor, opacity: 0.92 },
+          stick: { color: pocketColor, radius: 0.15 }
+        });
+      }
+    }
+    viewer.setStyle({ model: 0, hetflag: true, not: { resn: NON_LIGAND_HETATMS } }, {
+      stick: { color: ligandColor, radius: 0.26 }
+    });
+    const activeSdf = state.currentPoseSdf || currentPoseSdf;
+    if (activeSdf) {
+      viewer.setStyle({ model: -1 }, {
+        stick: { color: ligandColor, radius: 0.28 }
+      });
+    }
+    viewer.render();
+  } catch (err) {
+    console.warn('Viewer representation update warning:', err);
+  }
+}
+
+export function setViewerStyle(styleMode) {
+  const mode = styleMode === 'sticks' || styleMode === 'surface' ? styleMode : 'cartoon';
+  currentViewerStyle = mode;
+  is3DSurfaceOn = mode === 'surface';
+  document.querySelectorAll('[data-action="set-viewer-style"]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', btn.dataset.arg === mode ? 'true' : 'false');
+  });
+  applyViewerRepresentation(primaryViewer, mode);
+  if (modalViewer) applyViewerRepresentation(modalViewer, mode);
+}
+
+export function saveViewerSnapshotPng() {
+  const viewer = (document.getElementById('viewer3DModal')?.open && modalViewer) ? modalViewer : primaryViewer;
+  if (!viewer || typeof viewer.pngURI !== 'function') {
+    const canvas = document.querySelector('#molViewer3D canvas');
+    if (!canvas) {
+      showToast('No 3D scene loaded yet.');
+      return;
+    }
+    try {
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(state.selectedLeadId || 'complex').replace(/[^A-Za-z0-9_-]/g, '_')}_3d.png`;
+      a.click();
+      showToast('Saved 3D snapshot PNG.');
+    } catch (_) {
+      showToast('Snapshot unavailable in this browser context.');
+    }
+    return;
+  }
+  try {
+    const url = viewer.pngURI();
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(state.selectedLeadId || 'complex').replace(/[^A-Za-z0-9_-]/g, '_')}_3d.png`;
+    a.click();
+    showToast('Saved 3D snapshot PNG.');
+  } catch (_) {
+    showToast('Snapshot unavailable in this browser context.');
+  }
 }
 
 if (typeof window !== 'undefined' && !window.__bionemoCockpitViewerThemeBound) {
@@ -569,7 +703,10 @@ if (typeof window !== 'undefined' && !window.__bionemoCockpitViewerThemeBound) {
     const bg = getThemeViewerBg();
     [primaryViewer, modalViewer].forEach((v) => {
       if (v) {
-        try { v.setBackgroundColor(bg); v.render(); } catch (_) { /* noop */ }
+        try {
+          v.setBackgroundColor(bg);
+          applyViewerRepresentation(v, currentViewerStyle);
+        } catch (_) { /* noop */ }
       }
     });
   });
@@ -761,7 +898,7 @@ export function render3DComplex(pdbText, sdfText, pocketResidues, isEsmfold, pld
   if (pdbText && pdbText.length > 50) {
     state.currentTargetPdbText = pdbText;
     primaryViewer.addModel(pdbText, "pdb");
-    primaryViewer.setStyle({ model: 0 }, { cartoon: { color: 'spectrum', opacity: 0.82 } });
+    primaryViewer.setStyle({ model: 0 }, { cartoon: { color: getThemeRibbonColor(), opacity: 0.85 } });
 
     // Highlight Catalytic / Binding Pocket Residues
     if (pocketResidues && pocketResidues.length > 0) {
@@ -774,24 +911,25 @@ export function render3DComplex(pdbText, sdfText, pocketResidues, isEsmfold, pld
 
       if (resiNums.length > 0) {
         primaryViewer.setStyle({ model: 0, resi: resiNums }, {
-          cartoon: { color: '#5CE1FF', opacity: 0.95 },
-          stick: { colorscheme: 'cyanCarbon', radius: 0.18 }
+          cartoon: { color: getThemePocketColor(), opacity: 0.92 },
+          stick: { color: getThemePocketColor(), radius: 0.15 }
         });
       }
     }
 
-    // Highlight non-water/non-ion/non-buffer crystallized bound ligand in PDB in #76F5A2
+    // Highlight non-water/non-ion/non-buffer crystallized bound ligand in semantic emerald
     primaryViewer.setStyle({ model: 0, hetflag: true, not: { resn: NON_LIGAND_HETATMS } }, {
-      stick: { color: '#76F5A2', radius: 0.28 }
+      stick: { color: getThemeLigandColor(), radius: 0.26 }
     });
   }
 
   // 2. Add Docked Ligand Pose (SDF) & Compute Contact Vectors
   if (sdfText && sdfText.length > 50) {
     currentPoseSdf = sdfText;
+    state.currentPoseSdf = sdfText;
     primaryViewer.addModel(sdfText, "sdf");
     primaryViewer.setStyle({ model: -1 }, {
-      stick: { color: '#76F5A2', radius: 0.28 }
+      stick: { color: getThemeLigandColor(), radius: 0.28 }
     });
 
     if (Array.isArray(contacts) && contacts.length > 0) {
@@ -955,24 +1093,11 @@ export function open3DModal() {
     let resiNums = [];
     if (state.currentTargetPdbText && state.currentTargetPdbText.length > 50) {
       modalViewer.addModel(state.currentTargetPdbText, 'pdb');
-      modalViewer.setStyle({ model: 0 }, { cartoon: { color: 'spectrum', opacity: 0.85 } });
-
       resiNums = (state.currentTargetPocketResidues || []).map(r => {
         if (typeof r === 'number') return r;
         const m = String(r).match(/\d+/);
         return m ? parseInt(m[0], 10) : null;
       }).filter(r => r !== null);
-
-      if (resiNums.length > 0) {
-        modalViewer.setStyle({ model: 0, resi: resiNums }, {
-          cartoon: { color: '#00f1fd', opacity: 0.95 },
-          stick: { colorscheme: 'cyanCarbon', radius: 0.18 }
-        });
-      }
-
-      modalViewer.setStyle({ model: 0, hetflag: true, not: { resn: NON_LIGAND_HETATMS } }, {
-        stick: { color: '#76F5A2', radius: 0.28 }
-      });
     }
 
     const activePose = Array.isArray(lead?.poses) ? (lead.poses[state.activePoseIndex || 0] || null) : null;
@@ -983,24 +1108,13 @@ export function open3DModal() {
 
     if (activeSdf && activeSdf.length > 50) {
       modalViewer.addModel(activeSdf, 'sdf');
-      modalViewer.setStyle({ model: -1 }, {
-        stick: { colorscheme: 'greenCarbon', radius: 0.3 }
-      });
     }
 
     if (Array.isArray(activeContacts) && activeContacts.length > 0) {
       renderContactOverlays(activeContacts, -1, modalViewer, false);
     }
 
-    if (is3DSurfaceOn) {
-      try {
-        const surfSel = resiNums.length > 0 ? { model: 0, resi: resiNums } : { model: 0 };
-        modalSurfaceObj = modalViewer.addSurface($3Dmol.SurfaceType.VDW, {
-          opacity: 0.35,
-          color: '#00f1fd'
-        }, surfSel);
-      } catch (_) { /* ignore */ }
-    }
+    applyViewerRepresentation(modalViewer, currentViewerStyle);
 
     modalViewer.resize();
     if (resiNums.length > 0) {

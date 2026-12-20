@@ -4,8 +4,8 @@
  */
 
 import { state, probeBackendHealth, TARGETS, ESMFOLD_PRESETS, PRESET_INHIBITORS } from './state.js';
-import { loadPdb, render3DComplex, updateLead3DView, evaluateClientRedock } from './viewer3d.js';
-import { renderPareto } from './charts.js';
+import { loadPdb, render3DComplex, updateLead3DView, evaluateClientRedock, primaryViewer, getCurrentViewerStyle } from './viewer3d.js';
+import { renderPareto, paretoChart } from './charts.js';
 import { escapeHtml } from './api.js';
 import {
   copyToClipboard,
@@ -24,19 +24,108 @@ let targetPdbLoadSeq = 0;
 let lead3dTimer = null;
 let leadSelectSeq = 0;
 
+export function switchStudioTab(tabKey) {
+  const valid = ['discovery', 'structure', 'chemlab', 'benchmarks'];
+  const key = valid.includes(tabKey) ? tabKey : 'discovery';
+  state.activeStudioTab = key;
+  const map = {
+    discovery: ['studioTabDiscovery', 'tabPanelDiscovery'],
+    structure: ['studioTabStructure', 'tabPanelStructure'],
+    chemlab: ['studioTabChemlab', 'tabPanelChemlab'],
+    benchmarks: ['studioTabBenchmarks', 'tabPanelBenchmarks']
+  };
+  for (const k of valid) {
+    const [tabId, panelId] = map[k];
+    const tabEl = document.getElementById(tabId);
+    const panelEl = document.getElementById(panelId);
+    const active = k === key;
+    if (tabEl) {
+      tabEl.setAttribute('aria-selected', active ? 'true' : 'false');
+      tabEl.setAttribute('tabindex', active ? '0' : '-1');
+    }
+    if (panelEl) panelEl.hidden = !active;
+  }
+  if (typeof window !== 'undefined' && window.history?.replaceState) {
+    try { window.history.replaceState(null, '', `#${key}`); } catch (_) {}
+  }
+  if (key === 'discovery' && paretoChart && typeof paretoChart.resize === 'function') {
+    requestAnimationFrame(() => { try { paretoChart.resize(); } catch (_) {} });
+  }
+  if (key === 'structure') {
+    requestAnimationFrame(() => {
+      if (state.currentSelectedLead && (!primaryViewer || !document.querySelector('#molViewer3D canvas'))) {
+        updateLead3DView(state.currentSelectedLead);
+      } else if (primaryViewer && typeof primaryViewer.resize === 'function') {
+        try { primaryViewer.resize(); primaryViewer.render(); } catch (_) {}
+      }
+    });
+  }
+}
+
+export function filterTargetsByCategory(categoryKey) {
+  const key = categoryKey || 'all';
+  document.querySelectorAll('[data-action="filter-target-category"]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', btn.dataset.arg === key ? 'true' : 'false');
+  });
+  const select = document.getElementById('targetSelect');
+  if (!select) return;
+  let firstVisibleVal = null;
+  let activeStillVisible = false;
+  Array.from(select.querySelectorAll('optgroup')).forEach((grp) => {
+    const match = key === 'all' || grp.dataset.category === key;
+    grp.hidden = !match;
+    grp.disabled = !match;
+    Array.from(grp.querySelectorAll('option')).forEach((opt) => {
+      opt.hidden = !match;
+      opt.disabled = !match;
+      if (match) {
+        if (!firstVisibleVal) firstVisibleVal = opt.value;
+        if (opt.value === select.value) activeStillVisible = true;
+      }
+    });
+  });
+  if (!activeStillVisible && firstVisibleVal) {
+    select.value = firstVisibleVal;
+    updateTargetInfo();
+  }
+}
+
+export function toggleHeaderMenu() {
+  const btn = document.getElementById('headerMenuBtn');
+  const panel = document.getElementById('headerMenuPanel');
+  if (!btn || !panel) return;
+  const open = panel.hidden;
+  panel.hidden = !open;
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+export function closeHeaderMenu() {
+  const btn = document.getElementById('headerMenuBtn');
+  const panel = document.getElementById('headerMenuPanel');
+  if (panel) panel.hidden = true;
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+export async function copyWorkbenchSmiles() {
+  const input = document.getElementById('workbenchSmilesInput');
+  if (!input || !input.value.trim()) {
+    showToast('No SMILES to copy.');
+    return;
+  }
+  if (await copyToClipboard(input.value.trim())) {
+    showToast('Copied SMILES to clipboard.');
+  }
+}
+
 export function setRounds(r) {
   state.selectedRounds = r;
-  const labels = { 1: "1 Round (Fast)", 2: "2 Rounds (Evolve)", 3: "3 Rounds (Deep)" };
+  const labels = { 1: "1 Round", 2: "2 Rounds", 3: "3 Rounds" };
   const display = document.getElementById('roundsDisplay');
   if (display) display.textContent = labels[r] || (r + " Rounds");
   [1, 2, 3].forEach(n => {
     const btn = document.getElementById('btn-round-' + n);
     if (!btn) return;
-    if (n === r) {
-      btn.className = "py-1.5 text-xs rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 font-bold transition-colors";
-    } else {
-      btn.className = "py-1.5 text-xs rounded-lg border border-surface-border text-gray-400 hover:text-[var(--color-ink-primary)] transition-colors";
-    }
+    btn.setAttribute('aria-pressed', n === r ? 'true' : 'false');
   });
 }
 
@@ -46,32 +135,12 @@ export function switchTargetTab(tab) {
     const el = document.getElementById('targetTab' + t.charAt(0).toUpperCase() + t.slice(1));
     const btn = document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1));
     if (el) el.classList.toggle('hidden', t !== tab);
-    if (btn) {
-      if (t === tab) {
-        btn.className = "flex-1 py-1 text-[11px] font-bold rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition-all";
-      } else {
-        btn.className = "flex-1 py-1 text-[11px] font-medium text-gray-400 hover:text-[var(--color-ink-primary)] transition-all";
-      }
-    }
+    if (btn) btn.setAttribute('aria-selected', t === tab ? 'true' : 'false');
   });
 
-  const guideAlert = document.getElementById('esmfoldGuideAlert');
-  if (guideAlert) {
-    guideAlert.classList.toggle('hidden', tab !== 'esmfold');
-  }
-
-  const badge = document.getElementById('viewer3dBadge');
-  if (badge) {
-    if (tab === 'esmfold') {
-      badge.textContent = 'ESMFold 3D (Predicted)';
-      badge.className = 'font-mono text-purple-400 font-bold';
-    } else if (tab === 'rcsb') {
-      badge.textContent = 'RCSB 3D (Experimental)';
-      badge.className = 'font-mono text-cyan-400 font-bold';
-    } else {
-      badge.textContent = 'DiffDock 3D';
-      badge.className = 'font-mono text-emerald-400 font-bold';
-    }
+  const modeBadge = document.getElementById('targetModeBadge');
+  if (modeBadge) {
+    modeBadge.textContent = tab === 'esmfold' ? 'ESMFold sequence' : tab === 'rcsb' ? 'RCSB PDB' : 'Preset';
   }
   updateTargetInfo();
 }
@@ -454,8 +523,13 @@ export function updateTargetInfo() {
 
 export function setAgent(id, agentState, msg) {
   const ring = document.getElementById('ring-' + id);
+  const item = document.getElementById('stage-item-' + id);
   const status = document.getElementById('status-' + id);
-  if (ring) ring.className = 'agent-ring ' + agentState;
+  if (ring) ring.className = 'stage-indicator ' + agentState;
+  if (item) {
+    item.classList.remove('is-idle', 'is-running', 'is-done', 'is-waiting');
+    item.classList.add('is-' + agentState);
+  }
   if (status) status.textContent = msg;
 }
 
@@ -509,53 +583,43 @@ export function logEntry(labelTag, agent, role, text, color) {
   const tsEl = document.getElementById('streamTimestamp');
   if (tsEl) tsEl.textContent = ts;
 
-  const safeColor = /^#[a-fA-F0-9]{3,8}$|^var\(--[a-zA-Z0-9-]+\)$/.test(color || '') ? color : '#76b900';
+  const safeColor = /^#[a-fA-F0-9]{3,8}$|^var\(--[a-zA-Z0-9-]+\)$/.test(color || '') ? color : 'var(--color-ink-primary)';
 
-  const wrapper = document.createElement('div');
-
-  const card = document.createElement('div');
-  card.className = 'flex items-start gap-2.5 p-2.5 rounded-lg cockpit-subcard';
-  card.style.borderLeft = `2px solid ${safeColor}`;
-
-  const dot = document.createElement('span');
-  dot.className = 'w-2 h-2 rounded-full mt-1.5 shrink-0';
-  dot.style.background = safeColor;
-
-  const contentWrap = document.createElement('div');
-  contentWrap.className = 'flex-1 min-w-0';
+  const row = document.createElement('div');
+  row.className = 'timeline-row';
 
   const metaRow = document.createElement('div');
-  metaRow.className = 'flex items-center gap-2 mb-1';
+  metaRow.className = 'flex items-baseline justify-between gap-2 mb-0.5';
+
+  const leftMeta = document.createElement('div');
+  leftMeta.className = 'flex items-baseline gap-2 min-w-0 flex-wrap';
 
   const agentSpan = document.createElement('span');
-  agentSpan.className = 'font-bold text-xs uppercase tracking-wider';
+  agentSpan.className = 'font-medium text-xs';
   agentSpan.style.color = safeColor;
-  agentSpan.textContent = String(agent || 'Agent');
+  agentSpan.textContent = String(agent || 'Stage');
 
   const roleSpan = document.createElement('span');
-  roleSpan.className = 'text-xs text-gray-500 font-mono';
+  roleSpan.className = 'text-[11px] text-ink-muted font-mono';
   roleSpan.textContent = String(role || '');
 
+  leftMeta.append(agentSpan, roleSpan);
+
   const timeSpan = document.createElement('span');
-  timeSpan.className = 'text-xs text-gray-500 ml-auto font-mono';
+  timeSpan.className = 'text-[11px] text-ink-muted font-mono shrink-0';
   timeSpan.textContent = ts;
 
-  metaRow.append(agentSpan, roleSpan, timeSpan);
+  metaRow.append(leftMeta, timeSpan);
 
   const bodyDiv = document.createElement('div');
-  bodyDiv.className = 'leading-relaxed text-xs break-words';
-  bodyDiv.style.color = 'var(--color-ink-primary)';
+  bodyDiv.className = 'leading-relaxed text-xs text-ink-secondary break-words';
   appendSafeLogMarkup(bodyDiv, text);
 
-  contentWrap.append(metaRow, bodyDiv);
-  card.append(dot, contentWrap);
-  wrapper.appendChild(card);
-
-  log.appendChild(wrapper);
+  row.append(metaRow, bodyDiv);
+  log.appendChild(row);
   while (log.children.length > 25) {
     log.removeChild(log.firstChild);
   }
-  log.scrollTop = log.scrollHeight;
 }
 
 export function updateKpisFromLeads(leads) {
@@ -628,8 +692,8 @@ export function renderRedockDeltaStrip(lead) {
   const revertBtn = document.createElement('button');
   revertBtn.type = 'button';
   revertBtn.setAttribute('data-action', 'revert-lead');
-  revertBtn.className = 'px-2 py-0.5 rounded border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 font-semibold';
-  revertBtn.textContent = 'Revert to Original';
+  revertBtn.className = 'btn-link ml-2';
+  revertBtn.textContent = 'Revert to original';
   row.appendChild(revertBtn);
 
   affBox.appendChild(row);
@@ -666,27 +730,30 @@ export function renderLeads() {
   const countEl = document.getElementById('leadCount');
   if (countEl) countEl.textContent = `${leads.length} candidates`;
 
+  const structPanel = document.getElementById('structureDossierPanel');
+  const chemEmpty = document.getElementById('chemLabEmptyPrompt');
+  const chemContent = document.getElementById('chemLabContent');
+
   if (leads.length === 0) {
     clearTimeout(lead3dTimer);
     leadSelectSeq += 1;
     state.selectedLeadId = null;
     container.innerHTML = `
-      <div id="emptyLeadsState" class="flex flex-col items-center justify-center p-8 text-center text-gray-500">
-        <svg class="w-7 h-7 mb-2 text-emerald-400/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3v6l-4 7a2 2 0 001.7 3h10.6a2 2 0 001.7-3l-4-7V3m-6 0h6"/></svg>
-        <div class="text-xs font-semibold text-gray-400">No leads nominated yet</div>
-        <div class="text-[11px] text-gray-500 mt-1">Select a target and run autonomous discovery to nominate Pareto-optimal drug candidates.</div>
+      <div id="emptyLeadsState" class="py-8 text-center text-ink-muted text-[13px]">
+        No leads nominated yet — choose a target above and click <span class="text-ink-primary font-medium">Run Autonomous Discovery</span> to begin.
       </div>
     `;
-    const panel = document.getElementById('dossierPanel');
-    if (panel) {
-      panel.innerHTML = `
-        <div class="flex flex-col items-center justify-center h-48 text-center text-gray-500 text-xs">
-          <svg class="w-6 h-6 mb-1.5 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-          <span>No lead selected</span>
-          <span class="text-[11px] text-gray-500 mt-1">Nominated candidates will appear here</span>
+    if (structPanel) {
+      structPanel.innerHTML = `
+        <div class="py-16 text-center space-y-3">
+          <h2 class="studio-section-title">No lead selected yet</h2>
+          <p class="text-[13px] text-ink-muted">Run a screening campaign on the Discovery tab and select a candidate to inspect its 3D binding pose and molecular profile.</p>
+          <button type="button" data-action="go-to-discovery" class="btn-secondary px-4 py-2 text-xs">Go to Discovery</button>
         </div>
       `;
     }
+    if (chemEmpty) chemEmpty.classList.remove('hidden');
+    if (chemContent) chemContent.classList.add('hidden');
     return;
   }
 
@@ -696,27 +763,46 @@ export function renderLeads() {
     state.selectedLeadId = leads[0].id;
   }
 
-  container.innerHTML = leads.map((lead, i) => {
+  const rowsHtml = leads.map((lead, i) => {
     const isSimulated = Boolean(lead.is_simulated || lead.provenance === 'SIMULATED' || !lead.provenance);
+    const aff = typeof lead.affinity === 'number' ? lead.affinity.toFixed(2) : escapeHtml(lead.affinity ?? '—');
+    const qed = typeof lead.qed === 'number' ? lead.qed.toFixed(3) : escapeHtml(lead.qed ?? '—');
+    const sa = typeof lead.sascore === 'number' ? lead.sascore.toFixed(2) : escapeHtml(lead.sascore ?? '—');
+    const mw = typeof lead.mw === 'number' ? lead.mw.toFixed(1) : escapeHtml(lead.mw ?? '—');
+    const verdictCls = lead.verdict === 'PASS' ? 'text-[var(--color-signal-green)]' : 'text-[var(--color-amber-warn)]';
     return `
-      <div class="lead-card ${i === selectedIdx ? 'selected' : ''}" data-action="select-lead" data-lead-id="${escapeHtml(lead.id)}" data-lead-index="${i}" role="button" tabindex="0">
-        <div class="flex items-center justify-between mb-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="font-mono font-bold text-xs truncate">${escapeHtml(lead.id)}</span>
-            ${lead.pareto ? '<span class="text-xs font-mono text-emerald-400">Pareto</span>' : ''}
-            ${isSimulated ? '<span class="badge-illustrative text-[11px]">SIMULATED</span>' : '<span class="badge-measured text-[11px]">NIM LIVE</span>'}
-          </div>
-          <span class="text-xs font-mono ${lead.verdict === 'PASS' ? 'text-emerald-400' : 'text-amber-400'}">${escapeHtml(lead.verdict)}</span>
-        </div>
-        <div class="grid grid-cols-4 gap-2 text-xs">
-          <div><div class="text-gray-500">ΔG</div><div class="font-mono font-bold" style="color: var(--nvidia-green);">${escapeHtml(typeof lead.affinity === 'number' ? lead.affinity.toFixed(2) : lead.affinity)}</div></div>
-          <div><div class="text-gray-500">QED</div><div class="font-mono font-bold" style="color: var(--cyber-cyan);">${escapeHtml(typeof lead.qed === 'number' ? lead.qed.toFixed(3) : lead.qed)}</div></div>
-          <div><div class="text-gray-500">MW</div><div class="font-mono">${escapeHtml(typeof lead.mw === 'number' ? lead.mw.toFixed(1) : lead.mw)}</div></div>
-          <div><div class="text-gray-500">SA</div><div class="font-mono">${escapeHtml(typeof lead.sascore === 'number' ? lead.sascore.toFixed(2) : lead.sascore)}</div></div>
-        </div>
-      </div>
+      <tr class="lead-card ${i === selectedIdx ? 'selected' : ''}" data-action="select-lead" data-lead-id="${escapeHtml(lead.id)}" data-lead-index="${i}" tabindex="0">
+        <td><span class="lead-cell-label">Candidate</span><span class="font-mono font-medium text-ink-primary whitespace-nowrap">${escapeHtml(lead.id)}</span></td>
+        <td><span class="lead-cell-label">Status</span><span class="text-xs font-mono ${verdictCls}">${escapeHtml(lead.verdict || '—')}</span></td>
+        <td><span class="lead-cell-label">Provenance</span><span class="text-[11px] font-mono text-ink-muted">${isSimulated ? 'SIMULATED' : 'LIVE'}</span></td>
+        <td class="num"><span class="lead-cell-label">ΔG (kcal/mol)</span><span class="text-ink-primary">${aff}</span></td>
+        <td class="num"><span class="lead-cell-label">QED</span><span>${qed}</span></td>
+        <td class="num"><span class="lead-cell-label">SAScore</span><span>${sa}</span></td>
+        <td class="num"><span class="lead-cell-label">MW (Da)</span><span>${mw}</span></td>
+        <td><span class="lead-cell-label">Pareto</span><span class="text-xs ${lead.pareto ? 'text-[var(--color-signal-green)] font-medium' : 'text-ink-muted'}">${lead.pareto ? 'Optimal' : '—'}</span></td>
+        <td class="text-right whitespace-nowrap"><span class="lead-cell-label">Action</span><button type="button" data-action="inspect-lead-tab" data-lead-index="${i}" class="btn-link whitespace-nowrap">Inspect in 3D →</button></td>
+      </tr>
     `;
   }).join('');
+
+  container.innerHTML = `
+    <table class="lead-table">
+      <thead>
+        <tr>
+          <th>Candidate</th>
+          <th>Status</th>
+          <th>Provenance</th>
+          <th class="num">ΔG (kcal/mol)</th>
+          <th class="num">QED</th>
+          <th class="num">SAScore</th>
+          <th class="num">MW (Da)</th>
+          <th>Pareto</th>
+          <th class="text-right">View</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  `;
   selectLead(selectedIdx);
 }
 
@@ -733,234 +819,218 @@ export function selectLead(i) {
   state.currentOt2Key = '';
   state.latestResistanceData = null;
 
-  const currentTargetTab = state.currentTargetTab || 'presets';
-  let target = document.getElementById('targetSelect')?.value || 'KRAS G12D';
-  if (currentTargetTab === 'esmfold') target = 'ESMFold De Novo';
-  else if (currentTargetTab === 'rcsb') target = (document.getElementById('customTargetInput')?.value || '').trim() || 'RCSB Target';
-
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const safeLeadId = esc(lead.id);
-  const safeVerdict = esc(lead.verdict);
+  const safeVerdict = esc(lead.verdict || '—');
   const safeSmiles = esc(lead.smiles || 'CC(=O)Nc1ccc(O)cc1');
-
-  const panel = document.getElementById('dossierPanel');
-  if (!panel) return;
-
-  const isSimulated = Boolean(lead.is_simulated || lead.provenance === 'SIMULATED');
+  const isSimulated = Boolean(lead.is_simulated || lead.provenance === 'SIMULATED' || !lead.provenance);
   const fmtAff = typeof lead.affinity === 'number' && Number.isFinite(lead.affinity) ? lead.affinity.toFixed(2) : '—';
   const fmtQed = typeof lead.qed === 'number' && Number.isFinite(lead.qed) ? lead.qed.toFixed(3) : '—';
   const fmtSas = typeof lead.sascore === 'number' && Number.isFinite(lead.sascore) ? lead.sascore.toFixed(2) : '—';
-  const fmtMw = typeof lead.mw === 'number' && Number.isFinite(lead.mw) ? lead.mw.toFixed(0) : '—';
-  const indSummaryLabel = state.isBackendAvailable
-    ? 'Download Pre-Clinical Summary (PDF)'
-    : 'Download Pre-Clinical Summary (Print HTML / PDF)';
+  const fmtMw = typeof lead.mw === 'number' && Number.isFinite(lead.mw) ? lead.mw.toFixed(1) : '—';
 
-  panel.innerHTML = `
-    <div class="space-y-3">
-      <div class="p-3 rounded-xl" style="background: var(--color-signal-green-tint); border: 1px solid var(--color-signal-green-border);">
-        <div class="flex items-center justify-between mb-1">
-          <div class="font-mono font-bold text-sm text-white">${safeLeadId}</div>
-          <span class="text-[11px] font-mono text-gray-400">ΔG <strong class="text-nvidia-green">${fmtAff}</strong></span>
-        </div>
-        <div class="flex gap-1.5 flex-wrap">
-          ${lead.pareto ? '<span class="badge-green">PARETO OPTIMAL</span>' : ''}
-          ${isSimulated ? '<span class="badge-illustrative text-[11px]">SIMULATED</span>' : '<span class="badge-measured text-[11px]">NIM LIVE</span>'}
-          <span class="${lead.verdict === 'PASS' ? 'badge-green' : 'badge-yellow'}">${safeVerdict}</span>
-          <span class="badge-cyan">Round ${lead.round || 1}</span>
-        </div>
-      </div>
-
-      <!-- Interactive 3D Pocket & Pose Viewer (3Dmol.js) -->
-      <div class="rounded-xl overflow-hidden border border-surface-border bg-surface-card relative">
-        <div class="p-2 border-b border-surface-border flex items-center justify-between bg-surface-elevated">
-          <div class="flex items-center gap-1.5">
-            <span class="text-[11px] font-bold font-mono text-cyan-300">3D Docked Complex</span>
+  const structPanel = document.getElementById('structureDossierPanel');
+  if (structPanel) {
+    structPanel.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-surface-border">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h2 class="font-mono text-base font-semibold text-ink-primary">${safeLeadId}</h2>
+            ${isSimulated ? '<span class="badge-illustrative">Simulated</span>' : '<span class="badge-measured">Live NIM</span>'}
+            <span class="${lead.verdict === 'PASS' ? 'badge-green' : 'badge-yellow'}">${safeVerdict}</span>
+            ${lead.pareto ? '<span class="badge-green">Pareto optimal</span>' : ''}
+            <span class="text-xs font-mono text-ink-muted">Round ${Number(lead.round || 1)}</span>
           </div>
-          <div class="flex items-center gap-1">
-            <button type="button" data-action="toggle-3d-spin" id="btnSpin" class="px-1.5 py-0.5 text-[11px] rounded bg-surface-card hover:border-cyan-500/50 border border-surface-border text-gray-300 transition-colors">Spin</button>
-            <button type="button" data-action="toggle-3d-surface" id="btnSurface" class="px-1.5 py-0.5 text-[11px] rounded bg-surface-card hover:border-cyan-500/50 border border-surface-border text-gray-300 transition-colors">Surface</button>
-            <button type="button" data-action="reset-3d-view" aria-label="Recenter 3D view" class="px-1.5 py-0.5 text-[11px] rounded bg-surface-card hover:border-cyan-500/50 border border-surface-border text-gray-300 transition-colors">Reset</button>
-            <button type="button" data-action="open-3d-modal" aria-label="Expand 3D viewer" class="px-1.5 py-0.5 text-[11px] rounded bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 border border-cyan-500/30 transition-colors font-bold">Expand</button>
+          <div class="text-xs font-mono text-ink-secondary">ΔG ${fmtAff} kcal/mol · QED ${fmtQed} · SAScore ${fmtSas} · MW ${fmtMw} Da</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" data-action="go-to-discovery" class="btn-secondary px-3 py-1.5 text-xs">← Back to leads</button>
+          <button type="button" data-action="switch-studio-tab" data-arg="chemlab" class="btn-secondary px-3 py-1.5 text-xs">Edit in Chem Lab →</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Wide 3Dmol Viewport -->
+        <div class="lg:col-span-8 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="inline-flex items-center gap-1" role="group" aria-label="3D representation style">
+              <button type="button" data-action="set-viewer-style" data-arg="cartoon" aria-pressed="${(typeof getCurrentViewerStyle === 'function' ? getCurrentViewerStyle() : 'cartoon') === 'cartoon' ? 'true' : 'false'}" class="viewer-style-btn">Cartoon</button>
+              <button type="button" data-action="set-viewer-style" data-arg="sticks" aria-pressed="${(typeof getCurrentViewerStyle === 'function' ? getCurrentViewerStyle() : 'cartoon') === 'sticks' ? 'true' : 'false'}" class="viewer-style-btn">Sticks</button>
+              <button type="button" data-action="set-viewer-style" data-arg="surface" aria-pressed="${(typeof getCurrentViewerStyle === 'function' ? getCurrentViewerStyle() : 'cartoon') === 'surface' ? 'true' : 'false'}" class="viewer-style-btn">Surface</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-action="toggle-3d-spin" id="btnSpin" class="btn-secondary px-2.5 py-1 text-xs">Spin</button>
+              <button type="button" data-action="reset-3d-view" aria-label="Recenter 3D view" class="btn-secondary px-2.5 py-1 text-xs">Reset</button>
+              <button type="button" data-action="save-viewer-png" class="btn-secondary px-2.5 py-1 text-xs">Save PNG</button>
+              <button type="button" data-action="open-3d-modal" aria-label="Expand 3D viewer" class="btn-secondary px-2.5 py-1 text-xs">Expand</button>
+            </div>
+          </div>
+          <div id="molViewer3D"></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-ink-muted">
+            <div class="flex items-center gap-4">
+              <span>Slate-silver ribbon: receptor backbone</span>
+              <span>Emerald sticks: pocket &amp; docked pose</span>
+            </div>
+            <span id="viewer3dBadge" class="font-mono text-ink-secondary">${state.currentTargetTab === 'esmfold' ? 'ESMFold predicted' : state.currentTargetTab === 'rcsb' ? 'RCSB experimental' : 'DiffDock 3D'}</span>
           </div>
         </div>
-        <div id="molViewer3D" style="width: 100%; height: 210px; position: relative;"></div>
-        <div class="p-1.5 bg-surface-elevated border-t border-surface-border flex items-center justify-between text-[11px] text-gray-400">
-          <div class="flex items-center gap-2">
-            <span><span class="inline-block w-2.5 h-0.5 align-middle bg-cyan-400"></span> Pocket</span>
-            <span><span class="inline-block w-2.5 h-0.5 align-middle bg-emerald-400"></span> Pose</span>
+
+        <!-- Hairline-Separated Dossier Column -->
+        <div class="lg:col-span-4 space-y-5 lg:pl-6 lg:border-l lg:border-surface-border text-xs">
+          ${Array.isArray(lead.poses) && lead.poses.length > 0 ? `
+          <div class="pb-4 border-b border-surface-border space-y-2">
+            <div class="flex items-baseline justify-between">
+              <span class="studio-label">Docked poses (${lead.poses.length})</span>
+              <span class="font-mono text-[11px] text-ink-muted">${esc(lead.poses[0]?.provenance || 'SIMULATED')}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${lead.poses.map((p, pIdx) => `
+                <button type="button" data-action="select-docked-pose" data-arg="${pIdx}" aria-pressed="${pIdx === 0 ? 'true' : 'false'}" class="px-2.5 py-1 text-[11.5px] font-mono rounded-md border transition-colors ${pIdx === 0 ? 'border-[var(--color-signal-green-border)] bg-[var(--color-signal-green-tint)] text-[var(--color-signal-green)]' : 'border-surface-border text-ink-secondary hover:bg-[var(--color-surface-elevated)]'}">
+                  Pose #${Number(p.rank || pIdx + 1)} (${typeof p.predicted_affinity_kcal_mol === 'number' ? p.predicted_affinity_kcal_mol.toFixed(1) : '—'})
+                </button>
+              `).join('')}
+            </div>
+          </div>` : ''}
+
+          <div class="pb-4 border-b border-surface-border space-y-2">
+            <div class="flex items-baseline justify-between">
+              <span class="studio-label">MedChem profile</span>
+              ${lead.is_salt_desalted ? '<span class="font-mono text-[11px] text-ink-muted">Salt desalted</span>' : ''}
+            </div>
+            <div class="grid grid-cols-2 gap-y-1.5 gap-x-4 font-mono">
+              <div class="flex justify-between"><span class="text-ink-muted">GI</span><span class="text-ink-primary">${lead.gi_absorption_high ? 'High' : 'Low'}</span></div>
+              <div class="flex justify-between"><span class="text-ink-muted">BBB</span><span class="text-ink-primary">${lead.bbb_permeable ? 'Permeant' : 'Peripheral'}</span></div>
+              <div class="flex justify-between"><span class="text-ink-muted">BRENK</span><span class="text-ink-primary">${(lead.brenk_alerts || []).length}</span></div>
+              <div class="flex justify-between"><span class="text-ink-muted">PAINS</span><span class="text-ink-primary">${(lead.pains_alerts || []).length}</span></div>
+            </div>
           </div>
-          <span id="viewer3dBadge" class="font-mono text-emerald-400 font-bold">DiffDock 3D</span>
+
+          ${lead.pose_validation && typeof lead.pose_validation === 'object' ? `
+          <div id="posePlausibilityContainer" class="pb-4 border-b border-surface-border space-y-2">
+            <div class="flex items-baseline justify-between">
+              <span class="studio-label">Pose plausibility</span>
+              <span class="font-mono text-[11px] ${lead.pose_validation.passes_all ? 'text-[var(--color-signal-green)]' : 'text-[var(--color-amber-warn)]'}">${lead.pose_validation.passes_all ? 'PLAUSIBLE' : 'REVIEW'}</span>
+            </div>
+            <div class="flex flex-wrap gap-x-4 gap-y-1.5 font-mono text-ink-secondary">
+              <span>${lead.pose_validation.bond_geometry_pass ? '✓' : '✗'} Bonds</span>
+              <span>${lead.pose_validation.receptor_clash_pass ? '✓' : '✗'} Clashes (${Number(lead.pose_validation.receptor_clash_count || 0)})</span>
+              <span>${lead.pose_validation.planarity_pass ? '✓' : '✗'} Planarity</span>
+              <span>ΔE ${lead.pose_validation.strain_energy_kcal_mol !== null && lead.pose_validation.strain_energy_kcal_mol !== undefined ? Number(lead.pose_validation.strain_energy_kcal_mol).toFixed(1) + ' kcal/mol' : 'N/A'}</span>
+            </div>
+          </div>` : ''}
+
+          ${Array.isArray(lead.interaction_contacts) && lead.interaction_contacts.length > 0 ? `
+          <div id="contactsContainer" class="pb-4 border-b border-surface-border space-y-2">
+            <div class="studio-label">Binding contacts (click to focus)</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${lead.interaction_contacts.slice(0, 8).map((c, cIdx) => `
+                <button type="button" data-action="focus-contact" data-arg="${cIdx}" data-contact-index="${cIdx}" class="px-2 py-1 text-[11px] font-mono rounded-md border border-surface-border bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] text-ink-secondary transition-colors">
+                  ${esc(c.type || 'Contact')}: ${esc(c.residue || '')} (${Number(c.distance_a || 0).toFixed(2)}Å)
+                </button>
+              `).join('')}
+            </div>
+          </div>` : ''}
+
+          <div class="space-y-1.5">
+            <div class="studio-label mb-1">Key properties</div>
+            <div class="flex justify-between py-1 border-b border-surface-border"><span class="text-ink-muted">Binding affinity (ΔG)</span><span class="font-mono text-ink-primary">${fmtAff === '—' ? '—' : fmtAff + ' kcal/mol'}</span></div>
+            <div class="flex justify-between py-1 border-b border-surface-border"><span class="text-ink-muted">Drug-likeness (QED)</span><span class="font-mono text-ink-primary">${fmtQed}</span></div>
+            <div class="flex justify-between py-1 border-b border-surface-border"><span class="text-ink-muted">Synthetic difficulty (SAScore)</span><span class="font-mono text-ink-primary">${fmtSas === '—' ? '—' : fmtSas + ' / 10'}</span></div>
+            <div class="flex justify-between py-1"><span class="text-ink-muted">Molecular weight</span><span class="font-mono text-ink-primary">${fmtMw === '—' ? '—' : fmtMw + ' Da'}</span></div>
+          </div>
         </div>
       </div>
+    `;
+  }
 
-      <!-- Multi-Pose Selector & 3D Contacts & Pose Plausibility -->
-      ${Array.isArray(lead.poses) && lead.poses.length > 0 ? `
-      <div class="p-2 rounded-xl cockpit-subcard space-y-1.5">
-        <div class="text-[11px] font-bold text-gray-300 uppercase tracking-wider flex items-center justify-between">
-          <span>Docked Poses (${lead.poses.length})</span>
-          <span class="text-[11px] font-mono text-cyan-400">${esc(lead.poses[0]?.provenance || 'SIMULATED')}</span>
-        </div>
-        <div class="flex flex-wrap gap-1">
-          ${lead.poses.map((p, pIdx) => `
-            <button type="button" data-action="select-docked-pose" data-arg="${pIdx}" aria-pressed="${pIdx === 0 ? 'true' : 'false'}" class="px-2 py-0.5 text-[11px] font-mono rounded border ${pIdx === 0 ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300' : 'bg-white/5 border-surface-border text-gray-300 hover:border-cyan-500/50'} transition-colors">
-              Pose #${Number(p.rank || pIdx + 1)} (${typeof p.predicted_affinity_kcal_mol === 'number' ? p.predicted_affinity_kcal_mol.toFixed(1) : '—'})
-            </button>
-          `).join('')}
-        </div>
-      </div>` : ''}
+  const chemEmpty = document.getElementById('chemLabEmptyPrompt');
+  const chemContent = document.getElementById('chemLabContent');
+  if (chemEmpty) chemEmpty.classList.add('hidden');
+  if (chemContent) chemContent.classList.remove('hidden');
 
-      <!-- MedChem Profiling Summary -->
-      <div class="p-2.5 rounded-lg cockpit-subcard space-y-1.5 text-xs">
-        <div class="flex items-center justify-between font-semibold text-gray-400 uppercase tracking-wider">
-          <span>MedChem Profiling</span>
-          ${lead.is_salt_desalted ? '<span class="text-cyan-400 font-mono">Salt Desalted</span>' : ''}
-        </div>
-        <div class="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-xs">
-          <div>GI: <strong>${lead.gi_absorption_high ? 'High' : 'Low'}</strong></div>
-          <div>BBB: <strong>${lead.bbb_permeable ? 'Permeant' : 'Peripheral'}</strong></div>
-          <div>BRENK: <strong>${(lead.brenk_alerts || []).length}</strong></div>
-          <div>PAINS: <strong>${(lead.pains_alerts || []).length}</strong></div>
-        </div>
-      </div>
-
-      ${lead.pose_validation && typeof lead.pose_validation === 'object' ? `
-      <div id="posePlausibilityContainer" class="p-2.5 rounded-lg cockpit-subcard space-y-1.5 text-xs">
-        <div class="flex items-center justify-between font-semibold text-gray-400 uppercase tracking-wider">
-          <span>3D Pose Plausibility</span>
-          <span class="font-mono ${lead.pose_validation.passes_all ? 'text-emerald-400' : 'text-amber-400'}">${lead.pose_validation.passes_all ? 'PLAUSIBLE' : 'REVIEW'}</span>
-        </div>
-        <div class="flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs">
-          <span>${lead.pose_validation.bond_geometry_pass ? '✓' : '✗'} Bonds</span>
-          <span>${lead.pose_validation.receptor_clash_pass ? '✓' : '✗'} Clashes (${Number(lead.pose_validation.receptor_clash_count || 0)})</span>
-          <span>${lead.pose_validation.planarity_pass ? '✓' : '✗'} Planarity</span>
-          <span>ΔE ${lead.pose_validation.strain_energy_kcal_mol !== null && lead.pose_validation.strain_energy_kcal_mol !== undefined ? Number(lead.pose_validation.strain_energy_kcal_mol).toFixed(1) + ' kcal/mol' : 'N/A'}</span>
-        </div>
-      </div>` : ''}
-
-      ${Array.isArray(lead.interaction_contacts) && lead.interaction_contacts.length > 0 ? `
-      <div id="contactsContainer" class="p-2 rounded-xl cockpit-subcard space-y-1 text-[11px]">
-        <div class="font-bold text-gray-300 uppercase tracking-wider">3D Binding Contacts (Click to Focus)</div>
-        <div class="flex flex-wrap gap-1">
-          ${lead.interaction_contacts.slice(0, 8).map((c, cIdx) => `
-            <button type="button" data-action="focus-contact" data-arg="${cIdx}" data-contact-index="${cIdx}" class="px-1.5 py-0.5 text-[11px] font-mono rounded bg-white/5 hover:bg-cyan-500/15 border border-surface-border text-gray-200 transition-colors">
-              ${esc(c.type || 'Contact')}: ${esc(c.residue || '')} (${Number(c.distance_a || 0).toFixed(2)}Å)
-            </button>
-          `).join('')}
-        </div>
-      </div>` : ''}
-
-      <!-- Physicochemical Key Properties -->
-      <div class="space-y-1 text-xs">
-        <div class="flex justify-between py-1 border-b border-surface-border">
-          <span class="text-gray-400">Binding Affinity (ΔG)</span>
-          <span class="font-mono font-bold" style="color: var(--nvidia-green);">${fmtAff === '—' ? '—' : fmtAff + ' kcal/mol'}</span>
-        </div>
-        <div class="flex justify-between py-1 border-b border-surface-border">
-          <span class="text-gray-400">Drug-likeness (QED)</span>
-          <span class="font-mono text-cyan-400">${fmtQed}</span>
-        </div>
-        <div class="flex justify-between py-1 border-b border-surface-border">
-          <span class="text-gray-400">Synthetic Difficulty (SAScore)</span>
-          <span class="font-mono text-gray-300">${fmtSas === '—' ? '—' : fmtSas + ' / 10'}</span>
-        </div>
-      </div>
-
-      <!-- Interactive Chemical Workbench (Human-in-the-Loop) -->
-      <div id="workbenchCard" class="p-2.5 rounded-xl bg-surface-elevated border border-surface-border">
-        <div class="text-[11px] font-bold text-cyan-400 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-          <span>Chemical Workbench</span>
+  const chemPanel = document.getElementById('chemLabPanel');
+  if (chemPanel) {
+    chemPanel.innerHTML = `
+      <div id="workbenchCard" class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="studio-section-title">Chemical workbench</h2>
+            <p class="text-xs text-ink-muted mt-0.5">Active lead: <span class="font-mono text-ink-primary">${safeLeadId}</span></p>
+          </div>
           <div id="workbenchValenceBadge">
-            <span class="badge-valence-valid">Valid Chemical Graph</span>
+            <span class="badge-valence-valid">Valid chemical graph</span>
           </div>
         </div>
 
-        <!-- 1-Click Reference Presets -->
-        <div class="flex flex-wrap items-center gap-1.5 mb-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="studio-label mr-1">Reference scaffolds:</span>
           <button type="button" data-action="load-wb-preset" data-arg="kras" class="wb-preset-pill">MRTX1133 (KRAS)</button>
           <button type="button" data-action="load-wb-preset" data-arg="egfr" class="wb-preset-pill">Osimertinib (EGFR)</button>
           <button type="button" data-action="load-wb-preset" data-arg="mpro" class="wb-preset-pill">Nirmatrelvir (Mpro)</button>
           <button type="button" data-action="load-wb-preset" data-arg="her2" class="wb-preset-pill">Tucatinib (HER2)</button>
         </div>
 
-        <div id="wb2dPreviewBox" class="mb-1.5 rounded border border-surface-border bg-surface-card p-1.5 flex items-center justify-center min-h-[56px]">
-          <img id="wb2dPreviewImg" alt="2D chemical structure preview" class="hidden max-h-[120px] w-auto object-contain"/>
-          <span id="wb2dPreviewMeta" class="text-[11px] font-mono text-gray-400 text-center"></span>
-        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div class="lg:col-span-8 space-y-3">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="workbenchSmilesInput" class="studio-label">SMILES string</label>
+                <div class="flex items-center gap-3">
+                  <button type="button" data-action="copy-workbench-smiles" class="btn-link">Copy SMILES</button>
+                </div>
+              </div>
+              <input type="text" id="workbenchSmilesInput" data-input-action="workbench-input" aria-label="Ligand SMILES Structure" value="${safeSmiles}" class="w-full text-xs font-mono px-3 py-2.5 cockpit-input" />
+            </div>
 
-        <input type="text" id="workbenchSmilesInput" data-input-action="workbench-input" aria-label="Ligand SMILES Structure" value="${safeSmiles}" class="w-full text-[11px] font-mono p-1.5 rounded bg-surface-card border border-surface-border text-gray-200 mb-1.5 focus:outline-none focus:border-cyan-400" />
-        
-        <!-- Live Biophysical Metric Tile Readout -->
-        <div id="workbenchLiveMetrics" class="grid grid-cols-4 gap-1 text-[11px] font-mono text-center p-1.5 rounded bg-surface-card border border-surface-border mb-2">
-          <div><span class="text-gray-500 block text-[11px]">ΔG (kcal)</span><span id="wbLiveAffinity" class="text-emerald-400 font-bold">${fmtAff}</span></div>
-          <div><span class="text-gray-500 block text-[11px]">QED Score</span><span id="wbLiveQed" class="text-cyan-400 font-bold">${fmtQed}</span></div>
-          <div><span class="text-gray-500 block text-[11px]">SAScore</span><span id="wbLiveSas" class="text-amber-400 font-bold">${fmtSas}</span></div>
-          <div><span class="text-gray-500 block text-[11px]">MW (Da)</span><span id="wbLiveMw" class="text-gray-300 font-bold">${fmtMw}</span></div>
-        </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-action="tweak-smiles" data-arg="fluorine" class="btn-secondary px-3 py-1.5 text-xs font-mono">+F Fluorine</button>
+              <button type="button" data-action="tweak-smiles" data-arg="methyl" class="btn-secondary px-3 py-1.5 text-xs font-mono">+Me Methyl</button>
+              <button type="button" data-action="tweak-smiles" data-arg="pyridine" class="btn-secondary px-3 py-1.5 text-xs font-mono">Swap pyridine</button>
+              <button type="button" data-action="trigger-redock" class="btn-cta px-4 py-1.5 text-xs ml-auto">Re-dock modified lead</button>
+            </div>
 
-        <div class="grid grid-cols-3 gap-1 mb-2">
-          <button type="button" data-action="tweak-smiles" data-arg="fluorine" class="py-1 text-[11px] bg-surface-card hover:border-cyan-500/50 text-gray-300 rounded border border-surface-border font-mono">+F Fluorine</button>
-          <button type="button" data-action="tweak-smiles" data-arg="methyl" class="py-1 text-[11px] bg-surface-card hover:border-cyan-500/50 text-gray-300 rounded border border-surface-border font-mono">+Me Methyl</button>
-          <button type="button" data-action="tweak-smiles" data-arg="pyridine" class="py-1 text-[11px] bg-surface-card hover:border-cyan-500/50 text-gray-300 rounded border border-surface-border font-mono">Swap Pyridine</button>
-        </div>
+            <div id="redockAffinityDisplay" class="text-xs"></div>
 
-        <button type="button" data-action="trigger-redock" class="w-full py-1.5 btn-cta text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5">
-          <span>Instant Re-Dock Modified Lead</span>
-        </button>
-        <div id="redockAffinityDisplay" class="mt-1.5 text-center text-xs"></div>
-      </div>
+            <div id="workbenchLiveMetrics" class="kpi-strip mt-2">
+              <div class="kpi-cell"><div class="studio-label">ΔG (kcal)</div><div id="wbLiveAffinity" class="tele-num text-base">${fmtAff}</div></div>
+              <div class="kpi-cell"><div class="studio-label">QED score</div><div id="wbLiveQed" class="tele-num text-base">${fmtQed}</div></div>
+              <div class="kpi-cell"><div class="studio-label">SAScore</div><div id="wbLiveSas" class="tele-num text-base">${fmtSas}</div></div>
+              <div class="kpi-cell"><div class="studio-label">MW (Da)</div><div id="wbLiveMw" class="tele-num text-base">${fmtMw}</div></div>
+            </div>
+          </div>
 
-      <!-- Retrosynthesis Tree & Procedure Card -->
-      <div class="p-2.5 rounded-xl border border-amber-500/20 bg-amber-500/5">
-        <div class="text-[11px] font-bold text-amber-400 mb-1 flex items-center justify-between">
-          <span>Wet-Lab Synthesis Route</span>
-          <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">${state.activeRunResult?.retrosynthesis?.is_convergent ? 'Convergent BRICS' : 'Linear / Heuristic'}</span>
-        </div>
-        <div class="text-[11px] text-gray-300 space-y-1 mb-2">
-          <div><strong class="text-white">Feasibility:</strong> ${esc(state.activeRunResult?.retrosynthesis?.feasibility || 'Suzuki Coupling + Amide Condensation (Heuristic)')}</div>
-        </div>
-        ${state.activeRunResult?.retrosynthesis?.route_tree ? renderRetroTreeMarkup(state.activeRunResult.retrosynthesis.route_tree, esc) : ''}
-        <div class="pt-2 border-t border-amber-500/20 flex gap-1.5">
-          <button type="button" data-action="robot-protocol" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30 flex items-center justify-center gap-1 transition-all">
-            <span>Opentrons OT-2 Code</span>
-          </button>
-          <button type="button" data-action="lab-card" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg bg-white/5 text-gray-300 hover:bg-white/10 border border-white/10 flex items-center justify-center gap-1 transition-all">
-            <span>Wet-Lab SOP</span>
-          </button>
+          <div class="lg:col-span-4">
+            <div id="wb2dPreviewBox" class="rounded-lg border border-surface-border surface-elevated p-4 flex flex-col items-center justify-center min-h-[150px]">
+              <img id="wb2dPreviewImg" alt="2D chemical structure preview" class="hidden max-h-[140px] w-auto object-contain"/>
+              <span id="wb2dPreviewMeta" class="text-xs font-mono text-ink-muted text-center"></span>
+            </div>
+          </div>
         </div>
       </div>
+    `;
+  }
 
-      <!-- Adaptive Resistance Stress-Test Card -->
-      <div class="p-2.5 rounded-lg cockpit-subcard">
-        <div class="text-xs font-semibold text-red-400 mb-1 flex items-center justify-between">
-          <span>Adaptive Resistance Stress-Test</span>
-          <span class="text-xs font-mono text-gray-400">ESM-2 / MolMIM</span>
+  const wetPanel = document.getElementById('wetLabPanel');
+  if (wetPanel) {
+    wetPanel.innerHTML = `
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2.5">
+              <h2 class="studio-section-title">Proposed synthesis &amp; OT-2</h2>
+              <span class="badge-cyan">${state.activeRunResult?.retrosynthesis?.is_convergent ? 'Convergent BRICS' : 'Linear / heuristic'}</span>
+            </div>
+            <p class="text-xs text-ink-secondary">Feasibility: ${esc(state.activeRunResult?.retrosynthesis?.feasibility || 'Suzuki Coupling + Amide Condensation (Heuristic)')}</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" data-action="robot-protocol" class="btn-secondary px-3 py-1.5 text-xs">Opentrons OT-2 code</button>
+            <button type="button" data-action="lab-card" class="btn-secondary px-3 py-1.5 text-xs">Wet-lab SOP (.md)</button>
+          </div>
         </div>
-        <p class="text-xs text-gray-400 mb-2">Simulate point mutation clash &amp; steer escape scaffold.</p>
-        <button type="button" data-action="resistance-test" class="w-full py-1.5 text-xs font-semibold rounded-md btn-ghost flex items-center justify-center gap-1.5">
-          <span>Run Resistance Stress-Test</span>
-        </button>
+        ${state.activeRunResult?.retrosynthesis?.route_tree ? renderRetroTreeMarkup(state.activeRunResult.retrosynthesis.route_tree, esc) : '<p class="text-xs text-ink-muted">No retrosynthesis tree attached to this run.</p>'}
       </div>
-
-      <!-- Export Buttons -->
-      <div class="space-y-1.5 pt-1">
-        <button type="button" data-action="generate-ind-pdf" class="w-full py-2 text-xs font-semibold rounded-md btn-cta flex items-center justify-center gap-1.5">
-          <span>${indSummaryLabel}</span>
-        </button>
-        <button type="button" data-action="download-dossier" class="btn-ghost w-full text-xs font-medium py-1.5 rounded-md flex items-center justify-center gap-1.5">
-          Export Dossier (.md)
-        </button>
-        <button type="button" data-action="export-leads-csv" class="btn-ghost w-full text-xs font-medium py-1.5 rounded-md flex items-center justify-center gap-1.5">
-          Export Leads (.csv)
-        </button>
-        <button type="button" data-action="download-sdf" class="btn-ghost w-full text-xs font-medium py-1.5 rounded-md flex items-center justify-center gap-1.5">
-          Export Poses (.sdf)
-        </button>
-        <button type="button" data-action="export-smiles" class="btn-ghost w-full text-xs font-medium py-1.5 rounded-md flex items-center justify-center gap-1.5">
-          Export SMILES (.smi)
-        </button>
-      </div>
-    </div>
-  `;
+    `;
+  }
 
   if (state.leadBaselines instanceof Map && state.leadBaselines.has(lead.id)) {
     renderRedockDeltaStrip(lead);
@@ -970,7 +1040,9 @@ export function selectLead(i) {
   const seq = ++leadSelectSeq;
   lead3dTimer = setTimeout(() => {
     if (seq !== leadSelectSeq || state.selectedLeadId !== lead.id) return;
-    updateLead3DView(lead);
+    if (state.activeStudioTab === 'structure' && document.getElementById('molViewer3D')) {
+      updateLead3DView(lead);
+    }
   }, 40);
 }
 
@@ -1006,14 +1078,25 @@ export function pushRunHistory(runResult) {
 }
 
 export function renderRunHistoryStrip() {
+  const details = document.getElementById('runHistoryDetails');
+  const summary = document.getElementById('runHistorySummary');
   const strip = document.getElementById('runHistoryStrip');
   if (!strip) return;
   const list = state.runHistory || [];
   if (list.length === 0) {
     strip.classList.add('hidden');
     strip.textContent = '';
+    if (details) {
+      details.classList.add('hidden');
+      details.open = false;
+    }
     return;
   }
+  if (details) {
+    details.classList.remove('hidden');
+    details.open = list.length >= 2;
+  }
+  if (summary) summary.textContent = `Recent runs (${list.length})`;
   strip.classList.remove('hidden');
   strip.textContent = '';
   for (const item of list) {
@@ -1023,10 +1106,10 @@ export function renderRunHistoryStrip() {
     btn.setAttribute('data-action', 'restore-run-history');
     btn.setAttribute('data-arg', item.runId);
     btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-    btn.className = `px-2 py-0.5 rounded text-[10px] font-mono tabular-nums border transition-colors ${
+    btn.className = `px-2.5 py-1 rounded-md text-xs font-mono tabular-nums border transition-colors ${
       isActive
-        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 font-bold'
-        : 'bg-white/5 border-surface-border text-gray-300 hover:border-cyan-500/50'
+        ? 'border-[var(--color-signal-green-border)] bg-[var(--color-signal-green-tint)] text-[var(--color-signal-green)] font-medium'
+        : 'border-surface-border text-ink-secondary hover:bg-[var(--color-surface-elevated)]'
     }`;
     btn.textContent = `${item.label} · ${item.topAffinity}`;
     strip.appendChild(btn);
@@ -1067,9 +1150,9 @@ if (typeof window !== 'undefined') {
     document.querySelectorAll('[data-action="select-docked-pose"]').forEach((btn, bIdx) => {
       const active = bIdx === idx;
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      btn.classList.toggle('bg-cyan-500/20', active);
-      btn.classList.toggle('border-cyan-400', active);
-      btn.classList.toggle('text-cyan-300', active);
+      btn.classList.toggle('border-[var(--color-signal-green-border)]', active);
+      btn.classList.toggle('bg-[var(--color-signal-green-tint)]', active);
+      btn.classList.toggle('text-[var(--color-signal-green)]', active);
     });
 
     const contactsEl = document.getElementById('contactsContainer');
@@ -1086,7 +1169,7 @@ if (typeof window !== 'undefined') {
           btn.setAttribute('data-action', 'focus-contact');
           btn.setAttribute('data-arg', String(cIdx));
           btn.setAttribute('data-contact-index', String(cIdx));
-          btn.className = 'px-1.5 py-0.5 text-[11px] font-mono rounded bg-white/5 hover:bg-cyan-500/15 border border-surface-border text-gray-200 transition-colors';
+          btn.className = 'px-2 py-1 text-[11px] font-mono rounded-md border border-surface-border bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] text-ink-secondary transition-colors';
           btn.textContent = `${c.type || 'Contact'}: ${c.residue || ''} (${Number(c.distance_a || 0).toFixed(2)}Å)`;
           chipWrap.appendChild(btn);
         });
@@ -1098,27 +1181,27 @@ if (typeof window !== 'undefined') {
     if (plausEl && pv && typeof pv === 'object') {
       const statusSpan = plausEl.querySelector('span.font-mono');
       if (statusSpan) {
-        statusSpan.className = `font-mono text-[11px] ${pv.passes_all ? 'text-emerald-400' : 'text-amber-400'}`;
+        statusSpan.className = `font-mono text-[11px] ${pv.passes_all ? 'text-[var(--color-signal-green)]' : 'text-[var(--color-amber-warn)]'}`;
         statusSpan.textContent = pv.passes_all ? 'PLAUSIBLE' : 'REVIEW';
       }
       const pillsWrap = plausEl.querySelector('.flex.flex-wrap');
       if (pillsWrap) {
         pillsWrap.textContent = '';
-        const makeBadge = (text, cls) => {
+        const makeItem = (text, colorVar) => {
           const s = document.createElement('span');
-          s.className = `px-1.5 py-0.5 rounded ${cls}`;
+          if (colorVar) s.style.color = colorVar;
           s.textContent = text;
           return s;
         };
-        pillsWrap.appendChild(makeBadge(`${pv.bond_geometry_pass ? '✓' : '✗'} Bonds`, pv.bond_geometry_pass ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/20 text-red-300'));
-        pillsWrap.appendChild(makeBadge(`${pv.receptor_clash_pass ? '✓' : '✗'} Clashes (${Number(pv.receptor_clash_count || 0)})`, pv.receptor_clash_pass ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/20 text-red-300'));
-        pillsWrap.appendChild(makeBadge(`${pv.planarity_pass ? '✓' : '✗'} Planarity`, pv.planarity_pass ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/20 text-red-300'));
+        pillsWrap.appendChild(makeItem(`${pv.bond_geometry_pass ? '✓' : '✗'} Bonds`, pv.bond_geometry_pass ? 'var(--color-signal-green)' : 'var(--color-crimson-fail)'));
+        pillsWrap.appendChild(makeItem(`${pv.receptor_clash_pass ? '✓' : '✗'} Clashes (${Number(pv.receptor_clash_count || 0)})`, pv.receptor_clash_pass ? 'var(--color-signal-green)' : 'var(--color-crimson-fail)'));
+        pillsWrap.appendChild(makeItem(`${pv.planarity_pass ? '✓' : '✗'} Planarity`, pv.planarity_pass ? 'var(--color-signal-green)' : 'var(--color-crimson-fail)'));
         const strainTxt = pv.strain_energy_kcal_mol !== null && pv.strain_energy_kcal_mol !== undefined
           ? `${Number(pv.strain_energy_kcal_mol).toFixed(1)} kcal/mol`
           : 'N/A';
-        pillsWrap.appendChild(makeBadge(`ΔE ${strainTxt}`, 'cockpit-subcard text-cyan-300'));
+        pillsWrap.appendChild(makeItem(`ΔE ${strainTxt}`, 'var(--color-ink-secondary)'));
         if (pv.covalent_proximity) {
-          pillsWrap.appendChild(makeBadge('Covalent Prox', 'bg-amber-500/20 text-amber-300 border border-amber-500/40'));
+          pillsWrap.appendChild(makeItem('Covalent prox.', 'var(--color-amber-warn)'));
         }
       }
     }
@@ -1137,9 +1220,9 @@ function renderRetroNodeList(node, esc) {
   return `
     <li>
       <div class="retro-node ${isTerminal ? 'retro-terminal' : ''}">
-        <div class="font-mono text-[11px] text-cyan-300 truncate">${smi || 'Fragment'}</div>
-        <div class="text-[11px] font-bold ${isTerminal ? 'text-amber-300' : 'text-emerald-300'}">${rxn}</div>
-        <div class="text-[11px] text-gray-400">${status}</div>
+        <div class="font-mono text-[11.5px] text-ink-primary break-all">${smi || 'Fragment'}</div>
+        <div class="text-[11.5px] font-medium ${isTerminal ? 'text-[var(--color-amber-warn)]' : 'text-[var(--color-signal-green)]'}">${rxn}</div>
+        <div class="text-[11px] text-ink-muted">${status}</div>
       </div>
       ${childrenHtml}
     </li>`;
@@ -1191,27 +1274,27 @@ export function updateProvenanceBanner(provenance) {
 
   const isLive = provenance && provenance.mode === 'LIVE_NVIDIA_NIM';
   if (isLive) {
-    banner.className = 'px-4 py-2 bg-emerald-500/10 border-b border-emerald-500/30 flex items-center justify-between gap-3 text-xs font-mono min-w-0';
+    banner.className = 'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 mb-2 border-y border-surface-border text-xs';
     if (dot) dot.className = 'hidden';
     if (badge) {
-      badge.className = 'font-semibold text-emerald-400 truncate min-w-0';
+      badge.className = 'font-medium text-[var(--color-signal-green)]';
       badge.textContent = 'LIVE · NVIDIA NIM BACKEND';
     }
     if (detail) {
       const host = provenance.backend_host || '127.0.0.1';
       const ms = provenance.elapsed_ms || 0;
       const ts = provenance.timestamp_utc ? new Date(provenance.timestamp_utc).toLocaleTimeString() : '';
-      detail.textContent = `(${host} · ${ms}ms · ${ts})`;
+      detail.textContent = `${host} · ${ms}ms · ${ts}`;
     }
   } else {
-    banner.className = 'px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between gap-3 text-xs font-mono min-w-0';
+    banner.className = 'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 mb-2 border-y border-surface-border text-xs';
     if (dot) dot.className = 'hidden';
     if (badge) {
-      badge.className = 'font-semibold text-amber-400 truncate min-w-0';
+      badge.className = 'font-medium text-[var(--color-amber-warn)]';
       badge.textContent = 'OFFLINE DEMO · CLIENT SIMULATION (NOT LIVE NIM)';
     }
     if (detail) {
-      detail.textContent = '(Local simulation; metrics illustrative. Run python serve_cockpit.py for live NIM)';
+      detail.textContent = 'Local simulation; metrics illustrative.';
     }
   }
 }
@@ -1220,13 +1303,23 @@ export function openRawReceiptModal() {
   const modal = document.getElementById('rawReceiptModal');
   const content = document.getElementById('rawReceiptContent');
   if (!modal || !content) return;
-  const receipt = lastProvenanceReceipt || {
-    mode: 'OFFLINE_DEMO',
-    provenance: 'SIMULATED',
-    backend_host: window.location.hostname || 'localhost',
-    client_env: navigator.userAgent,
-    timestamp_utc: new Date().toISOString(),
-    notice: 'No live NIM backend response received yet. Running in offline client demo mode.'
+  const receipt = {
+    ...(lastProvenanceReceipt || {
+      mode: 'OFFLINE_DEMO',
+      provenance: 'SIMULATED',
+      backend_host: window.location.hostname || 'localhost',
+      client_env: navigator.userAgent,
+      timestamp_utc: new Date().toISOString(),
+      notice: 'No live NIM backend response received yet. Running in offline client demo mode.'
+    }),
+    council_provenance: state.activeRunResult?.council_provenance || null,
+    resistance_telemetry: state.latestResistanceData
+      ? {
+          scoring_method: state.latestResistanceData.scoring_method || null,
+          embedding_delta_metric: state.latestResistanceData.embedding_delta_metric ?? null,
+          nim_request_id: state.latestResistanceData.nim_request_id || null
+        }
+      : null
   };
   content.textContent = JSON.stringify(receipt, null, 2);
   openModalDialog(modal);
@@ -1257,6 +1350,14 @@ export function exportActiveRunJson() {
     run_id: ctx.run_id,
     target_metadata: ctx.target_metadata,
     provenance: ctx.provenance,
+    council_provenance: state.activeRunResult?.council_provenance || null,
+    resistance_telemetry: state.latestResistanceData
+      ? {
+          scoring_method: state.latestResistanceData.scoring_method || null,
+          embedding_delta_metric: state.latestResistanceData.embedding_delta_metric ?? null,
+          nim_request_id: state.latestResistanceData.nim_request_id || null
+        }
+      : null,
     is_static_demo: ctx.is_static_demo,
     kpis: ctx.kpis,
     selected_lead_id: ctx.selectedLeadId,

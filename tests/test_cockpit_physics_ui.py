@@ -45,7 +45,7 @@ const makeEl = (id) => ({
   append() {}
 });
 
-for (const id of ['dossierPanel', 'targetSelect', 'workbenchSmilesInput', 'wb2dPreviewImg', 'wb2dPreviewMeta', 'toast', 'molViewer3D']) {
+for (const id of ['structureDossierPanel', 'chemLabPanel', 'wetLabPanel', 'chemLabEmptyPrompt', 'chemLabContent', 'targetSelect', 'workbenchSmilesInput', 'wb2dPreviewImg', 'wb2dPreviewMeta', 'toast', 'molViewer3D']) {
   elements.set(id, makeEl(id));
 }
 
@@ -127,7 +127,11 @@ state.activeRunResult = {
 };
 
 selectLead(0);
-const html = elements.get('dossierPanel').innerHTML;
+const html = [
+  elements.get('structureDossierPanel').innerHTML,
+  elements.get('chemLabPanel').innerHTML,
+  elements.get('wetLabPanel').innerHTML
+].join('\n');
 assert.ok(html.includes('posePlausibilityContainer'));
 assert.ok(html.includes('contactsContainer'));
 assert.ok(html.includes('retro-tree'));

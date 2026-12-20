@@ -14,12 +14,15 @@
       localStorage.getItem('theme');
   } catch (_) {}
 
+  var defaultTheme = root.getAttribute('data-default-theme');
   var theme =
     saved === 'dark' || saved === 'light'
       ? saved
-      : window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
-        ? 'light'
-        : 'dark';
+      : (defaultTheme === 'light' || defaultTheme === 'dark')
+        ? defaultTheme
+        : window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+          ? 'light'
+          : 'dark';
 
   var metaColorScheme = document.querySelector('meta[name="color-scheme"]');
   if (metaColorScheme) {
