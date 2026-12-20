@@ -225,9 +225,8 @@
   content: '';
   width: 5px;
   height: 5px;
-  border-radius: 1px;
-  transform: rotate(45deg);
-  background: currentColor;
+  border-radius: 9999px;
+  background: var(--color-ink-primary);
 }
 
 .badge-illustrative {
