@@ -1,0 +1,7 @@
+# Exact fingerprints of synthetic unit-test placeholder literals in commit a0dc174
+# (zero real credentials; any new secret even in tests/ still fails Gitleaks CI).
+a0dc174c0401e46ff8d2fdfd6160d2099d14e519:tests/test_client_strict_and_latency.py:generic-api-key:77
+a0dc174c0401e46ff8d2fdfd6160d2099d14e519:tests/test_client_strict_and_latency.py:generic-api-key:107
+a0dc174c0401e46ff8d2fdfd6160d2099d14e519:tests/test_pipeline.py:generic-api-key:188
+a0dc174c0401e46ff8d2fdfd6160d2099d14e519:tests/test_security_stage1b.py:generic-api-key:312
+a0dc174c0401e46ff8d2fdfd6160d2099d14e519:tests/test_security_stage1b.py:generic-api-key:313
