@@ -1,12 +1,12 @@
 {
   "mcpServers": {
     "bionemo-local": {
-      "command": "C:\\Users\\jorwa\\Documents\\antigravity\\BIONEMO\\.venv\\Scripts\\python.exe",
+      "command": "python",
       "args": [
-        "C:\\Users\\jorwa\\Documents\\antigravity\\BIONEMO\\tools\\bionemo_mcp_server.py"
+        "tools/bionemo_mcp_server.py"
       ],
       "env": {
-        "PYTHONPATH": "C:\\Users\\jorwa\\Documents\\antigravity\\BIONEMO\\src"
+        "PYTHONPATH": "src"
       },
       "enabledTools": [
         "bionemo_validate_sequence",

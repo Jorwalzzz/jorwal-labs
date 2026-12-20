@@ -55,10 +55,18 @@ export const TOUR_STEPS = [
     whatIs: 'Edit SMILES or apply single-click substitutions (+F, +Me, pyridine swap) to recompute QED, SAScore, and ΔG.',
     whatToDo: 'Click "Run Step" to focus the Chemical Workbench SMILES editor.',
     action: () => {
-      const wb = document.getElementById('workbenchCard') || document.getElementById('workbenchSmilesInput');
+      let input = document.getElementById('workbenchSmilesInput');
+      if (!input && state.currentLeads && state.currentLeads.length > 0) {
+        selectLead(0);
+        input = document.getElementById('workbenchSmilesInput');
+      }
+      const wb = document.getElementById('workbenchCard') || input;
       if (wb) wb.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      const input = document.getElementById('workbenchSmilesInput');
-      if (input) input.focus();
+      if (input) {
+        input.focus();
+      } else {
+        showToast('Run Step 2 (Discovery Pipeline) first to mount the Chemical Workbench.');
+      }
     }
   },
   {
@@ -93,10 +101,22 @@ export function startInteractiveTour() {
     window.addEventListener('keydown', (e) => {
       const m = document.getElementById('tourCardModal');
       if (!m || !m.open) return;
+      const activeEl = document.activeElement;
+      const inEditable = Boolean(
+        e.target?.closest?.('input, textarea, select, [contenteditable]') ||
+        (activeEl && (
+          activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'SELECT' ||
+          activeEl.isContentEditable
+        ))
+      );
       if (e.key === 'ArrowRight') {
+        if (inEditable) return;
         e.preventDefault();
         nextTourStep();
       } else if (e.key === 'ArrowLeft') {
+        if (inEditable) return;
         e.preventDefault();
         prevTourStep();
       } else if (e.key === 'Escape') {

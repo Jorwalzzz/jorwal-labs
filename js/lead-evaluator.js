@@ -91,10 +91,14 @@ import { escapeHtml } from './shared/dom-utils.js';
   let btnSampleBatch = null;
 
   /**
-   * Calculate Multi-Objective Pareto Frontier (Max Affinity / Min deltaG & Max QED)
+   * Calculate Multi-Objective Pareto Frontier (Max Affinity / Min deltaG & Max QED).
+   * Secondary descending QED sort breaks affinity ties so dominated points never enter the front.
    */
-  function computeParetoFrontier(candidates) {
-    const sorted = candidates.toSorted((a, b) => a.affinity - b.affinity); // Most negative deltaG first
+  export function computeParetoFrontier(candidates) {
+    if (!Array.isArray(candidates) || candidates.length === 0) return [];
+    const sorted = candidates.toSorted(
+      (a, b) => (a.affinity - b.affinity) || (b.qed - a.qed)
+    ); // Most negative deltaG first, highest QED first on tie
     const frontier = [];
     let maxQedSoFar = -Infinity;
 
@@ -109,6 +113,44 @@ import { escapeHtml } from './shared/dom-utils.js';
     });
 
     return frontier;
+  }
+
+  /**
+   * Compute Lipinski Rule of 5 violations across all 4 canonical criteria:
+   * MW <= 500, LogP <= 5, HBD <= 5, HBA <= 10.
+   */
+  export function computeRo5Violations({ mw, logp, hbd, hba }) {
+    let violations = 0;
+    if (Number.isFinite(mw) && mw > 500) violations += 1;
+    if (Number.isFinite(logp) && logp > 5) violations += 1;
+    if (Number.isFinite(hbd) && hbd > 5) violations += 1;
+    if (Number.isFinite(hba) && hba > 10) violations += 1;
+    return violations;
+  }
+
+  /**
+   * Generate clean axis ticks dynamically across [min, max].
+   */
+  export function generateAxisTicks(min, max, targetCount = 5) {
+    if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return [];
+    const rawStep = (max - min) / Math.max(2, targetCount);
+    const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+    const residual = rawStep / magnitude;
+    let niceMult = 1;
+    if (residual > 5) niceMult = 10;
+    else if (residual > 2.5) niceMult = 5;
+    else if (residual > 1.5) niceMult = 2;
+    else if (residual > 1) niceMult = 1.5;
+    const step = niceMult * magnitude;
+    const firstTick = Math.ceil((min - step * 1e-6) / step) * step;
+    const ticks = [];
+    for (let t = firstTick; t <= max + step * 1e-6; t += step) {
+      const rounded = Number(t.toPrecision(10));
+      if (rounded >= min - 1e-9 && rounded <= max + 1e-9) {
+        ticks.push(rounded);
+      }
+    }
+    return ticks;
   }
 
   /**
@@ -129,17 +171,22 @@ import { escapeHtml } from './shared/dom-utils.js';
 
     const minAffinity = Math.min(-5.2, Math.min(...affinities) - 0.2);
     const maxAffinity = Math.max(-3.5, Math.max(...affinities) + 0.2);
-    const minQed = Math.max(0.15, Math.min(...qeds) - 0.05);
-    const maxQed = Math.min(0.60, Math.max(...qeds) + 0.05);
+    const minQed = Math.max(0, Math.min(0.15, Math.min(...qeds) - 0.05));
+    const rawMaxQed = Math.max(...qeds);
+    const maxQed = rawMaxQed <= 1.0
+      ? Math.min(1.05, Math.max(0.60, rawMaxQed + 0.05))
+      : rawMaxQed + 0.05;
+    const affSpan = (maxAffinity - minAffinity) || 1;
+    const qedSpan = (maxQed - minQed) || 1;
 
     function scaleX(aff) {
       // More negative (stronger binding) on left
-      return padding.left + ((aff - minAffinity) / (maxAffinity - minAffinity)) * plotW;
+      return padding.left + ((aff - minAffinity) / affSpan) * plotW;
     }
 
     function scaleY(q) {
       // Higher QED (better drug-likeness) on top
-      return height - padding.bottom - ((q - minQed) / (maxQed - minQed)) * plotH;
+      return height - padding.bottom - ((q - minQed) / qedSpan) * plotH;
     }
 
     // Sort Pareto points to form curve
@@ -157,28 +204,26 @@ import { escapeHtml } from './shared/dom-utils.js';
         <g class="grid-group">
     `;
 
-    // Horizontal grid ticks (QED)
-    const yTicks = [0.20, 0.25, 0.30, 0.35, 0.40, 0.45];
+    // Horizontal grid ticks (QED) computed dynamically
+    const yTicks = generateAxisTicks(minQed, maxQed, 5);
     yTicks.forEach(tick => {
-      if (tick >= minQed && tick <= maxQed) {
-        const y = scaleY(tick);
-        svgHtml += `
-          <line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" class="pareto-axis-grid" />
-          <text x="${padding.left - 8}" y="${y + 3}" class="pareto-axis-text" text-anchor="end">${tick.toFixed(2)}</text>
-        `;
-      }
+      const y = scaleY(tick);
+      svgHtml += `
+        <line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" class="pareto-axis-grid" />
+        <text x="${padding.left - 8}" y="${y + 3}" class="pareto-axis-text" text-anchor="end">${tick.toFixed(2)}</text>
+      `;
     });
 
-    // Vertical grid ticks (Affinity deltaG)
-    const xTicks = [-5.0, -4.5, -4.0, -3.5];
+    // Vertical grid ticks (Affinity deltaG) computed dynamically
+    const xTicks = generateAxisTicks(minAffinity, maxAffinity, 5);
+    const xStep = xTicks.length > 1 ? Math.abs(xTicks[1] - xTicks[0]) : 0.5;
+    const xDecimals = xStep < 0.5 ? 2 : 1;
     xTicks.forEach(tick => {
-      if (tick >= minAffinity && tick <= maxAffinity) {
-        const x = scaleX(tick);
-        svgHtml += `
-          <line x1="${x}" y1="${padding.top}" x2="${x}" y2="${height - padding.bottom}" class="pareto-axis-grid" />
-          <text x="${x}" y="${height - padding.bottom + 18}" class="pareto-axis-text" text-anchor="middle">${tick.toFixed(1)}</text>
-        `;
-      }
+      const x = scaleX(tick);
+      svgHtml += `
+        <line x1="${x}" y1="${padding.top}" x2="${x}" y2="${height - padding.bottom}" class="pareto-axis-grid" />
+        <text x="${x}" y="${height - padding.bottom + 18}" class="pareto-axis-text" text-anchor="middle">${tick.toFixed(xDecimals)}</text>
+      `;
     });
 
     svgHtml += `
@@ -347,7 +392,7 @@ import { escapeHtml } from './shared/dom-utils.js';
   /**
    * RFC-4180 CSV parser supporting quoted fields containing commas and escaped quotes.
    */
-  function parseCsvRows(text) {
+  export function parseCsvRows(text) {
     const rows = [];
     let row = [];
     let field = '';
@@ -390,7 +435,7 @@ import { escapeHtml } from './shared/dom-utils.js';
     return Number.isFinite(n) ? n : fallback;
   }
 
-  function mapCsvRowByHeaders(headers, cols, rowIdx) {
+  export function mapCsvRowByHeaders(headers, cols, rowIdx) {
     const indexOf = (...patterns) =>
       headers.findIndex(h => patterns.some(p => h.includes(p)));
 
@@ -401,7 +446,10 @@ import { escapeHtml } from './shared/dom-utils.js';
     const iQed = indexOf('qed');
     const iMw = indexOf('mw', 'molwt');
     const iLogp = indexOf('logp', 'clogp');
+    const iHbd = indexOf('hbd', 'h_donors', 'donors');
+    const iHba = indexOf('hba', 'h_acceptors', 'acceptors');
     const iSa = indexOf('sascore', 'sa_score', 'sa');
+    const iPains = indexOf('pains');
 
     const pick = (mappedIdx, fallbackPos) => {
       const idx = mappedIdx >= 0 ? mappedIdx : fallbackPos;
@@ -410,7 +458,9 @@ import { escapeHtml } from './shared/dom-utils.js';
 
     const mw = toFiniteNumber(pick(iMw, 5), 500);
     const logp = toFiniteNumber(pick(iLogp, 6), 5.0);
-    const computedRo5 = (mw > 500 ? 1 : 0) + (logp > 5 ? 1 : 0);
+    const hbd = iHbd >= 0 ? toFiniteNumber(cols[iHbd], null) : null;
+    const hba = iHba >= 0 ? toFiniteNumber(cols[iHba], null) : null;
+    const computedRo5 = computeRo5Violations({ mw, logp, hbd, hba });
 
     return {
       id: pick(iId, 0) || `LEAD-${rowIdx}`,
@@ -420,7 +470,10 @@ import { escapeHtml } from './shared/dom-utils.js';
       qed: toFiniteNumber(pick(iQed, 4), 0.35),
       mw,
       logp,
+      hbd,
+      hba,
       sascore: toFiniteNumber(pick(iSa, 7), 6.0),
+      pains: iPains >= 0 ? (Number.isFinite(Number(cols[iPains])) ? parseInt(cols[iPains], 10) : 0) : 0,
       ro5Violations: computedRo5,
       verdict: 'CUSTOM UPLOAD'
     };
@@ -432,12 +485,28 @@ import { escapeHtml } from './shared/dom-utils.js';
   function handleFile(file) {
     if (!file) return;
 
+    const lowerName = String(file.name || '').toLowerCase();
+    if (!lowerName.endsWith('.csv') && !lowerName.endsWith('.json')) {
+      showUploadNotice('Unsupported file format. Please upload a .csv or .json file.', 'error');
+      if (fileInputEl) fileInputEl.value = '';
+      return;
+    }
+
     if (file.size > MAX_FILE_BYTES) {
       showUploadNotice(`File size (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the 5 MB limit.`, 'error');
+      if (fileInputEl) fileInputEl.value = '';
       return;
     }
 
     const reader = new FileReader();
+
+    reader.onerror = () => {
+      showUploadNotice(
+        `Failed to read "${file.name}": ${reader.error?.message || 'File read error'}`,
+        'error'
+      );
+      if (fileInputEl) fileInputEl.value = '';
+    };
 
     reader.onload = (e) => {
       try {
@@ -445,26 +514,41 @@ import { escapeHtml } from './shared/dom-utils.js';
         let parsed = [];
         let truncated = false;
 
-        if (file.name.toLowerCase().endsWith('.json')) {
+        if (lowerName.endsWith('.json')) {
           const raw = JSON.parse(text);
           let items = Array.isArray(raw) ? raw : (raw.candidates || raw.leads || []);
           if (items.length > MAX_ROWS) {
             truncated = true;
             items = items.slice(0, MAX_ROWS);
           }
-          parsed = items.map((c, i) => ({
-            id: String(c.id || `LEAD-${i + 1}`).trim(),
-            smiles: String(c.smiles || 'C').trim(),
-            affinity: toFiniteNumber(c.affinity, -4.5),
-            mmgbsa: toFiniteNumber(c.mmgbsa, -10.0),
-            qed: toFiniteNumber(c.qed, 0.35),
-            mw: toFiniteNumber(c.mw, 500),
-            logp: toFiniteNumber(c.logp, 5.0),
-            sascore: toFiniteNumber(c.sascore, 6.0),
-            pains: Number.isFinite(Number(c.pains)) ? parseInt(c.pains, 10) : 0,
-            ro5Violations: Number.isFinite(Number(c.ro5Violations)) ? parseInt(c.ro5Violations, 10) : 1,
-            verdict: String(c.verdict || 'CUSTOM UPLOAD').trim()
-          }));
+          parsed = items.map((c, i) => {
+            const mw = toFiniteNumber(c.mw, 500);
+            const logp = toFiniteNumber(c.logp, 5.0);
+            const hbd = toFiniteNumber(c.hbd ?? c.HBD, null);
+            const hba = toFiniteNumber(c.hba ?? c.HBA, null);
+            const hasExplicitRo5 =
+              c.ro5Violations !== null &&
+              c.ro5Violations !== undefined &&
+              c.ro5Violations !== '' &&
+              Number.isFinite(Number(c.ro5Violations));
+            return {
+              id: String(c.id || `LEAD-${i + 1}`).trim(),
+              smiles: String(c.smiles || 'C').trim(),
+              affinity: toFiniteNumber(c.affinity, -4.5),
+              mmgbsa: toFiniteNumber(c.mmgbsa, -10.0),
+              qed: toFiniteNumber(c.qed, 0.35),
+              mw,
+              logp,
+              hbd,
+              hba,
+              sascore: toFiniteNumber(c.sascore, 6.0),
+              pains: Number.isFinite(Number(c.pains)) ? parseInt(c.pains, 10) : 0,
+              ro5Violations: hasExplicitRo5
+                ? parseInt(c.ro5Violations, 10)
+                : computeRo5Violations({ mw, logp, hbd, hba }),
+              verdict: String(c.verdict || 'CUSTOM UPLOAD').trim()
+            };
+          });
         } else {
           const rows = parseCsvRows(text);
           if (rows.length < 2) throw new Error('CSV must contain a header row and at least one candidate row.');
@@ -496,6 +580,8 @@ import { escapeHtml } from './shared/dom-utils.js';
         }
       } catch (err) {
         showUploadNotice(`Failed to parse file: ${err.message}`, 'error');
+      } finally {
+        if (fileInputEl) fileInputEl.value = '';
       }
     };
 
@@ -539,34 +625,41 @@ import { escapeHtml } from './shared/dom-utils.js';
         if (e.target.files && e.target.files[0]) {
           handleFile(e.target.files[0]);
         }
+        e.target.value = '';
       });
     }
 
     if (btnSampleBatch) {
       btnSampleBatch.addEventListener('click', (e) => {
         e.preventDefault();
-        currentCandidates = [...DEFAULT_CANDIDATES];
+        currentCandidates = DEFAULT_CANDIDATES.map(c => ({ ...c }));
         computeParetoFrontier(currentCandidates);
         renderLeadTable(tableBodyEl, currentCandidates);
         renderParetoScatter(paretoContainerEl, currentCandidates);
+        if (fileInputEl) fileInputEl.value = '';
+        showUploadNotice('Restored default 4-lead reference batch.', 'info');
       });
     }
   }
 
   // Bind to DOM ready
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
   }
 
   // Global namespace
-  window.BioNeMoEvaluator = {
-    getCandidates: () => currentCandidates,
-    loadCandidates: (list) => {
-      currentCandidates = list;
-      computeParetoFrontier(currentCandidates);
-      renderLeadTable(tableBodyEl, currentCandidates);
-      renderParetoScatter(paretoContainerEl, currentCandidates);
-    }
-  };
+  if (typeof window !== 'undefined') {
+    window.BioNeMoEvaluator = {
+      getCandidates: () => currentCandidates,
+      loadCandidates: (list) => {
+        currentCandidates = list;
+        computeParetoFrontier(currentCandidates);
+        renderLeadTable(tableBodyEl, currentCandidates);
+        renderParetoScatter(paretoContainerEl, currentCandidates);
+      }
+    };
+  }

@@ -59,11 +59,19 @@ assert.equal(toCsvCell('KRAS, G12D'), '"KRAS, G12D"');
 assert.equal(toCsvCell('normal_lead'), 'normal_lead');
 console.log('CSV_PASS');
 """
+    import os
+
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
     proc = subprocess.run(
         ["node", "--input-type=module", "-e", node_script],
         cwd=REPO_ROOT,
+        env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
         check=False,
     )
     assert proc.returncode == 0, f"Node CSV check failed: {proc.stderr}"
@@ -72,11 +80,19 @@ console.log('CSV_PASS');
 
 def test_release_audit_script_passes_cleanly() -> None:
     """audit_release.py must report 0 errors and 0 warnings across the repository."""
+    import os
+
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
     proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "audit" / "audit_release.py")],
         cwd=REPO_ROOT,
+        env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
         check=False,
     )
     assert proc.returncode == 0, f"audit_release.py failed:\n{proc.stdout}\n{proc.stderr}"

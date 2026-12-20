@@ -6,6 +6,7 @@ into retrosynthetic synthons and proposes heuristic organic synthesis transforma
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
@@ -13,6 +14,8 @@ from rdkit import Chem
 from rdkit.Chem import BRICS
 
 from bionemo_benchmark.core.models import MoleculeCandidate, RetrosynthesisPlan, RetrosynthesisStep
+
+logger = logging.getLogger(__name__)
 
 _DUMMY_QUERY = Chem.MolFromSmarts("[#0]")
 _HYDROGEN_REP = Chem.MolFromSmiles("[H]")
@@ -61,14 +64,16 @@ class RetrosynthesisAgent:
             clean_mol = Chem.RemoveHs(copy_mol)
             Chem.SanitizeMol(clean_mol)
             return clean_mol
-        except Exception:
+        except (ValueError, RuntimeError) as exc:
+            logger.debug("BRICS dummy capping fallback triggered: %s", exc)
             try:
                 smi = re.sub(r"\[\d*\*\]|\*", "", Chem.MolToSmiles(frag_mol))
                 fallback = Chem.MolFromSmiles(smi)
                 if fallback is not None:
                     Chem.SanitizeMol(fallback)
                 return fallback
-            except Exception:
+            except (ValueError, RuntimeError) as inner_exc:
+                logger.debug("BRICS SMILES fallback failed: %s", inner_exc)
                 return None
 
     @staticmethod
@@ -123,7 +128,8 @@ class RetrosynthesisAgent:
         """Finds the single most mass-balanced cleavable BRICS bond giving 2 valid fragments."""
         try:
             brics_bonds = list(BRICS.FindBRICSBonds(mol))
-        except Exception:
+        except (ValueError, RuntimeError) as exc:
+            logger.debug("FindBRICSBonds failed: %s", exc)
             return None
         if not brics_bonds:
             return None
@@ -138,7 +144,8 @@ class RetrosynthesisAgent:
             try:
                 frag_mol = Chem.FragmentOnBonds(mol, [bond.GetIdx()], addDummies=True)
                 parts = Chem.GetMolFrags(frag_mol, asMols=True, sanitizeFrags=False)
-            except Exception:
+            except (ValueError, RuntimeError) as exc:
+                logger.debug("FragmentOnBonds skipped bond (%s, %s): %s", u, v, exc)
                 continue
             if len(parts) != 2:
                 continue
@@ -235,7 +242,7 @@ class RetrosynthesisAgent:
                     ],
                     product_smiles=candidate.smiles,
                     estimated_yield_pct=84.5,
-                    difficulty="Routine (Heuristic)",
+                    difficulty="Routine (Heuristic — Illustrative Yield)",
                 )
             )
             step_counter += 1
@@ -254,7 +261,7 @@ class RetrosynthesisAgent:
                     ],
                     product_smiles=candidate.smiles,
                     estimated_yield_pct=76.0,
-                    difficulty="Moderate (Heuristic)",
+                    difficulty="Moderate (Heuristic — Illustrative Yield)",
                 )
             )
             step_counter += 1
@@ -271,7 +278,7 @@ class RetrosynthesisAgent:
                     ],
                     product_smiles=candidate.smiles,
                     estimated_yield_pct=81.0,
-                    difficulty="Routine (Heuristic)",
+                    difficulty="Routine (Heuristic — Illustrative Yield)",
                 )
             )
             step_counter += 1
@@ -288,7 +295,7 @@ class RetrosynthesisAgent:
                     ],
                     product_smiles=candidate.smiles,
                     estimated_yield_pct=72.0,
-                    difficulty="Routine (Heuristic)",
+                    difficulty="Routine (Heuristic — Illustrative Yield)",
                 )
             )
 
@@ -299,7 +306,7 @@ class RetrosynthesisAgent:
         )
 
         feasibility = (
-            f"BRICS Retrosynthetic Disconnections ({len(steps)} bond-cleavage step(s), {len(brics_reactants)} synthons — Heuristic)"
+            f"BRICS Retrosynthetic Disconnections ({len(steps)} bond-cleavage step(s), {len(brics_reactants)} synthons — Illustrative Heuristic)"
         )
         turnaround = 5 if len(steps) == 1 else 10
 

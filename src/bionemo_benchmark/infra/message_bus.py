@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from bionemo_benchmark.core.models import CouncilMessage
+from bionemo_benchmark.infra.security_sentinel import SecretScrubber
 
 logger = logging.getLogger("SwarmMessageBus")
 
@@ -67,14 +68,21 @@ class SwarmMessageBus:
                 try:
                     cb(msg)
                 except Exception as e:
-                    logger.exception(f"Error in subscriber callback for {intent}: {e}")
+                    logger.error(
+                        "Error in subscriber callback for %s: %s",
+                        intent,
+                        SecretScrubber.scrub(str(e)),
+                    )
 
         # Notify global listeners (e.g. UI WebSocket / SSE stream)
         for g_cb in self.global_listeners:
             try:
                 g_cb(msg)
             except Exception as e:
-                logger.exception(f"Error in global listener callback: {e}")
+                logger.error(
+                    "Error in global listener callback: %s",
+                    SecretScrubber.scrub(str(e)),
+                )
 
         return msg
 

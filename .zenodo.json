@@ -1,17 +1,19 @@
 {
   "title": "Agentic BioNeMo: Autonomous Multi-Agent AI Scientist for Target-to-Lead Drug Discovery",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "An autonomous multi-agent artificial intelligence discovery system orchestrating specialized AI agents to generate, filter, dock, and optimize clinical drug candidates against high-priority oncology and viral targets using NVIDIA BioNeMo NIM microservices (MolMIM, DiffDock, ESM-2), RDKit, and automated retrosynthesis.",
   "creators": [
     {
-      "name": "Jorwalzzz",
+      "name": "Jorwal, Aarav",
+      "orcid": "0009-0008-8922-3599",
       "affiliation": "Independent Computational Biology Researcher"
     }
   ],
   "access_right": "open",
-  "license": "agpl-3.0-or-later",
+  "license": "agpl-3.0-only",
   "upload_type": "software",
   "keywords": [
+    "jorwal",
     "artificial intelligence",
     "drug discovery",
     "nvidia bionemo",
@@ -27,8 +29,13 @@
   ],
   "related_identifiers": [
     {
-      "identifier": "https://github.com/Jorwalzzz/bionemo-nim-benchmark",
+      "identifier": "https://github.com/Jorwalzzz/jorwal-labs",
       "relation": "isSupplementTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://jorwalzzz.github.io/jorwal-labs/bionemo/",
+      "relation": "isDocumentedBy",
       "scheme": "url"
     }
   ]

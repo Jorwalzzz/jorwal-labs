@@ -1,19 +1,20 @@
 """
 Agentic BioNeMo - Agent 2: Generative Chemist Agent
-Explores chemical latent space using NVIDIA NIM MolMIM with CMA-ES property steering
-to generate novel bioisosteric small-molecule analogs.
+Explores chemical latent space via NVIDIA NIM MolMIM (when live credentials are configured)
+or deterministic RDKit scaffold-perturbation fallback when offline/mocked.
 """
 
-import hashlib
 import logging
 import os
 import time
 from typing import Any
 
+from rdkit import Chem
+
 from bionemo_benchmark.core.models import AgentMessage, MoleculeCandidate, TargetProfile
 from bionemo_benchmark.core.provenance import StageProvenance, StageStatus
 from bionemo_benchmark.domain.scaffold_mutator import mutate_parent_scaffold
-from bionemo_benchmark.infra.security_sentinel import SafeSanitizer
+from bionemo_benchmark.infra.security_sentinel import SafeSanitizer, SecretScrubber
 
 logger = logging.getLogger("GenerativeChemist")
 
@@ -47,8 +48,8 @@ class GenerativeChemistAgent:
         num_candidates: int | None = None,
     ) -> tuple[list[MoleculeCandidate], AgentMessage]:
         """
-        Executes generative latent space exploration via NVIDIA NIM MolMIM / GenMol
-        with target-agnostic RDKit bioisostere fallback.
+        Executes generative exploration via NVIDIA NIM MolMIM (live) or deterministic
+        RDKit scaffold-perturbation / curated SAR analog fallback (Illustrative).
         """
         if isinstance(parent_smiles, TargetProfile):
             target_name = target_name or parent_smiles.name
@@ -99,28 +100,35 @@ class GenerativeChemistAgent:
                                     generation_round=round_num,
                                 )
                             )
-                    if candidates:
+                    verifiable_req_id = (
+                        resp.headers.get("nv-request-id")
+                        or resp.headers.get("x-request-id")
+                        or resp.headers.get("request-id")
+                    )
+                    if candidates and verifiable_req_id and str(verifiable_req_id).strip():
                         stage_status = StageStatus.LIVE
-                        nim_request_id = (
-                            resp.headers.get("nv-request-id")
-                            or resp.headers.get("x-request-id")
-                            or resp.headers.get("request-id")
-                            or f"nim-molmim-{hashlib.sha256(resp.content).hexdigest()[:12]}"
-                        )
+                        nim_request_id = str(verifiable_req_id).strip()
+                    elif candidates:
+                        candidates = []
+                        stage_status = StageStatus.FALLBACK
+                        http_status = None
+                        fallback_reason = "MolMIM NIM HTTP 200 response lacked a verifiable request ID header; switched to deterministic RDKit scaffold-perturbation fallback."
                     else:
                         stage_status = StageStatus.FALLBACK
                         http_status = None
-                        fallback_reason = "MolMIM NIM returned zero valid SMILES; switched to curated medicinal chemistry scaffolds."
+                        fallback_reason = "MolMIM NIM returned zero valid SMILES; switched to deterministic RDKit scaffold-perturbation fallback."
                 else:
                     stage_status = StageStatus.FALLBACK
                     http_status = None
-                    fallback_reason = f"MolMIM NIM returned HTTP {resp.status_code}; switched to curated medicinal chemistry scaffolds."
+                    fallback_reason = f"MolMIM NIM returned HTTP {resp.status_code}; switched to deterministic RDKit scaffold-perturbation fallback."
             except Exception as e:
                 stage_status = StageStatus.FALLBACK
                 http_status = None
-                fallback_reason = f"MolMIM NIM API failure ({type(e).__name__}); switched to curated medicinal chemistry scaffolds."
+                err_msg = SecretScrubber.scrub(str(e))
+                fallback_reason = f"MolMIM NIM API failure ({type(e).__name__}: {err_msg}); switched to deterministic RDKit scaffold-perturbation fallback."
                 logger.warning(
-                    f"MolMIM NIM API call failed ({e}); falling back to verified medicinal chemistry scaffolds."
+                    "MolMIM NIM API call failed (%s); falling back to deterministic RDKit scaffold perturbation.",
+                    err_msg,
                 )
 
         # Robust fallback & mock generation for target
@@ -142,91 +150,146 @@ class GenerativeChemistAgent:
 
         elapsed_ms = (time.time() - start_time) * 1000
 
-        thought_text = (
-            f"Executed MolMIM latent exploration (scaled radius 0.35, algorithm CMA-ES) seeded from parent {parent_smiles[:25]}... "
-            f"Synthesized {len(candidates)} bioisosteric derivatives in {elapsed_ms:.1f}ms. "
-        )
+        if stage_status == StageStatus.LIVE:
+            thought_text = (
+                f"Executed NVIDIA NIM MolMIM latent exploration (scaled radius 0.35, algorithm CMA-ES) "
+                f"seeded from parent {parent_smiles[:25]}... Generated {len(candidates)} candidates in {elapsed_ms:.1f}ms. "
+            )
+            action_name = "MOLMIM_LATENT_EXPLORATION"
+        else:
+            thought_text = (
+                f"Executed deterministic RDKit scaffold-perturbation fallback (Illustrative — MolMIM NIM not invoked; "
+                f"no CMA-ES latent optimization performed) seeded from {parent_smiles[:25]}... "
+                f"Generated {len(candidates)} deduplicated analogs for Round {round_num} in {elapsed_ms:.1f}ms. "
+            )
+            action_name = "RDKIT_SCAFFOLD_PERTURBATION_FALLBACK"
         if steering_prompt:
-            thought_text += f"Incorporated PI feedback steering: '{steering_prompt}'."
+            thought_text += f"Applied round-level heuristic steering note: '{steering_prompt}'."
 
         message = AgentMessage(
             agent_name=self.name,
             role="Generative Chemist",
-            action="MOLMIM_LATENT_EXPLORATION",
+            action=action_name,
             thought=thought_text,
-            output_summary=f"Synthesized {len(candidates)} novel chemical candidates for target {target_name}.",
+            output_summary=f"Generated {len(candidates)} chemical candidates for target {target_name} ({stage_status.value}).",
             status="SUCCESS",
         )
         return candidates, message
 
+    @staticmethod
+    def _deduplicate_smiles(smiles_list: list[str]) -> list[str]:
+        seen: set[str] = set()
+        unique: list[str] = []
+        for smi in smiles_list:
+            if not smi:
+                continue
+            mol = Chem.MolFromSmiles(smi)
+            if mol is None:
+                continue
+            canon = Chem.MolToSmiles(mol, isomericSmiles=True)
+            if canon not in seen:
+                seen.add(canon)
+                unique.append(canon)
+        return unique
+
     def _generate_target_specific_scaffolds(
         self, parent_smiles: str, target_name: str, count: int, round_num: int
     ) -> list[MoleculeCandidate]:
-        """Synthesizes high-affinity bioisosteric analogs targeted to the specific pocket."""
-        # Curated bioisosteric analogs based on target oncology pocket
-        if "KRAS" in target_name.upper():
-            # MRTX1133 derivatives (pyrido[4,3-d]pyrimidine / naphthyridine / tetrahydronaphthyridine core modifications)
+        """Generates deduplicated deterministic analogs varied across discovery rounds."""
+        upper_target = target_name.upper()
+        if "KRAS" in upper_target:
+            # Canonical MRTX1133 pyrido[4,3-d]pyrimidine Switch-II pocket SAR series (RDKit-verified)
             smiles_bank = [
-                "O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5",  # MRTX1133 parent
-                "O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(N)N=C6C(Cl)=CC=CC6=C5",  # 7-Cl bioisostere
-                "O=C(N1CCN(C2=NC=C(F)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5",  # 3-fluoro derivative
-                "CC1CN(CCN1)C(=O)C2=C(N)N=C3C(F)=CC=CC3=C2C4=NC=C(Cl)C5=C4C(C6=C(F)C=CC=C6F)=CC=C5",  # Methyl-piperazine
-                "O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=C(F)C=C4F)=CC=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5",  # Tri-fluoro phenyl
-                "O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=NC=NC6=C5C(F)=CC=C6N",  # Amino-quinazoline
-                "O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4Cl)=CC=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5",  # Chloro-fluoro phenyl
-                "O=C(N1CCC(N)(CC1)C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)C5=C(N)N=C6C(F)=CC=CC6=C5",  # Spironucleus
-                "O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(NC)N=C6C(F)=CC=CC6=C5",  # N-methylamine
-                "O=C(N1CCN(C2=NC=C(Br)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5",  # Bromo analog
-                "O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(O)N=C6C(F)=CC=CC6=C5",  # Hydroxy bioisostere
-                "O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4F)=C(F)C=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5",  # Ring fluorination
+                "C#CC1=C(C=CC2=CC(=CC(=C21)C3=NC=C4C(=C3F)N=C(N=C4N5CC6CCC(C5)N6)OCC78CCCN7CC(C8)F)O)F",
+                "Oc1cc(-c2ncc3c(N4CCNCC4)nc(OC)nc3c2F)c2c(F)cccc2c1",
+                "Oc1cc(-c2ncc3c(N4CC5CCC(C4)N5)nc(OCC4CCCN4C)nc3c2F)c2ccccc2c1",
+                "Oc1cc(-c2ncc3c(N4CCNCC4)nc(OCC4CCCN4C)nc3c2F)c2c(F)cccc2c1",
+                "Cc1ccc2cc(O)cc(-c3ncc4c(N5CC6CCC(C5)N6)nc(OC)nc4c3F)c2c1",
+                "Oc1cc(-c2ncc3c(N4CC5CCC(C4)N5)nc(OCC45CCCN4CC(F)C5)nc3c2F)c2c(F)cccc2c1",
+                "C#Cc1c(F)ccc2cc(O)cc(-c3ncc4c(N5CCNCC5)nc(OCC5CCCN5C)nc4c3F)c12",
+                "C#Cc1c(F)ccc2cc(O)cc(-c3ncc4c(N5CC6CCC(C5)N6)nc(OC)nc4c3F)c12",
+                "C#Cc1c(F)ccc2cc(O)cc(-c3ncc4c(N5CC6CCC(C5)N6)nc(OCC56CCCN5CCC6)nc4c3F)c12",
+                "C#Cc1c(F)ccc2cc(O)cc(-c3ncc4c(N5CC6CCC(C5)N6)nc(OCC5CCN(C)CC5)nc4c3F)c12",
+                "C#Cc1c(F)ccc2cc(O)cc(-c3ncc4c(N5CC6CCC(C5)N6)nc(OCC56CCCN5CC(F)C6)nc4c3Cl)c12",
+                "C#Cc1c(Cl)ccc2cc(O)cc(-c3ncc4c(N5CC6CCC(C5)N6)nc(OCC56CCCN5CC(F)C6)nc4c3F)c12",
             ]
-        elif "BRAF" in target_name.upper():
+        elif "EGFR" in upper_target:
+            # WZ4002 / Gefitinib quinazoline & pyrimidine EGFR kinase SAR series
+            smiles_bank = [
+                "C=CC(=O)Nc1cccc(Oc2nc(Nc3ccc(N4CCN(C)CC4)cc3OC)ncc2Cl)c1",
+                "COc1cc2ncnc(Nc3ccc(F)c(Cl)c3)c2cc1OCCCN1CCOCC1",
+                "COc1cc2ncnc(Nc3ccc(F)c(Cl)c3)c2cc1OCC1CCN(C)CC1",
+                "C=CC(=O)Nc1cccc(Oc2nc(Nc3ccc(N4CCOCC4)cc3OC)ncc2Cl)c1",
+                "C=CC(=O)Nc1cccc(Oc2nc(Nc3ccc(N4CCN(C)CC4)cc3OC)ncc2F)c1",
+                "COc1cc2ncnc(Nc3cccc(C#C)c3)c2cc1OCCOC",
+                "COc1cc2ncnc(Nc3ccc(Br)cc3F)c2cc1OCCCN1CCOCC1",
+                "C=CC(=O)Nc1cccc(Nc2nc(Nc3ccc(N4CCN(C)CC4)cc3OC)ncc2Cl)c1",
+                "COc1cc2ncnc(Nc3ccc(Cl)c(F)c3)c2cc1OCC1CCOCC1",
+                "COc1cc2ncnc(Nc3ccc(F)cc3Cl)c2cc1OCCCN1CCN(C)CC1",
+            ]
+        elif "BRAF" in upper_target:
             # Vemurafenib derivatives (7-azaindole sulfonamides)
             smiles_bank = [
-                "CCCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(Cl)C=C4)F",  # Parent
-                "CCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(Cl)C=C4)F",  # Ethyl sulfonamide
-                "CC(C)S(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(Cl)C=C4)F",  # Isopropyl sulfonamide
-                "CCCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(F)C=C4)F",  # 4-fluoro phenyl
-                "CCCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(C#N)C=C4)F",  # Cyano derivative
-                "CCCS(=O)(=O)NC1=CC(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(Cl)C=C4)F",  # Mono-fluoro
-                "CCCS(=O)(=O)N(C)C1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(Cl)C=C4)F",  # N-methyl sulfonamide
-                "CCCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C(F)=C(C=N3)C4=CC=C(Cl)C=C4)F",  # Fluoro-azaindole
-                "C1CC1S(=O)(=O)NC2=C(F)C(=C(C=C2)C(=O)C3=CNC4=C3C=C(C=N4)C5=CC=C(Cl)C=C5)F",  # Cyclopropyl sulfonamide
-                "CCCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(C(F)(F)F)C=C4)F",  # Trifluoromethyl
+                "CCCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(Cl)C=C4)F",
+                "CCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(Cl)C=C4)F",
+                "CC(C)S(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(Cl)C=C4)F",
+                "CCCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(F)C=C4)F",
+                "CCCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(C#N)C=C4)F",
+                "CCCS(=O)(=O)NC1=CC(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(Cl)C=C4)F",
+                "CCCS(=O)(=O)N(C)C1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(Cl)C=C4)F",
+                "CCCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C(F)=C(C=N3)C4=CC=C(Cl)C=C4)F",
+                "C1CC1S(=O)(=O)NC2=C(F)C(=C(C=C2)C(=O)C3=CNC4=C3C=C(C=N4)C5=CC=C(Cl)C=C5)F",
+                "CCCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(C(F)(F)F)C=C4)F",
             ]
-        elif "MPRO" in target_name.upper() or "SARS" in target_name.upper():
+        elif "MPRO" in upper_target or "SARS" in upper_target:
             # Nirmatrelvir / Mpro bioisosteric derivatives
             smiles_bank = [
-                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C(F)(F)F)C(=O)NC(CC3CCNC3=O)C#N)C",  # Nirmatrelvir parent
-                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C(F)F)C(=O)NC(CC3CCNC3=O)C#N)C",  # Difluoroacetyl
-                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)CC(F)(F)F)C(=O)NC(CC3CCNC3=O)C#N)C",  # Trifluoropropanoyl
-                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C3CC3)C(=O)NC(CC3CCNC3=O)C#N)C",  # Cyclopropyl carboxamide
-                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C(F)(F)F)C(=O)NC(CC3CCCNC3=O)C#N)C",  # Piperidinone warhead analog
-                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C(Cl)(F)F)C(=O)NC(CC3CCNC3=O)C#N)C",  # Chlorodifluoroacetyl
-                "CC1(C2C1C(N(C2)C(=O)C(C3CC3)NC(=O)C(F)(F)F)C(=O)NC(CC4CCNC4=O)C#N)C",  # Cyclopropyl core modification
-                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C(F)(F)F)C(=O)NC(CC3CCOC3=O)C#N)C",  # Lactone warhead
-                "CC1(C2C1C(N(C2)C(=O)C(C3CCOCC3)NC(=O)C(F)(F)F)C(=O)NC(CC4CCNC4=O)C#N)C",  # Tetrahydropyran core
+                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C(F)(F)F)C(=O)NC(CC3CCNC3=O)C#N)C",
+                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C(F)F)C(=O)NC(CC3CCNC3=O)C#N)C",
+                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)CC(F)(F)F)C(=O)NC(CC3CCNC3=O)C#N)C",
+                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C3CC3)C(=O)NC(CC3CCNC3=O)C#N)C",
+                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C(F)(F)F)C(=O)NC(CC3CCCNC3=O)C#N)C",
+                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C(Cl)(F)F)C(=O)NC(CC3CCNC3=O)C#N)C",
+                "CC1(C2C1C(N(C2)C(=O)C(C3CC3)NC(=O)C(F)(F)F)C(=O)NC(CC4CCNC4=O)C#N)C",
+                "CC1(C2C1C(N(C2)C(=O)C(C(C)(C)C)NC(=O)C(F)(F)F)C(=O)NC(CC3CCOC3=O)C#N)C",
+                "CC1(C2C1C(N(C2)C(=O)C(C3CCOCC3)NC(=O)C(F)(F)F)C(=O)NC(CC4CCNC4=O)C#N)C",
             ]
-        elif "HER2" in target_name.upper() or "ERBB2" in target_name.upper():
+        elif "HER2" in upper_target or "ERBB2" in upper_target:
             # Lapatinib / HER2 kinase inhibitor bioisosteric derivatives
             smiles_bank = [
-                "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",  # Lapatinib parent
-                "CS(=O)(=O)CCCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",  # Propyl spacer
-                "CCS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",  # Ethylsulfonyl
-                "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=C(F)C=CC(=C5)F)Cl",  # Difluorobenzyloxy
-                "CS(=O)(=O)CCNCC1=CC=C(S1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",  # Thiophene bioisostere
-                "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC=C(OCC5=CC(=CC=C5)F)C=C4",  # Des-chloro
-                "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C(F)=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",  # 6-fluoroquinazoline
-                "CS(=O)(=O)CCN1CCC(CC1)C2=CC=C(O2)C3=CC4=C(C=C3)N=CN=C4NC5=CC(=C(C=C5)OCC6=CC(=CC=C6)F)Cl",  # Piperidine
-                "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCCN5CCOCC5)Cl",  # Morpholine ether
+                "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",
+                "CS(=O)(=O)CCCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",
+                "CCS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",
+                "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=C(F)C=CC(=C5)F)Cl",
+                "CS(=O)(=O)CCNCC1=CC=C(S1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",
+                "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC=C(OCC5=CC(=CC=C5)F)C=C4",
+                "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C(F)=C2)N=CN=C3NC4=CC(=C(C=C4)OCC5=CC(=CC=C5)F)Cl",
+                "CS(=O)(=O)CCN1CCC(CC1)C2=CC=C(O2)C3=CC4=C(C=C3)N=CN=C4NC5=CC(=C(C=C5)OCC6=CC(=CC=C6)F)Cl",
+                "CS(=O)(=O)CCNCC1=CC=C(O1)C2=CC3=C(C=C2)N=CN=C3NC4=CC(=C(C=C4)OCCN5CCOCC5)Cl",
             ]
         else:
             smiles_bank = self._mutate_parent_scaffold(
                 parent_smiles, seed=42 + round_num, max_variants=max(count, 12)
             )
 
+        if round_num > 1 and parent_smiles:
+            # Round > 1: evolve new RDKit mutations from the round seed first, then rotate unused bank entries
+            mutated = self._mutate_parent_scaffold(
+                parent_smiles, seed=42 + round_num * 31, max_variants=max(count, 12)
+            )
+            shift = ((round_num - 1) * max(1, count // 2)) % max(1, len(smiles_bank))
+            rotated_bank = smiles_bank[shift:] + smiles_bank[:shift]
+            combined = self._deduplicate_smiles([*mutated, *rotated_bank])
+        else:
+            mutated = (
+                self._mutate_parent_scaffold(parent_smiles, seed=42, max_variants=max(count, 12))
+                if parent_smiles
+                else []
+            )
+            combined = self._deduplicate_smiles([*smiles_bank, *mutated])
+
         candidates = []
-        for i, s in enumerate(smiles_bank[:count]):
+        for i, s in enumerate(combined[:count]):
             candidates.append(
                 MoleculeCandidate(
                     id=f"NIM-LEAD-{round_num:02d}-{i + 1:02d}",

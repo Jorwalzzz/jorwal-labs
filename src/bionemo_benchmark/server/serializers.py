@@ -19,9 +19,12 @@ from bionemo_benchmark.infra.security_sentinel import (
     BiosecurityScreener,
     TokenBucketRateLimiter,
 )
-from bionemo_benchmark.infra.trial_limiter import TrialLimiter, extract_client_ip
-
-# ... keep path helpers intact; only replace client_ip & verify_request_origin cleanly below
+from bionemo_benchmark.infra.trial_limiter import (
+    TrialLimiter,
+    _ip_in_networks,
+    extract_client_ip,
+    parse_trusted_proxy_cidrs,
+)
 
 
 def find_repo_root() -> str:
@@ -106,6 +109,7 @@ _EXACT_ALLOWED_HTTPS_HOSTS: frozenset[str] = frozenset(
     {
         "jorwalzzz.github.io",
         "huggingface.co",
+        "jorwalzzz-jorwal-labs.hf.space",
         "jorwalzzz-bionemo-nim-benchmark.hf.space",
     }
 )
@@ -197,25 +201,35 @@ def get_authenticated_user(request: Request) -> dict[str, Any] | None:
     return auth_manager.get_user_profile(user_id)
 
 
+def is_secure_request(request: Request | None = None) -> bool:
+    """Return True when cookies should carry Secure without trusting unverified X-Forwarded-Proto."""
+    if os.environ.get("SECURE_COOKIES", "").strip().lower() in ("true", "1", "yes"):
+        return True
+    if request is None:
+        return False
+    if request.url.scheme == "https":
+        return True
+    peer_ip = (request.client.host if request.client else "") or ""
+    if peer_ip.startswith("::ffff:"):
+        peer_ip = peer_ip[7:]
+    trusted_nets = parse_trusted_proxy_cidrs()
+    if trusted_nets and _ip_in_networks(peer_ip, trusted_nets):
+        xfp = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+        return xfp == "https"
+    return False
+
+
 def with_auth_cookie(
     response: Response, token: str, request: Request | None = None
 ) -> Response:
     """Sets secure HTTP-only authentication session cookie."""
-    is_secure = False
-    if request:
-        is_secure = (
-            request.url.scheme == "https"
-            or request.headers.get("x-forwarded-proto") == "https"
-        )
-    if os.environ.get("SECURE_COOKIES", "").lower() in ("true", "1", "yes"):
-        is_secure = True
     response.set_cookie(
         key=AUTH_COOKIE_NAME,
         value=token,
         max_age=86400 * 30,
         httponly=True,
         samesite="lax",
-        secure=is_secure,
+        secure=is_secure_request(request),
     )
     return response
 
@@ -226,9 +240,9 @@ def get_client_identifiers(request: Request) -> tuple[str, str, str, str, str | 
     session_id = trial_limiter.verify_and_extract_session(cookie_token)
     if not session_id:
         signed_token = trial_limiter.create_signed_session_token()
-        session_id = trial_limiter.verify_and_extract_session(signed_token)
+        session_id = trial_limiter.verify_and_extract_session(signed_token) or ""
     else:
-        signed_token = cookie_token
+        signed_token = cookie_token or trial_limiter.create_signed_session_token()
 
     ip = client_ip(request)
 
@@ -240,14 +254,21 @@ def get_client_identifiers(request: Request) -> tuple[str, str, str, str, str | 
     return session_id, signed_token, fp_hash, ip, user_agent
 
 
-def with_cookie(resp: Response, token: str) -> Response:
+def with_cookie(
+    resp: Response,
+    token: str,
+    request: Request | None = None,
+    secure: bool | None = None,
+) -> Response:
     """Attach trial session cookie to response."""
+    is_secure = is_secure_request(request) if secure is None else bool(secure)
     resp.set_cookie(
         key=COOKIE_NAME,
         value=token,
         max_age=86400 * 365,
         httponly=True,
         samesite="lax",
+        secure=is_secure,
     )
     return resp
 

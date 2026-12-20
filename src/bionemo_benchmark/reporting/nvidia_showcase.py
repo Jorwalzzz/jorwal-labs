@@ -19,7 +19,6 @@ class GreenComputeProfiler:
     # Industry standard data center power and carbon intensity figures
     CPU_CLUSTER_WATTS = 1600.0  # 64-core Dual-Socket Xeon Server baseline draw
     H100_SXM5_WATTS = 700.0  # Peak draw of 1x NVIDIA H100 SXM5 during inference
-    AVG_KWH_COST_USD = 0.14  # Average US commercial data center electricity price/kWh
     CARBON_INTENSITY_G_PER_KWH = 380.0  # US grid average gCO2e per kWh
 
     @classmethod
@@ -38,24 +37,26 @@ class GreenComputeProfiler:
         cpu_kwh = round((cls.CPU_CLUSTER_WATTS * cpu_total_hours) / 1000.0, 3)
         gpu_kwh = round((cls.H100_SXM5_WATTS * gpu_total_hours) / 1000.0, 3)
 
-        energy_saved_kwh = round(max(0.001, cpu_kwh - gpu_kwh), 3)
-        energy_reduction_pct = round(
-            (energy_saved_kwh / max(0.001, cpu_kwh)) * 100.0, 1
+        energy_saved_kwh = round(cpu_kwh - gpu_kwh, 3)
+        energy_reduction_pct = (
+            round((energy_saved_kwh / cpu_kwh) * 100.0, 1) if cpu_kwh > 0.0 else 0.0
         )
 
         # Carbon footprint (gCO2e)
         cpu_co2_g = round(cpu_kwh * cls.CARBON_INTENSITY_G_PER_KWH, 1)
         gpu_co2_g = round(gpu_kwh * cls.CARBON_INTENSITY_G_PER_KWH, 1)
-        co2_saved_g = round(max(0.0, cpu_co2_g - gpu_co2_g), 1)
+        co2_saved_g = round(cpu_co2_g - gpu_co2_g, 1)
 
         # Cloud OpEx Cost ($)
         # Based on average AWS/Azure on-demand rates:
         # 64-core c6i.16xlarge: ~$3.40/hr | p5.48xlarge (8x H100): ~$4.50/hr per GPU
         cpu_cloud_cost = round(cpu_total_hours * 3.40, 2)
         gpu_cloud_cost = round(gpu_total_hours * 4.50, 2)
-        cost_saved_usd = round(max(0.01, cpu_cloud_cost - gpu_cloud_cost), 2)
-        cost_savings_pct = round(
-            (cost_saved_usd / max(0.01, cpu_cloud_cost)) * 100.0, 1
+        cost_saved_usd = round(cpu_cloud_cost - gpu_cloud_cost, 2)
+        cost_savings_pct = (
+            round((cost_saved_usd / cpu_cloud_cost) * 100.0, 1)
+            if cpu_cloud_cost > 0.0
+            else 0.0
         )
 
         return {
@@ -65,14 +66,14 @@ class GreenComputeProfiler:
             "cpu_energy_kwh": cpu_kwh,
             "gpu_energy_kwh": gpu_kwh,
             "energy_saved_kwh": energy_saved_kwh,
-            "energy_reduction_pct": min(99.9, energy_reduction_pct),
+            "energy_reduction_pct": energy_reduction_pct,
             "cpu_carbon_gco2e": cpu_co2_g,
             "gpu_carbon_gco2e": gpu_co2_g,
             "carbon_offset_gco2e": co2_saved_g,
             "cpu_cloud_cost_usd": cpu_cloud_cost,
             "gpu_cloud_cost_usd": gpu_cloud_cost,
             "cost_saved_usd": cost_saved_usd,
-            "cost_savings_pct": min(99.5, cost_savings_pct),
+            "cost_savings_pct": cost_savings_pct,
             "executive_summary": (
                 f"Illustrative projection: NVIDIA H100 NIM slashes energy consumption by {energy_reduction_pct}% "
                 f"and avoids {co2_saved_g}g CO2e, saving ${cost_saved_usd} per {num_molecules:,} screened molecules."
@@ -132,6 +133,8 @@ class MultiGpuScalingEngine:
 
             results.append(
                 {
+                    "basis": "Illustrative",
+                    "is_illustrative": True,
                     "gpu_count": n,
                     "node_type": f"NVIDIA DGX H100 ({n}x SXM5 80GB)",
                     "scaling_factor": scaling_factor,
@@ -244,16 +247,18 @@ services:
       - DIFFDOCK_ENDPOINT=http://nim-diffdock:8000/v1/biology/mit/diffdock
       - MOLMIM_ENDPOINT=http://nim-molmim:8000/v1/biology/nvidia/molmim
       - NVIDIA_API_KEY=${NVIDIA_API_KEY}
-      - PORT=8088
+      - PORT=8000
       - HOST=0.0.0.0
     ports:
-      - "8088:8088"
+      - "127.0.0.1:8000:8000"
 """
 
     @staticmethod
     def generate_blueprint_spec() -> dict[str, Any]:
         return {
-            "blueprint_version": "2.2.0",
+            "blueprint_version": "2.3.0",
+            "basis": "Illustrative",
+            "is_illustrative": True,
             "name": "nvidia-bionemo-agentic-drug-discovery",
             "title": "Autonomous Multi-Agent AI Drug Discovery OS",
             "framework": "NVIDIA NIM / BioNeMo",

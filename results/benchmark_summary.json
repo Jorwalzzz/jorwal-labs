@@ -17,7 +17,8 @@
       "cpu_cycle_seconds": 32.40,
       "nim_cycle_seconds": 0.55,
       "time_saved_hours_10k": 88.5,
-      "calculation_formula": "(32.40s - 0.55s) * 10,000 / 3600 = 88.47 hours"
+      "calculation_formula": "(32.40s - 0.55s) * 10,000 / 3600 = 88.47 hours",
+      "cycle_definition": "Representative single-complex screening cycle projection (Illustrative: 32.40s host CPU / 0.55s H100 NIM = 58.9x), distinct from the 5-workload suite aggregate in totals (313.50s / 5.170s = 60.6x)."
     }
   },
   "benchmarks": [
@@ -51,7 +52,7 @@
       "id": "bench_03",
       "target_complex": "Human BCR-ABL1 Kinase (2HYY)",
       "uniprot_id": "P00519",
-      "input_spec": "275 aa receptor + 42-atom ligand (Imatinib)",
+      "input_spec": "275 aa receptor + 37 heavy-atom (68 total atom) ligand (Imatinib)",
       "nim_service": "DiffDock",
       "nim_container": "nvidia/diffdock:24.03",
       "task_type": "SE(3) Equivariant Molecular Docking (10 steps, 5 poses)",

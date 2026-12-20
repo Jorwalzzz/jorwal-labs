@@ -16,7 +16,11 @@ from bionemo_benchmark.infra.owner_security import (
     OwnerPolicy,
     owner_security_manager,
 )
-from bionemo_benchmark.server.serializers import auth_manager, verify_request_origin
+from bionemo_benchmark.server.serializers import (
+    auth_manager,
+    is_secure_request,
+    verify_request_origin,
+)
 
 logger = logging.getLogger("OwnerRoutes")
 router: APIRouter = APIRouter(prefix="/api/owner", tags=["Owner Access"])
@@ -114,7 +118,7 @@ def owner_login(payload: OwnerLoginRequest, request: Request) -> Response:
             samesite="strict",
             path="/",
             max_age=86400,
-            secure=request.url.scheme == "https",
+            secure=is_secure_request(request),
         )
     return resp
 
@@ -149,7 +153,13 @@ def owner_logout(request: Request) -> Response:
         )
 
     resp = JSONResponse(content={"success": True, "message": "Owner session cleared."})
-    resp.delete_cookie(key=OWNER_COOKIE_NAME, path="/", httponly=True, samesite="strict")
+    resp.delete_cookie(
+        key=OWNER_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="strict",
+        secure=is_secure_request(request),
+    )
     return resp
 
 
@@ -168,5 +178,6 @@ def owner_list_feedback(
                 "message": "Owner Access Mode authentication required.",
             },
         )
-    items = auth_manager.get_all_feedback(limit=limit)
+    safe_limit = min(max(int(limit), 1), 500)
+    items = auth_manager.get_all_feedback(limit=safe_limit)
     return JSONResponse({"feedback": items, "count": len(items)})

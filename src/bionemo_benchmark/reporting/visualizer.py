@@ -3,7 +3,7 @@ Agentic BioNeMo - Publication Visualizer
 Generates 300 DPI publication-grade figures: Pareto Frontier, Radar Profiles, and 2D Chemical Grids.
 """
 
-import os
+from pathlib import Path
 
 import matplotlib
 
@@ -38,7 +38,7 @@ def plot_pareto_frontier(
     output_path: str = "results/pareto_frontier.png",
 ):
     """Renders 300 DPI multi-objective Pareto scatter plot."""
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
 
     docked = [c for c in candidates if c.binding_affinity < 0]
     if not docked:
@@ -197,7 +197,7 @@ def plot_chemical_leads_grid(
     output_path: str = "results/top_leads_chemical_grid.png",
 ):
     """Renders 2D chemical structure grid of nominated leads."""
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     mols = []
     legends = []
     for lead in top_leads[:6]:

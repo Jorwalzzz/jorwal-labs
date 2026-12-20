@@ -8,11 +8,15 @@ Provides native Model Context Protocol (MCP) tools for interacting with:
 - BioNeMo benchmark runner and metric profiling
 """
 
+import argparse
 import json
 import math
 import os
+import sys
 from pathlib import Path
 from typing import Any
+
+import requests
 
 from bionemo_benchmark.agents.admet_critic import ADMETCriticAgent
 from bionemo_benchmark.agents.retrosynthesis_agent import RetrosynthesisAgent
@@ -21,11 +25,56 @@ from bionemo_benchmark.core.models import MoleculeCandidate
 from bionemo_benchmark.core.pipeline import BenchmarkPipeline
 from bionemo_benchmark.domain.interactions import InteractionProfiler
 from bionemo_benchmark.domain.pdb_utils import (
+    extract_sequence_from_pdb,
     generate_synthetic_backbone,
     sanitize_pdb_atom_records,
 )
 from bionemo_benchmark.domain.pose_validation import PosePlausibilityValidator
-from bionemo_benchmark.infra.security_sentinel import SafeSanitizer
+from bionemo_benchmark.infra.security_sentinel import (
+    BiosecurityScreener,
+    SafeSanitizer,
+    SecretScrubber,
+)
+
+MAX_PDB_BYTES = 5_242_880
+_RESTRICTED_DATA_FILES = frozenset(
+    {
+        "users_auth.json",
+        "trial_ledger.json",
+        "feedback_submissions.json",
+        "owner_auth.json",
+    }
+)
+
+
+def _scrub_error(err: Exception | str) -> str:
+    return SecretScrubber.scrub(str(err))
+
+
+def _screen_biosecurity(target_name: str = "", sequence: str | None = None) -> str | None:
+    is_safe, reason = BiosecurityScreener.screen_target(target_name, sequence=sequence)
+    if not is_safe:
+        return SecretScrubber.scrub(reason or "BIOSECURITY_RESTRICTION: Execution halted.")
+    return None
+
+
+def _screen_pdb_biosecurity(pdb_text: str, label: str = "") -> str | None:
+    header_lines = [
+        line.strip()
+        for line in pdb_text.splitlines()[:100]
+        if line.startswith(("HEADER", "TITLE", "COMPND"))
+    ]
+    target_label = " ".join(header_lines) if header_lines else label
+    if err := _screen_biosecurity(target_label):
+        return err
+
+    atom_lines = [line for line in pdb_text.splitlines() if line.startswith("ATOM  ")]
+    chains = {line[21] for line in atom_lines if len(line) >= 22}
+    for ch in sorted(chains):
+        ch_seq = extract_sequence_from_pdb(pdb_text, chain_id=ch)
+        if ch_seq and (err := _screen_biosecurity(target_label, sequence=ch_seq[:5000])):
+            return err
+    return None
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 while PROJECT_ROOT.parent != PROJECT_ROOT and not (PROJECT_ROOT / "pyproject.toml").exists():
@@ -46,6 +95,14 @@ except (ImportError, ModuleNotFoundError):
                     return func
                 return decorator
 
+            def run(self, *args, **kwargs) -> None:
+                print(
+                    "Error: 'mcp' Python SDK is not installed. "
+                    "Install optional dev dependencies (e.g. `pip install 'mcp>=1.2.0,<2'`) to run the MCP server.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1)
+
 mcp = FastMCP("bionemo-tools")
 
 
@@ -62,6 +119,12 @@ def bionemo_validate_sequence(sequence: str) -> dict[str, Any]:
     """
     try:
         clean_seq = NimBioClient.validate_protein_sequence(sequence)
+        if bio_err := _screen_biosecurity("sequence_validation", sequence=clean_seq):
+            return {
+                "valid": False,
+                "error": bio_err,
+                "allowed_canonical_amino_acids": sorted(CANONICAL_AMINO_ACIDS),
+            }
         counts = {aa: clean_seq.count(aa) for aa in sorted(set(clean_seq))}
         est_mw_kda = round((len(clean_seq) * 110.0) / 1000.0, 2)
         return {
@@ -75,8 +138,8 @@ def bionemo_validate_sequence(sequence: str) -> dict[str, Any]:
     except Exception as exc:
         return {
             "valid": False,
-            "error": str(exc),
-            "allowed_canonical_amino_acids": sorted(list(CANONICAL_AMINO_ACIDS)),
+            "error": _scrub_error(exc),
+            "allowed_canonical_amino_acids": sorted(CANONICAL_AMINO_ACIDS),
         }
 
 
@@ -92,11 +155,17 @@ def bionemo_sanitize_smiles(smiles: str) -> dict[str, Any]:
     Returns:
         Dictionary containing canonical SMILES, Molecular Weight, LogP, TPSA, HBD, HBA.
     """
-    sanitization_result = BenchmarkPipeline.sanitize_ligand_smiles(smiles)
+    try:
+        sanitization_result = BenchmarkPipeline.sanitize_ligand_smiles(smiles)
+    except Exception as exc:
+        return {
+            "valid": False,
+            "error": _scrub_error(exc),
+        }
     if not sanitization_result.is_valid:
         return {
             "valid": False,
-            "error": sanitization_result.error_message,
+            "error": _scrub_error(sanitization_result.error_message or "Invalid SMILES."),
             "input_smiles": smiles,
         }
     
@@ -126,8 +195,15 @@ def bionemo_query_esm2_embedding(sequence: str, mock: bool = True) -> dict[str, 
     Returns:
         Summary of sequence length, hidden dimension, latency breakdown, and embedding shape.
     """
-    client = NimBioClient(mock=mock)
-    resp = client.get_esm2_embeddings(sequence)
+    try:
+        clean_seq = NimBioClient.validate_protein_sequence(sequence)
+        if bio_err := _screen_biosecurity("esm2_embedding", sequence=clean_seq):
+            return {"valid": False, "error": bio_err}
+        client = NimBioClient(mock=mock)
+        resp = client.get_esm2_embeddings(clean_seq)
+    except Exception as exc:
+        return {"valid": False, "error": _scrub_error(exc)}
+
     total_ms = resp.latency.total_latency_ms
     tok_sec = round((resp.sequence_length / (total_ms / 1000.0)), 1) if total_ms > 0 else 0
     return {
@@ -161,34 +237,62 @@ def bionemo_query_diffdock(
     Returns:
         Docking results including top affinity (kcal/mol), number of poses, and latency profile.
     """
-    clean_seq = NimBioClient.validate_protein_sequence(protein_sequence)
-    chem_res = BenchmarkPipeline.sanitize_ligand_smiles(ligand_smiles)
-    if not chem_res.is_valid:
-        return {"error": f"Invalid SMILES: {chem_res.error_message}"}
-    
-    client = NimBioClient(mock=mock)
-    pdb_str = pdb_content or generate_synthetic_backbone(clean_seq)
-    resp = client.dock_complex(
-        protein_sequence=clean_seq,
-        ligand_smiles=chem_res.canonical_smiles,
-        protein_pdb=pdb_str,
-    )
-    
+    try:
+        clean_seq = NimBioClient.validate_protein_sequence(protein_sequence)
+        if bio_err := _screen_biosecurity("diffdock_target", sequence=clean_seq):
+            return {"error": bio_err}
+
+        chem_res = BenchmarkPipeline.sanitize_ligand_smiles(ligand_smiles)
+        if not chem_res.is_valid:
+            return {"error": _scrub_error(f"Invalid SMILES: {chem_res.error_message}")}
+
+        if pdb_content is not None:
+            if not isinstance(pdb_content, str):
+                return {"error": "pdb_content must be a string."}
+            if pdb_content != "":
+                if len(pdb_content.encode("utf-8")) > MAX_PDB_BYTES:
+                    return {"error": "pdb_content exceeds 5 MB byte cap."}
+                if bio_err := _screen_pdb_biosecurity(pdb_content, label="diffdock_pdb"):
+                    return {"error": bio_err}
+                pdb_str = sanitize_pdb_atom_records(pdb_content)
+            else:
+                pdb_str = generate_synthetic_backbone(clean_seq)
+        else:
+            pdb_str = generate_synthetic_backbone(clean_seq)
+
+        client = NimBioClient(mock=mock)
+        resp = client.dock_complex(
+            protein_sequence=clean_seq,
+            ligand_smiles=chem_res.canonical_smiles,
+            protein_pdb=pdb_str,
+        )
+    except Exception as exc:
+        return {"error": _scrub_error(exc)}
+
     poses_summary = [
         {
             "rank": p.rank,
             "confidence_score": round(p.confidence_score, 3),
-            "affinity_kcal_mol": round(p.predicted_affinity_kcal_mol, 2),
+            "affinity_kcal_mol": (
+                round(p.predicted_affinity_kcal_mol, 2)
+                if p.predicted_affinity_kcal_mol is not None
+                else None
+            ),
             "rmsd": round(p.rmsd, 2),
         }
         for p in resp.poses
     ]
-    
+
+    top_affinity = (
+        round(resp.top_affinity_kcal_mol, 2)
+        if resp.top_affinity_kcal_mol is not None
+        else None
+    )
     return {
         "model": resp.model,
         "is_mock": resp.is_mock,
         "num_poses": resp.num_poses,
-        "top_affinity_kcal_mol": resp.top_affinity_kcal_mol,
+        "top_affinity_kcal_mol": top_affinity,
         "poses": poses_summary,
         "latency_ms": round(resp.latency.total_latency_ms, 2),
     }
@@ -198,34 +302,64 @@ def bionemo_query_diffdock(
 def bionemo_run_benchmark(
     mock: bool = True,
     complexes_path: str = "data/sample_complexes.json",
-    save_plots: bool = False,
 ) -> dict[str, Any]:
     """
     Execute the NVIDIA BioNeMo & NIM Inference Benchmark Suite across the sample complexes.
-    
+
     Args:
         mock: If True, executes using zero-configuration simulated responses.
               If False, connects to live NVIDIA NIM endpoints using NVIDIA_API_KEY.
-        complexes_path: Path to JSON file containing complexes (default: data/sample_complexes.json).
-        save_plots: Whether to save visualization PNG charts to results/.
-        
+        complexes_path: Path to JSON file under data/ containing complexes (default: data/sample_complexes.json).
+
     Returns:
         Consolidated summary metrics table, speedup factors, and throughput.
     """
+    data_dir = (PROJECT_ROOT / "data").resolve()
     try:
         json_path = SafeSanitizer.validate_safe_path(complexes_path, PROJECT_ROOT)
     except ValueError as val_err:
-        return {"error": str(val_err)}
+        return {"error": _scrub_error(val_err)}
+
+    if not json_path.resolve().is_relative_to(data_dir):
+        return {
+            "error": _scrub_error(
+                f"Path traversal detected: '{complexes_path}' must reside within '{data_dir}'."
+            )
+        }
+
+    if (
+        json_path.name.startswith(".")
+        or json_path.suffix.lower() != ".json"
+        or json_path.name in _RESTRICTED_DATA_FILES
+    ):
+        return {"error": "Access to restricted or non-JSON data file is disallowed."}
 
     if not json_path.exists():
-        return {"error": f"Complexes file not found at {json_path}"}
-        
-    with open(json_path, encoding="utf-8") as f:
-        complexes = json.load(f)
-        
-    pipeline = BenchmarkPipeline(mock=mock)
-    records = [pipeline.evaluate_complex(c, benchmark_runs=1) for c in complexes]
-    
+        return {"error": _scrub_error(f"Complexes file not found at {json_path}")}
+
+    try:
+        with open(json_path, encoding="utf-8") as f:
+            complexes = json.load(f)
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
+        return {"error": _scrub_error(f"Failed to parse complexes JSON: {exc}")}
+
+    if not isinstance(complexes, list) or not all(isinstance(c, dict) for c in complexes):
+        return {"error": "Complexes JSON must be a list of complex objects."}
+
+    for c in complexes:
+        target_name = str(c.get("target_name", "") or "")
+        seq = c.get("sequence")
+        if bio_err := _screen_biosecurity(
+            target_name, sequence=str(seq) if seq is not None else None
+        ):
+            return {"error": bio_err}
+
+    try:
+        pipeline = BenchmarkPipeline(mock=mock)
+        records = [pipeline.evaluate_complex(c, benchmark_runs=1) for c in complexes]
+    except Exception as exc:
+        return {"error": _scrub_error(exc)}
+
     summary = []
     for r in records:
         summary.append({
@@ -238,9 +372,13 @@ def bionemo_run_benchmark(
             "nim_latency_ms": round(r.nim_total_latency_ms, 1),
             "nim_throughput_tok_s": round(r.nim_tokens_per_sec, 1),
             "speedup": round(r.speedup_factor, 2),
-            "diffdock_top_affinity_kcal_mol": r.diffdock_top_affinity_kcal_mol,
+            "diffdock_top_affinity_kcal_mol": (
+                round(r.diffdock_top_affinity_kcal_mol, 2)
+                if r.diffdock_top_affinity_kcal_mol is not None
+                else None
+            ),
         })
-        
+
     return {
         "status": "success",
         "mock_mode": mock,
@@ -264,23 +402,65 @@ def bionemo_fetch_rcsb_pdb(pdb_id: str) -> dict[str, Any]:
     try:
         clean_id = SafeSanitizer.validate_pdb_id(pdb_id)
     except ValueError:
-        return {"valid": False, "error": f"Invalid PDB ID format: '{pdb_id}'. Must strictly match ^[1-9][A-Za-z0-9]{{3}}$."}
+        return {
+            "valid": False,
+            "error": _scrub_error(
+                f"Invalid PDB ID format: '{pdb_id}'. Must strictly match ^[1-9][A-Za-z0-9]{{3}}$."
+            ),
+        }
 
-    url = SafeSanitizer.validate_outbound_url(f"https://files.rcsb.org/download/{clean_id}.pdb")
     try:
-        response = SafeSanitizer.safe_http_request(
+        url = SafeSanitizer.validate_outbound_url(f"https://files.rcsb.org/download/{clean_id}.pdb")
+        with requests.request(
             "GET",
             url,
             headers={"User-Agent": "BioNeMo-Antigravity/1.0"},
             timeout=10.0,
-        )
-        if response.status_code != 200:
-            return {"valid": False, "error": f"Failed to download PDB {clean_id} from RCSB: HTTP {response.status_code}"}
-        raw_pdb = response.text
+            verify=True,
+            allow_redirects=False,
+            stream=True,
+        ) as response:
+            if response.status_code != 200:
+                return {
+                    "valid": False,
+                    "error": f"Failed to download PDB {clean_id} from RCSB: HTTP {response.status_code}",
+                }
+            content_length = response.headers.get("Content-Length")
+            if content_length is not None:
+                try:
+                    if int(content_length) > MAX_PDB_BYTES:
+                        return {
+                            "valid": False,
+                            "error": f"PDB {clean_id} exceeds 5 MB download cap.",
+                        }
+                except ValueError:
+                    pass
+            chunks: list[bytes] = []
+            total_bytes = 0
+            for chunk in response.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                total_bytes += len(chunk)
+                if total_bytes > MAX_PDB_BYTES:
+                    return {
+                        "valid": False,
+                        "error": f"PDB {clean_id} exceeds 5 MB download cap.",
+                    }
+                chunks.append(chunk)
+            raw_pdb = b"".join(chunks).decode("utf-8", errors="replace")
     except Exception as exc:
-        return {"valid": False, "error": f"Failed to download PDB {clean_id} from RCSB: {exc!s}"}
-        
-    clean_pdb = sanitize_pdb_atom_records(raw_pdb)
+        return {
+            "valid": False,
+            "error": _scrub_error(f"Failed to download PDB {clean_id} from RCSB: {exc!s}"),
+        }
+
+    try:
+        if bio_err := _screen_pdb_biosecurity(raw_pdb, label=clean_id):
+            return {"valid": False, "error": bio_err}
+        clean_pdb = sanitize_pdb_atom_records(raw_pdb)
+    except Exception as exc:
+        return {"valid": False, "error": _scrub_error(exc)}
+
     atom_lines = [line for line in clean_pdb.splitlines() if line.startswith("ATOM  ")]
 
     # Extract unique residue IDs
@@ -314,9 +494,11 @@ def bionemo_query_esmfold(sequence: str, mock: bool = True) -> dict[str, Any]:
     """
     try:
         clean_seq = NimBioClient.validate_protein_sequence(sequence)
+        if bio_err := _screen_biosecurity("esmfold_target", sequence=clean_seq):
+            return {"valid": False, "error": bio_err}
     except Exception as exc:
-        return {"valid": False, "error": str(exc)}
-        
+        return {"valid": False, "error": _scrub_error(exc)}
+
     if mock:
         synthetic_pdb = generate_synthetic_backbone(clean_seq)
         avg_plddt = 88.5
@@ -330,19 +512,18 @@ def bionemo_query_esmfold(sequence: str, mock: bool = True) -> dict[str, Any]:
             "estimated_latency_ms": 1420.0,
             "pdb_preview": "\n".join(synthetic_pdb.splitlines()[:10]),
         }
-        
+
     api_key = os.getenv("NVIDIA_API_KEY", "").strip()
     if not api_key:
         return {"valid": False, "error": "NVIDIA_API_KEY not configured in environment"}
 
-    url = SafeSanitizer.validate_outbound_url("https://health.api.nvidia.com/v1/biology/meta/esmfold")
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-
     try:
+        url = SafeSanitizer.validate_outbound_url("https://health.api.nvidia.com/v1/biology/meta/esmfold")
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
         resp = SafeSanitizer.safe_http_request(
             "POST",
             url,
@@ -359,7 +540,7 @@ def bionemo_query_esmfold(sequence: str, mock: bool = True) -> dict[str, Any]:
             "data": data,
         }
     except Exception as exc:
-        return {"valid": False, "error": f"NIM ESMFold call failed: {exc!s}"}
+        return {"valid": False, "error": _scrub_error(f"NIM ESMFold call failed: {exc!s}")}
 
 
 @mcp.tool()
@@ -412,12 +593,34 @@ def bionemo_compare_known_inhibitors(target_name: str, candidate_affinity_kcal_m
         }
     }
     
+    if not isinstance(target_name, str) or not target_name.strip():
+        return {
+            "found": False,
+            "message": "Target name must be a non-empty string.",
+            "available_targets": list(database.keys()),
+        }
+
+    if bio_err := _screen_biosecurity(target_name):
+        return {
+            "found": False,
+            "error": bio_err,
+            "available_targets": list(database.keys()),
+        }
+
+    if candidate_affinity_kcal_mol is not None and not math.isfinite(candidate_affinity_kcal_mol):
+        return {
+            "found": False,
+            "error": "candidate_affinity_kcal_mol must be a finite number.",
+            "available_targets": list(database.keys()),
+        }
+
     key = target_name.strip().upper()
-    matched_entry = None
-    for k in database:
-        if k in key or key in k:
-            matched_entry = database[k]
-            break
+    matched_entry = database.get(key)
+    if matched_entry is None:
+        for k, entry in database.items():
+            if k in key or (len(key) >= 3 and k.startswith(key)):
+                matched_entry = entry
+                break
             
     if not matched_entry:
         return {
@@ -466,13 +669,12 @@ def bionemo_screen_medchem(smiles: str) -> dict[str, Any]:
         return {"valid": False, "error": "SMILES must be non-empty and <= 2048 characters."}
     try:
         clean_smi = SafeSanitizer.sanitize_chemical_smiles(smiles, max_length=2048)
+        critic = ADMETCriticAgent()
+        cand = MoleculeCandidate(id="MCP-SCREEN", smiles=clean_smi, parent_smiles=clean_smi)
+        evaluated, _ = critic.evaluate_candidates([cand])
+        res = evaluated[0]
     except Exception as exc:
-        return {"valid": False, "error": str(exc)}
-
-    critic = ADMETCriticAgent()
-    cand = MoleculeCandidate(id="MCP-SCREEN", smiles=clean_smi, parent_smiles=clean_smi)
-    evaluated, _ = critic.evaluate_candidates([cand])
-    res = evaluated[0]
+        return {"valid": False, "error": _scrub_error(exc)}
     if res.admet_verdict == "REJECT" and "SMILES parse error" in " ".join(res.admet_notes):
         return {"valid": False, "error": "Invalid SMILES chemical structure."}
 
@@ -517,24 +719,32 @@ def bionemo_validate_pose(
         return {"valid": False, "error": "pose_sdf exceeds 1 MB byte cap."}
     if not isinstance(pdb_text, str):
         return {"valid": False, "error": "pdb_text must be a string."}
-    if len(pdb_text.encode("utf-8")) > 5_242_880:
+    if len(pdb_text.encode("utf-8")) > MAX_PDB_BYTES:
         return {"valid": False, "error": "pdb_text exceeds 5 MB byte cap."}
 
-    validator = PosePlausibilityValidator()
-    validation = validator.validate_pose(
-        pose_sdf=pose_sdf,
-        pdb_text=pdb_text,
-        covalent_residue=covalent_residue,
-    )
-    if validation.get("error"):
-        return {"valid": False, "error": validation["error"]}
+    try:
+        if pdb_text.strip() and (
+            bio_err := _screen_pdb_biosecurity(pdb_text, label="pose_validation")
+        ):
+            return {"valid": False, "error": bio_err}
 
-    profiler = InteractionProfiler()
-    contacts = (
-        profiler.profile_interactions(pose_sdf=pose_sdf, pdb_text=pdb_text)
-        if pdb_text.strip()
-        else []
-    )
+        validator = PosePlausibilityValidator()
+        validation = validator.validate_pose(
+            pose_sdf=pose_sdf,
+            pdb_text=pdb_text,
+            covalent_residue=covalent_residue,
+        )
+        if validation.get("error"):
+            return {"valid": False, "error": _scrub_error(validation["error"])}
+
+        profiler = InteractionProfiler()
+        contacts = (
+            profiler.profile_interactions(pose_sdf=pose_sdf, pdb_text=pdb_text)
+            if pdb_text.strip()
+            else []
+        )
+    except Exception as exc:
+        return {"valid": False, "error": _scrub_error(exc)}
     return _mcp_finite(
         {
             "valid": True,
@@ -554,14 +764,13 @@ def bionemo_plan_retrosynthesis(smiles: str) -> dict[str, Any]:
         return {"valid": False, "error": "SMILES must be non-empty and <= 2048 characters."}
     try:
         clean_smi = SafeSanitizer.sanitize_chemical_smiles(smiles, max_length=2048)
+        agent = RetrosynthesisAgent()
+        cand = MoleculeCandidate(id="MCP-RETRO", smiles=clean_smi, parent_smiles=clean_smi)
+        plan = agent.plan_synthesis_route(cand)
     except Exception as exc:
-        return {"valid": False, "error": str(exc)}
-
-    agent = RetrosynthesisAgent()
-    cand = MoleculeCandidate(id="MCP-RETRO", smiles=clean_smi, parent_smiles=clean_smi)
-    plan = agent.plan_synthesis_route(cand)
+        return {"valid": False, "error": _scrub_error(exc)}
     if plan.num_steps == 0:
-        return {"valid": False, "error": plan.overall_feasibility}
+        return {"valid": False, "error": _scrub_error(plan.overall_feasibility)}
 
     return _mcp_finite(
         {
@@ -577,9 +786,20 @@ def bionemo_plan_retrosynthesis(smiles: str) -> dict[str, Any]:
     )
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     """Run the BioNeMo FastMCP tool server."""
-    mcp.run()
+    parser = argparse.ArgumentParser(
+        prog="bionemo-mcp",
+        description="NVIDIA BioNeMo & RDKit Model Context Protocol (MCP) server.",
+    )
+    parser.add_argument(
+        "--transport",
+        choices=("stdio", "sse", "streamable-http"),
+        default="stdio",
+        help="MCP transport protocol to serve (default: stdio).",
+    )
+    args = parser.parse_args(argv)
+    mcp.run(transport=args.transport)
 
 
 if __name__ == "__main__":

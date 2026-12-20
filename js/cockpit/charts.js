@@ -54,6 +54,11 @@ export function renderPareto() {
   }
 
   const leads = state.currentLeads || [];
+  const tc = getParetoThemeColors();
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (leads.length === 0) {
     paretoChart = new Chart(ctx, {
       type: 'scatter',
@@ -63,28 +68,29 @@ export function renderPareto() {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        animation: false,
         plugins: {
           legend: { display: false },
           title: {
             display: true,
             text: 'Select a target and run discovery',
-            color: '#6b7280',
-            font: { size: 12, family: 'Inter' },
+            color: tc.tick,
+            font: { size: 12, family: 'IBM Plex Sans' },
             padding: { top: 70, bottom: 20 }
           }
         },
         scales: {
           x: {
-            title: { display: true, text: 'Binding Affinity ΔG (kcal/mol)', color: '#6b7280', font: { size: 10 } },
-            ticks: { color: '#6b7280', font: { size: 10, family: 'IBM Plex Mono' } },
-            grid: { color: 'rgba(33,38,45,0.8)' },
+            title: { display: true, text: 'Binding Affinity ΔG (kcal/mol)', color: tc.tick, font: { size: 10 } },
+            ticks: { color: tc.tick, font: { size: 10, family: 'IBM Plex Mono' } },
+            grid: { color: tc.grid },
             min: -14,
             max: -6
           },
           y: {
-            title: { display: true, text: 'QED Score', color: '#6b7280', font: { size: 10 } },
-            ticks: { color: '#6b7280', font: { size: 10, family: 'IBM Plex Mono' } },
-            grid: { color: 'rgba(33,38,45,0.8)' },
+            title: { display: true, text: 'QED Score', color: tc.tick, font: { size: 10 } },
+            ticks: { color: tc.tick, font: { size: 10, family: 'IBM Plex Mono' } },
+            grid: { color: tc.grid },
             min: 0,
             max: 1
           }
@@ -97,7 +103,6 @@ export function renderPareto() {
   const pareto = leads.filter(l => l.pareto);
   const dominated = leads.filter(l => !l.pareto);
 
-  const tc = getParetoThemeColors();
   paretoChart = new Chart(ctx, {
     type: 'scatter',
     data: {
@@ -124,7 +129,7 @@ export function renderPareto() {
     },
     options: {
       responsive: true, maintainAspectRatio: false,
-      animation: { duration: 400, easing: 'easeOutCubic' },
+      animation: prefersReducedMotion ? false : { duration: 400, easing: 'easeOutCubic' },
       plugins: {
         legend: { labels: { usePointStyle: true, color: tc.legend, font: { size: 11, family: 'IBM Plex Sans' }, boxWidth: 10 } },
         tooltip: {
@@ -146,7 +151,26 @@ export function renderPareto() {
 }
 
 
+let isRunningBenchmark = false;
+
+function setElementText(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
+function updateBenchmarkBar(gpuLabelId, cpuMs, gpuMs) {
+  const gpuLabel = document.getElementById(gpuLabelId);
+  const barTrack = gpuLabel?.previousElementSibling;
+  const barFill = barTrack?.firstElementChild;
+  if (barFill && typeof cpuMs === 'number' && typeof gpuMs === 'number' && cpuMs > 0) {
+    const pct = Math.max(0.8, Math.min(100, (gpuMs / cpuMs) * 100));
+    barFill.style.width = `${pct.toFixed(1)}%`;
+  }
+}
+
 export async function runLiveBenchmark() {
+  if (isRunningBenchmark) return;
+  isRunningBenchmark = true;
   const btn = document.getElementById('btnRunLiveBm');
   if (btn) {
     btn.disabled = true;
@@ -156,28 +180,31 @@ export async function runLiveBenchmark() {
   try {
     const backendUp = await probeBackendHealth();
     if (!backendUp) throw new Error('Static/offline mode: loading verified benchmark_summary.json');
-    const res = await fetch('./api/benchmark/speedup');
+    const res = await fetch('./api/benchmark/speedup', { credentials: 'same-origin' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
-    document.getElementById('bmOverallSpeedup').textContent = `${data.overall_speedup_multiplier}×`;
-    document.getElementById('bmCpuLatency').textContent = `${data.total_cpu_latency_sec}s`;
-    document.getElementById('bmGpuLatency').textContent = `${data.total_h100_latency_sec}s`;
-    document.getElementById('bmHostCpuName').textContent = `${data.cpu_hardware || 'Host x86_64 CPU'} [${data.basis || 'Illustrative'}]`;
-    document.getElementById('bmTimeSaved').textContent = `~${data.time_saved_hours_10k_campaign} hours`;
+    setElementText('bmOverallSpeedup', `${data.overall_speedup_multiplier}×`);
+    setElementText('bmCpuLatency', `${data.total_cpu_latency_sec}s`);
+    setElementText('bmGpuLatency', `${data.total_h100_latency_sec}s`);
+    setElementText('bmHostCpuName', `${data.cpu_hardware || 'Host x86_64 CPU'} [${data.basis || 'Illustrative'}]`);
+    setElementText('bmTimeSaved', `~${data.time_saved_hours_10k_campaign} hours`);
 
     if (data.tasks && data.tasks.length >= 3) {
-      document.getElementById('bmEsm2Speedup').textContent = `${data.tasks[0].speedup}× Faster`;
-      document.getElementById('bmEsm2Cpu').textContent = `${data.tasks[0].cpu_latency_ms} ms`;
-      document.getElementById('bmEsm2Gpu').textContent = `${data.tasks[0].h100_latency_ms} ms`;
+      setElementText('bmEsm2Speedup', `${data.tasks[0].speedup}× Faster`);
+      setElementText('bmEsm2Cpu', `${data.tasks[0].cpu_latency_ms} ms`);
+      setElementText('bmEsm2Gpu', `${data.tasks[0].h100_latency_ms} ms`);
+      updateBenchmarkBar('bmEsm2Gpu', data.tasks[0].cpu_latency_ms, data.tasks[0].h100_latency_ms);
 
-      document.getElementById('bmMolmimSpeedup').textContent = `${data.tasks[1].speedup}× Faster`;
-      document.getElementById('bmMolmimCpu').textContent = `${data.tasks[1].cpu_latency_ms} ms`;
-      document.getElementById('bmMolmimGpu').textContent = `${data.tasks[1].h100_latency_ms} ms`;
+      setElementText('bmMolmimSpeedup', `${data.tasks[1].speedup}× Faster`);
+      setElementText('bmMolmimCpu', `${data.tasks[1].cpu_latency_ms} ms`);
+      setElementText('bmMolmimGpu', `${data.tasks[1].h100_latency_ms} ms`);
+      updateBenchmarkBar('bmMolmimGpu', data.tasks[1].cpu_latency_ms, data.tasks[1].h100_latency_ms);
 
-      document.getElementById('bmDiffdockSpeedup').textContent = `${data.tasks[2].speedup}× Faster`;
-      document.getElementById('bmDiffdockCpu').textContent = `${data.tasks[2].cpu_latency_ms} ms`;
-      document.getElementById('bmDiffdockGpu').textContent = `${data.tasks[2].h100_latency_ms} ms`;
+      setElementText('bmDiffdockSpeedup', `${data.tasks[2].speedup}× Faster`);
+      setElementText('bmDiffdockCpu', `${data.tasks[2].cpu_latency_ms} ms`);
+      setElementText('bmDiffdockGpu', `${data.tasks[2].h100_latency_ms} ms`);
+      updateBenchmarkBar('bmDiffdockGpu', data.tasks[2].cpu_latency_ms, data.tasks[2].h100_latency_ms);
     }
   } catch (err) {
     console.info('Anchoring benchmark modal to results/benchmark_summary.json:', err.message);
@@ -193,38 +220,51 @@ export async function runLiveBenchmark() {
       const nimCycle = headline.nim_cycle_seconds ?? 0.55;
       const hoursSaved = headline.time_saved_hours_10k ?? 88.5;
 
-      document.getElementById('bmOverallSpeedup').textContent = `${geomean}× (GeoMean)`;
-      document.getElementById('bmCpuLatency').textContent = `${cpuCycle.toFixed(2)}s`;
-      document.getElementById('bmGpuLatency').textContent = `${nimCycle.toFixed(2)}s`;
-      document.getElementById('bmHostCpuName').textContent = `${summary?.benchmark_metadata?.cpu_hardware || 'AMD EPYC 7763'} [Measured Baseline]`;
-      document.getElementById('bmTimeSaved').textContent = `~${hoursSaved} hours (Illustrative 10k)`;
+      setElementText('bmOverallSpeedup', `${geomean}× (GeoMean)`);
+      setElementText('bmCpuLatency', `${cpuCycle.toFixed(2)}s`);
+      setElementText('bmGpuLatency', `${nimCycle.toFixed(2)}s`);
+      setElementText('bmHostCpuName', `${summary?.benchmark_metadata?.cpu_hardware || 'AMD EPYC 7763'} [Illustrative Reference]`);
+      setElementText('bmTimeSaved', `~${hoursSaved} hours (Illustrative 10k)`);
 
       const esm2 = entries.find(e => (e.nim_service || '').includes('ESM-2')) || {};
       const molmim = entries.find(e => (e.nim_service || '').includes('MolMIM')) || {};
       const diffdock = entries.find(e => (e.nim_service || '').includes('DiffDock')) || {};
 
-      document.getElementById('bmEsm2Speedup').textContent = `${esm2.speedup_multiplier ?? 40.0}× Faster`;
-      document.getElementById('bmEsm2Cpu').textContent = `${Math.round((esm2.cpu_latency_s ?? 3.20) * 1000)} ms`;
-      document.getElementById('bmEsm2Gpu').textContent = `${Math.round((esm2.gpu_latency_s ?? 0.080) * 1000)} ms`;
+      const esm2Cpu = Math.round((esm2.cpu_latency_s ?? 3.20) * 1000);
+      const esm2Gpu = Math.round((esm2.gpu_latency_s ?? 0.080) * 1000);
+      setElementText('bmEsm2Speedup', `${esm2.speedup_multiplier ?? 40.0}× Faster`);
+      setElementText('bmEsm2Cpu', `${esm2Cpu} ms`);
+      setElementText('bmEsm2Gpu', `${esm2Gpu} ms`);
+      updateBenchmarkBar('bmEsm2Gpu', esm2Cpu, esm2Gpu);
 
-      document.getElementById('bmMolmimSpeedup').textContent = `${molmim.speedup_multiplier ?? 52.9}× Faster`;
-      document.getElementById('bmMolmimCpu').textContent = `${Math.round((molmim.cpu_latency_s ?? 14.80) * 1000)} ms`;
-      document.getElementById('bmMolmimGpu').textContent = `${Math.round((molmim.gpu_latency_s ?? 0.280) * 1000)} ms`;
+      const molmimCpu = Math.round((molmim.cpu_latency_s ?? 14.80) * 1000);
+      const molmimGpu = Math.round((molmim.gpu_latency_s ?? 0.280) * 1000);
+      setElementText('bmMolmimSpeedup', `${molmim.speedup_multiplier ?? 52.9}× Faster`);
+      setElementText('bmMolmimCpu', `${molmimCpu} ms`);
+      setElementText('bmMolmimGpu', `${molmimGpu} ms`);
+      updateBenchmarkBar('bmMolmimGpu', molmimCpu, molmimGpu);
 
-      document.getElementById('bmDiffdockSpeedup').textContent = `${diffdock.speedup_multiplier ?? 59.5}× Faster`;
-      document.getElementById('bmDiffdockCpu').textContent = `${Math.round((diffdock.cpu_latency_s ?? 68.40) * 1000)} ms`;
-      document.getElementById('bmDiffdockGpu').textContent = `${Math.round((diffdock.gpu_latency_s ?? 1.150) * 1000)} ms`;
+      const diffdockCpu = Math.round((diffdock.cpu_latency_s ?? 68.40) * 1000);
+      const diffdockGpu = Math.round((diffdock.gpu_latency_s ?? 1.150) * 1000);
+      setElementText('bmDiffdockSpeedup', `${diffdock.speedup_multiplier ?? 59.5}× Faster`);
+      setElementText('bmDiffdockCpu', `${diffdockCpu} ms`);
+      setElementText('bmDiffdockGpu', `${diffdockGpu} ms`);
+      updateBenchmarkBar('bmDiffdockGpu', diffdockCpu, diffdockGpu);
 
       showToast(`Loaded H100 vs EPYC benchmark summary (${geomean}× GeoMean, ${hoursSaved}h saved / 10k).`);
     } catch (jsonErr) {
-      document.getElementById('bmOverallSpeedup').textContent = '54.1× (GeoMean)';
-      document.getElementById('bmCpuLatency').textContent = '32.40s';
-      document.getElementById('bmGpuLatency').textContent = '0.55s';
-      document.getElementById('bmHostCpuName').textContent = 'AMD EPYC 7763 (Reference Baseline)';
-      document.getElementById('bmTimeSaved').textContent = '~88.5 hours (Illustrative 10k)';
+      setElementText('bmOverallSpeedup', '54.1× (GeoMean)');
+      setElementText('bmCpuLatency', '32.40s');
+      setElementText('bmGpuLatency', '0.55s');
+      setElementText('bmHostCpuName', 'AMD EPYC 7763 [Illustrative Reference]');
+      setElementText('bmTimeSaved', '~88.5 hours (Illustrative 10k)');
+      updateBenchmarkBar('bmEsm2Gpu', 3200, 80);
+      updateBenchmarkBar('bmMolmimGpu', 14800, 280);
+      updateBenchmarkBar('bmDiffdockGpu', 68400, 1150);
       showToast('Benchmark reference summary loaded (54.1× GeoMean).');
     }
   } finally {
+    isRunningBenchmark = false;
     if (btn) {
       btn.disabled = false;
       btn.textContent = 'Re-Run Host CPU Benchmark';

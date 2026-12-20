@@ -57,16 +57,14 @@ import {
   handleEmailInputValidation,
   fixEmailTypo,
   escapeHtml,
-  hashPasswordSHA256,
   ClientAuthManager,
   clientAuth,
   resetTrialQuota,
-  _qSig,
-  staticQuota,
   fetchTrialStatus,
   updateTrialUI,
   runDiscovery
 } from './api.js';
+import { closeModalDialog } from '../shared/dom-utils.js';
 
 import {
   setRounds,
@@ -159,15 +157,6 @@ import {
   prevTourStep,
   executeTourAction
 } from './tour.js';
-
-// Anti-clickjacking / framing sentinel
-if (window.top !== window.self) {
-  try {
-    window.top.location.href = window.self.location.href;
-  } catch (e) {
-    document.documentElement.replaceChildren();
-  }
-}
 
 // Expose explicit Playwright test hooks cleanly without polluting global scope with legacy inline handlers
 if (typeof window !== 'undefined') {
@@ -370,7 +359,27 @@ document.addEventListener('submit', (e) => {
 // ─── Universal Keyboard Listeners (Escape & Non-Native Card Triggers) ────────
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || e.key === 'Esc') {
-    closeAllModals();
+    const openDialogs = Array.from(document.querySelectorAll('dialog[open]'));
+    if (openDialogs.length > 0) {
+      e.preventDefault();
+      const modalDialogs = openDialogs.filter((d) => {
+        try {
+          return d.matches(':modal');
+        } catch (_) {
+          return d.id !== 'tourCardModal';
+        }
+      });
+      const topmost = modalDialogs.length > 0
+        ? modalDialogs[modalDialogs.length - 1]
+        : openDialogs[openDialogs.length - 1];
+      if (topmost.id === 'tourCardModal') {
+        closeInteractiveTour();
+      } else if (topmost.id === 'threeDModal') {
+        close3DModalDirect();
+      } else {
+        closeModalDialog(topmost);
+      }
+    }
     return;
   }
   if (e.key === 'Enter' && e.target?.getAttribute?.('data-enter-action') === 'submit-owner-login') {

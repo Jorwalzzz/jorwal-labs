@@ -20,6 +20,9 @@ import { buildExportContext } from './exports.js';
 let wbDebounceTimer = null;
 let wbSvgDebounceTimer = null;
 let wbSvgAbortController = null;
+let targetPdbLoadSeq = 0;
+let lead3dTimer = null;
+let leadSelectSeq = 0;
 
 export function setRounds(r) {
   state.selectedRounds = r;
@@ -32,7 +35,7 @@ export function setRounds(r) {
     if (n === r) {
       btn.className = "py-1.5 text-xs rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-300 font-bold transition-colors";
     } else {
-      btn.className = "py-1.5 text-xs rounded-lg border border-surface-border text-gray-400 hover:text-white transition-colors";
+      btn.className = "py-1.5 text-xs rounded-lg border border-surface-border text-gray-400 hover:text-[var(--color-ink-primary)] transition-colors";
     }
   });
 }
@@ -47,7 +50,7 @@ export function switchTargetTab(tab) {
       if (t === tab) {
         btn.className = "flex-1 py-1 text-[11px] font-bold rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition-all";
       } else {
-        btn.className = "flex-1 py-1 text-[11px] font-medium text-gray-400 hover:text-white transition-all";
+        btn.className = "flex-1 py-1 text-[11px] font-medium text-gray-400 hover:text-[var(--color-ink-primary)] transition-all";
       }
     }
   });
@@ -99,26 +102,39 @@ export function onWorkbenchInput(val) {
   wbDebounceTimer = setTimeout(() => {
     const smiles = (val || '').trim();
     const badge = document.getElementById('workbenchValenceBadge');
+    const mwEl = document.getElementById('wbLiveMw');
+    const affEl = document.getElementById('wbLiveAffinity');
+    const qedEl = document.getElementById('wbLiveQed');
+    const sasEl = document.getElementById('wbLiveSas');
+    const resetMetrics = () => {
+      if (mwEl) mwEl.textContent = '—';
+      if (affEl) affEl.textContent = '—';
+      if (qedEl) qedEl.textContent = '—';
+      if (sasEl) sasEl.textContent = '—';
+    };
+
     if (!smiles) {
-      if (badge) badge.innerHTML = '<span class="text-gray-500 text-[10px]">Empty SMILES</span>';
+      if (badge) badge.innerHTML = '<span class="text-gray-500 text-[11px]">Empty SMILES</span>';
+      resetMetrics();
       return;
     }
-    const hasUnclosedRing = (smiles.match(/\d/g) || []).length % 2 !== 0;
-    const hasInvalidChar = /[^A-Za-z0-9@+\-\[\]\(\)\\\/%=#$:]/.test(smiles);
-    if (hasUnclosedRing || hasInvalidChar) {
-      if (badge) badge.innerHTML = '<span class="badge-valence-invalid">✗ Valency / Graph Warning</span>';
-    } else {
-      if (badge) badge.innerHTML = '<span class="badge-valence-valid">✓ Valid Chemical Graph</span>';
-    }
+
     const metrics = evaluateClientRedock(smiles);
-    const mwEl = document.getElementById('wbLiveMw');
-    if (mwEl) mwEl.textContent = metrics.mw ? metrics.mw.toFixed(1) : '—';
-    const affEl = document.getElementById('wbLiveAffinity');
-    if (affEl) affEl.textContent = `${metrics.binding_affinity_kcal_mol.toFixed(2)} kcal/mol`;
-    const qedEl = document.getElementById('wbLiveQed');
-    if (qedEl) qedEl.textContent = metrics.qed.toFixed(3);
-    const sasEl = document.getElementById('wbLiveSas');
-    if (sasEl) sasEl.textContent = metrics.sascore.toFixed(2);
+    if (!metrics || !metrics.valid) {
+      if (badge) {
+        badge.innerHTML = `<span class="badge-valence-warning">✗ ${escapeHtml(metrics?.error || 'Invalid SMILES syntax')}</span>`;
+      }
+      resetMetrics();
+      return;
+    }
+
+    if (badge) {
+      badge.innerHTML = '<span class="badge-valence-valid">✓ Valid SMILES Graph (Illustrative)</span>';
+    }
+    if (mwEl) mwEl.textContent = Number.isFinite(metrics.mw) ? metrics.mw.toFixed(1) : '—';
+    if (affEl) affEl.textContent = Number.isFinite(metrics.binding_affinity_kcal_mol) ? `${metrics.binding_affinity_kcal_mol.toFixed(2)} kcal/mol` : '—';
+    if (qedEl) qedEl.textContent = Number.isFinite(metrics.qed) ? metrics.qed.toFixed(3) : '—';
+    if (sasEl) sasEl.textContent = Number.isFinite(metrics.sascore) ? metrics.sascore.toFixed(2) : '—';
   }, 120);
 
   clearTimeout(wbSvgDebounceTimer);
@@ -204,22 +220,92 @@ export function loadWorkbenchPreset(key) {
   }
 }
 
-export function tweakSmiles(type) {
+export async function tweakSmiles(type) {
   const input = document.getElementById('workbenchSmilesInput');
   if (!input) return;
-  let s = input.value;
-  if (type === 'fluorine') {
-    s = s.replace(/c1ccccc1/i, 'c1ccc(F)cc1');
-    showToast('Added bioisosteric fluorine atom (-F)');
-  } else if (type === 'methyl') {
-    s += 'C';
-    showToast('Added magic methyl substituent (-CH3)');
-  } else if (type === 'pyridine') {
-    s = s.replace(/c1ccccc1/i, 'c1ccccn1');
-    showToast('Swapped phenyl core to pyridine for solubility');
+  const raw = (input.value || '').trim();
+  if (!raw) {
+    showToast('Enter a SMILES string before applying a structural edit.');
+    return;
   }
-  input.value = s;
-  onWorkbenchInput(s);
+
+  let next = raw;
+  let editLabel = '';
+  if (type === 'fluorine') {
+    if (/c(\d)ccccc\1/.test(raw)) {
+      next = raw.replace(/c(\d)ccccc\1/, 'c$1ccc(F)cc$1');
+    } else if (/C(\d)=CC=CC=C\1/i.test(raw)) {
+      next = raw.replace(/C(\d)=CC=CC=C\1/i, 'C$1=CC(F)=CC=C$1');
+    } else {
+      showToast('No unsubstituted phenyl ring matched for fluorination; edit SMILES directly.');
+      return;
+    }
+    editLabel = 'Added aryl fluorine (-F)';
+  } else if (type === 'methyl') {
+    if (/c(\d)ccccc\1/.test(raw)) {
+      next = raw.replace(/c(\d)ccccc\1/, 'c$1ccc(C)cc$1');
+    } else if (/N(\d)CCNCC\1/.test(raw)) {
+      next = raw.replace(/N(\d)CCNCC\1/, 'N$1CCN(C)CC$1');
+    } else if (/C\(=O\)O$/.test(raw)) {
+      next = raw.replace(/C\(=O\)O$/, 'C(=O)OC');
+    } else if (/[A-Za-z]$/.test(raw)) {
+      next = `${raw}C`;
+    } else {
+      showToast('No safe automatic methylation site matched; edit SMILES directly.');
+      return;
+    }
+    editLabel = 'Added methyl substituent (-CH3)';
+  } else if (type === 'pyridine') {
+    if (/c(\d)ccccc\1/.test(raw)) {
+      next = raw.replace(/c(\d)ccccc\1/, 'c$1ccccn$1');
+    } else if (/C(\d)=CC=CC=C\1/i.test(raw)) {
+      next = raw.replace(/C(\d)=CC=CC=C\1/i, 'C$1=CC=CC=N$1');
+    } else {
+      showToast('No unsubstituted phenyl ring matched for pyridine swap; edit SMILES directly.');
+      return;
+    }
+    editLabel = 'Swapped phenyl ring to pyridine';
+  } else {
+    return;
+  }
+
+  if (next === raw) {
+    showToast('No structural change applied.');
+    return;
+  }
+
+  const clientCheck = evaluateClientRedock(next);
+  if (!clientCheck || !clientCheck.valid) {
+    showToast(`Proposed edit failed SMILES validation (${clientCheck?.error || 'invalid graph'}); SMILES unchanged.`);
+    return;
+  }
+
+  let validationMode = 'Illustrative heuristic';
+  const backendUp = await probeBackendHealth();
+  if (backendUp) {
+    try {
+      const res = await fetch('./api/molecule/svg', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' },
+        body: JSON.stringify({ smiles: next.slice(0, 512) })
+      });
+      if (!res.ok) {
+        showToast('Proposed edit rejected by RDKit parser; SMILES unchanged.');
+        return;
+      }
+      validationMode = 'RDKit verified';
+    } catch (_) {
+      validationMode = 'Illustrative heuristic';
+    }
+  }
+
+  if ((input.value || '').trim() !== raw) {
+    return;
+  }
+  input.value = next;
+  onWorkbenchInput(next);
+  showToast(`${editLabel} (${validationMode})`);
 }
 
 export function updateTargetInfo() {
@@ -260,7 +346,7 @@ export function updateTargetInfo() {
       mutation: 'WT / Custom',
       ligandName: 'Bound Co-crystal',
       ligandCcd: 'LIG',
-      epistemicTag: 'Empirical',
+      epistemicTag: 'Illustrative',
       resolutionA: null,
       affinity: { kd_nm: '—', delta_g_kcal_mol: '—' },
       color: '#00f1fd'
@@ -338,11 +424,12 @@ export function updateTargetInfo() {
   }
   if (badgeEl) {
     const tag = info.epistemicTag || 'Illustrative';
-    badgeEl.textContent = `${tag} In Silico`;
-    if (tag === 'Measured' || tag === 'Empirical') {
-      badgeEl.className = 'badge-measured text-[10px]';
+    if (tag === 'Measured') {
+      badgeEl.textContent = 'Measured Telemetry';
+      badgeEl.className = 'badge-measured text-[11px]';
     } else {
-      badgeEl.className = 'badge-illustrative text-[10px]';
+      badgeEl.textContent = 'Illustrative In Silico';
+      badgeEl.className = 'badge-illustrative text-[11px]';
     }
   }
 
@@ -350,10 +437,12 @@ export function updateTargetInfo() {
   state.currentOt2Key = '';
   state.latestResistanceData = null;
 
+  const pdbSeq = ++targetPdbLoadSeq;
   if (currentTargetTab === 'presets' && info && (info.pdb || info.pdbId)) {
     const targetPdbId = info.pdbId || info.pdb;
     (async () => {
       const pdbText = (typeof loadPdb === 'function') ? await loadPdb(targetPdbId) : null;
+      if (pdbSeq !== targetPdbLoadSeq || state.currentTargetTab !== 'presets') return;
       if (pdbText && typeof render3DComplex === 'function') {
         state.currentTargetPdbText = pdbText;
         state.currentTargetPocketResidues = info.pocketResidues || [12, 13, 32, 60, 61, 96];
@@ -374,27 +463,42 @@ export function resetAgents() {
   ['scout', 'chemist', 'admet', 'docking', 'pi'].forEach(a => setAgent(a, 'idle', 'Standby'));
 }
 
+function decodeBasicHtmlEntities(text) {
+  return String(text ?? '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;|&#x0*27;/gi, "'")
+    .replace(/&amp;/g, '&');
+}
+
 function appendSafeLogMarkup(container, rawHtmlOrText) {
   const src = String(rawHtmlOrText ?? '');
-  const tagRegex = /<(strong)(?:\s+style="([^"]*)")?>([\s\S]*?)<\/strong>/gi;
+  const tagRegex = /<(strong|code)(?:\s+[^>]*)?>([\s\S]*?)<\/\1>/gi;
   let lastIdx = 0;
   let match;
   while ((match = tagRegex.exec(src)) !== null) {
     if (match.index > lastIdx) {
-      container.appendChild(document.createTextNode(src.slice(lastIdx, match.index)));
+      container.appendChild(document.createTextNode(decodeBasicHtmlEntities(src.slice(lastIdx, match.index))));
     }
-    const strongEl = document.createElement('strong');
-    const styleVal = match[2] || '';
-    const colorMatch = styleVal.match(/color:\s*(#[0-9a-fA-F]{3,8}|var\(--[a-zA-Z0-9-]+\))/);
-    if (colorMatch) {
-      strongEl.style.color = colorMatch[1];
+    const tagName = match[1].toLowerCase();
+    const openTag = match[0].slice(0, match[0].indexOf('>') + 1);
+    const el = document.createElement(tagName);
+    if (tagName === 'strong') {
+      const styleMatch = openTag.match(/style="([^"]*)"/i);
+      const colorMatch = styleMatch ? styleMatch[1].match(/color:\s*(#[0-9a-fA-F]{3,8}|var\(--[a-zA-Z0-9-]+\))/) : null;
+      if (colorMatch) {
+        el.style.color = colorMatch[1];
+      }
+    } else if (tagName === 'code') {
+      el.className = 'font-mono';
     }
-    strongEl.textContent = match[3];
-    container.appendChild(strongEl);
+    el.textContent = decodeBasicHtmlEntities(match[2]);
+    container.appendChild(el);
     lastIdx = tagRegex.lastIndex;
   }
   if (lastIdx < src.length) {
-    container.appendChild(document.createTextNode(src.slice(lastIdx)));
+    container.appendChild(document.createTextNode(decodeBasicHtmlEntities(src.slice(lastIdx))));
   }
 }
 
@@ -493,14 +597,20 @@ export function renderRedockDeltaStrip(lead) {
   const makeDeltaPill = (label, delta, lowerIsBetter, decimals, unit) => {
     const improved = lowerIsBetter ? delta < -1e-6 : delta > 1e-6;
     const worsened = lowerIsBetter ? delta > 1e-6 : delta < -1e-6;
-    const tone = improved
-      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-      : worsened
-        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-        : 'bg-slate-800 text-gray-300 border-white/10';
     const sign = delta > 0 ? '+' : '';
     const pill = document.createElement('span');
-    pill.className = `px-1.5 py-0.5 rounded border ${tone}`;
+    pill.className = 'px-1.5 py-0.5 rounded border';
+    if (improved) {
+      pill.style.background = 'var(--color-signal-green-tint)';
+      pill.style.borderColor = 'var(--color-signal-green-border)';
+      pill.style.color = 'var(--color-signal-green)';
+    } else if (worsened) {
+      pill.style.background = 'var(--color-crimson-fail-tint)';
+      pill.style.borderColor = 'rgba(220, 38, 38, 0.4)';
+      pill.style.color = 'var(--color-crimson-fail)';
+    } else {
+      pill.className += ' cockpit-subcard';
+    }
     pill.textContent = `${label} ${sign}${delta.toFixed(decimals)}${unit ? ' ' + unit : ''}`;
     return pill;
   };
@@ -557,21 +667,23 @@ export function renderLeads() {
   if (countEl) countEl.textContent = `${leads.length} candidates`;
 
   if (leads.length === 0) {
+    clearTimeout(lead3dTimer);
+    leadSelectSeq += 1;
     state.selectedLeadId = null;
     container.innerHTML = `
       <div id="emptyLeadsState" class="flex flex-col items-center justify-center p-8 text-center text-gray-500">
         <svg class="w-7 h-7 mb-2 text-emerald-400/70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3v6l-4 7a2 2 0 001.7 3h10.6a2 2 0 001.7-3l-4-7V3m-6 0h6"/></svg>
         <div class="text-xs font-semibold text-gray-400">No leads nominated yet</div>
-        <div class="text-[10px] text-gray-600 mt-1">Select a target and run autonomous discovery to nominate Pareto-optimal drug candidates.</div>
+        <div class="text-[11px] text-gray-500 mt-1">Select a target and run autonomous discovery to nominate Pareto-optimal drug candidates.</div>
       </div>
     `;
     const panel = document.getElementById('dossierPanel');
     if (panel) {
       panel.innerHTML = `
-        <div class="flex flex-col items-center justify-center h-48 text-center text-gray-600 text-xs">
+        <div class="flex flex-col items-center justify-center h-48 text-center text-gray-500 text-xs">
           <svg class="w-6 h-6 mb-1.5 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
           <span>No lead selected</span>
-          <span class="text-[10px] text-gray-700 mt-1">Nominated candidates will appear here</span>
+          <span class="text-[11px] text-gray-500 mt-1">Nominated candidates will appear here</span>
         </div>
       `;
     }
@@ -585,12 +697,14 @@ export function renderLeads() {
   }
 
   container.innerHTML = leads.map((lead, i) => {
+    const isSimulated = Boolean(lead.is_simulated || lead.provenance === 'SIMULATED' || !lead.provenance);
     return `
       <div class="lead-card ${i === selectedIdx ? 'selected' : ''}" data-action="select-lead" data-lead-id="${escapeHtml(lead.id)}" data-lead-index="${i}" role="button" tabindex="0">
         <div class="flex items-center justify-between mb-2">
           <div class="flex items-center gap-2 min-w-0">
             <span class="font-mono font-bold text-xs truncate">${escapeHtml(lead.id)}</span>
             ${lead.pareto ? '<span class="text-xs font-mono text-emerald-400">Pareto</span>' : ''}
+            ${isSimulated ? '<span class="badge-illustrative text-[11px]">SIMULATED</span>' : '<span class="badge-measured text-[11px]">NIM LIVE</span>'}
           </div>
           <span class="text-xs font-mono ${lead.verdict === 'PASS' ? 'text-emerald-400' : 'text-amber-400'}">${escapeHtml(lead.verdict)}</span>
         </div>
@@ -633,16 +747,24 @@ export function selectLead(i) {
   if (!panel) return;
 
   const isSimulated = Boolean(lead.is_simulated || lead.provenance === 'SIMULATED');
+  const fmtAff = typeof lead.affinity === 'number' && Number.isFinite(lead.affinity) ? lead.affinity.toFixed(2) : '—';
+  const fmtQed = typeof lead.qed === 'number' && Number.isFinite(lead.qed) ? lead.qed.toFixed(3) : '—';
+  const fmtSas = typeof lead.sascore === 'number' && Number.isFinite(lead.sascore) ? lead.sascore.toFixed(2) : '—';
+  const fmtMw = typeof lead.mw === 'number' && Number.isFinite(lead.mw) ? lead.mw.toFixed(0) : '—';
+  const indSummaryLabel = state.isBackendAvailable
+    ? 'Download Pre-Clinical Summary (PDF)'
+    : 'Download Pre-Clinical Summary (Print HTML / PDF)';
+
   panel.innerHTML = `
     <div class="space-y-3">
-      <div class="p-3 rounded-xl" style="background: rgba(118,185,0,0.06); border: 1px solid rgba(118,185,0,0.2);">
+      <div class="p-3 rounded-xl" style="background: var(--color-signal-green-tint); border: 1px solid var(--color-signal-green-border);">
         <div class="flex items-center justify-between mb-1">
           <div class="font-mono font-bold text-sm text-white">${safeLeadId}</div>
-          <span class="text-[10px] font-mono text-gray-400">ΔG <strong class="text-nvidia-green">${typeof lead.affinity === 'number' ? lead.affinity.toFixed(2) : lead.affinity}</strong></span>
+          <span class="text-[11px] font-mono text-gray-400">ΔG <strong class="text-nvidia-green">${fmtAff}</strong></span>
         </div>
         <div class="flex gap-1.5 flex-wrap">
           ${lead.pareto ? '<span class="badge-green">PARETO OPTIMAL</span>' : ''}
-          ${isSimulated ? '<span class="badge-simulated px-1.5 py-0.5 text-[9px] rounded font-mono font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">SIMULATED</span>' : '<span class="badge-live px-1.5 py-0.5 text-[9px] rounded font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">NIM LIVE</span>'}
+          ${isSimulated ? '<span class="badge-illustrative text-[11px]">SIMULATED</span>' : '<span class="badge-measured text-[11px]">NIM LIVE</span>'}
           <span class="${lead.verdict === 'PASS' ? 'badge-green' : 'badge-yellow'}">${safeVerdict}</span>
           <span class="badge-cyan">Round ${lead.round || 1}</span>
         </div>
@@ -652,17 +774,17 @@ export function selectLead(i) {
       <div class="rounded-xl overflow-hidden border border-surface-border bg-surface-card relative">
         <div class="p-2 border-b border-surface-border flex items-center justify-between bg-surface-elevated">
           <div class="flex items-center gap-1.5">
-            <span class="text-[10px] font-bold font-mono text-cyan-300">3D Docked Complex</span>
+            <span class="text-[11px] font-bold font-mono text-cyan-300">3D Docked Complex</span>
           </div>
           <div class="flex items-center gap-1">
-            <button type="button" data-action="toggle-3d-spin" id="btnSpin" class="px-1.5 py-0.5 text-[9px] rounded bg-surface-card hover:border-cyan-500/50 border border-surface-border text-gray-300 transition-colors">Spin</button>
-            <button type="button" data-action="toggle-3d-surface" id="btnSurface" class="px-1.5 py-0.5 text-[9px] rounded bg-surface-card hover:border-cyan-500/50 border border-surface-border text-gray-300 transition-colors">Surface</button>
-            <button type="button" data-action="reset-3d-view" aria-label="Recenter 3D view" class="px-1.5 py-0.5 text-[9px] rounded bg-surface-card hover:border-cyan-500/50 border border-surface-border text-gray-300 transition-colors">Reset</button>
-            <button type="button" data-action="open-3d-modal" aria-label="Expand 3D viewer" class="px-1.5 py-0.5 text-[9px] rounded bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 border border-cyan-500/30 transition-colors font-bold">Expand</button>
+            <button type="button" data-action="toggle-3d-spin" id="btnSpin" class="px-1.5 py-0.5 text-[11px] rounded bg-surface-card hover:border-cyan-500/50 border border-surface-border text-gray-300 transition-colors">Spin</button>
+            <button type="button" data-action="toggle-3d-surface" id="btnSurface" class="px-1.5 py-0.5 text-[11px] rounded bg-surface-card hover:border-cyan-500/50 border border-surface-border text-gray-300 transition-colors">Surface</button>
+            <button type="button" data-action="reset-3d-view" aria-label="Recenter 3D view" class="px-1.5 py-0.5 text-[11px] rounded bg-surface-card hover:border-cyan-500/50 border border-surface-border text-gray-300 transition-colors">Reset</button>
+            <button type="button" data-action="open-3d-modal" aria-label="Expand 3D viewer" class="px-1.5 py-0.5 text-[11px] rounded bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 border border-cyan-500/30 transition-colors font-bold">Expand</button>
           </div>
         </div>
         <div id="molViewer3D" style="width: 100%; height: 210px; position: relative;"></div>
-        <div class="p-1.5 bg-surface-elevated border-t border-surface-border flex items-center justify-between text-[9px] text-gray-400">
+        <div class="p-1.5 bg-surface-elevated border-t border-surface-border flex items-center justify-between text-[11px] text-gray-400">
           <div class="flex items-center gap-2">
             <span><span class="inline-block w-2.5 h-0.5 align-middle bg-cyan-400"></span> Pocket</span>
             <span><span class="inline-block w-2.5 h-0.5 align-middle bg-emerald-400"></span> Pose</span>
@@ -673,14 +795,14 @@ export function selectLead(i) {
 
       <!-- Multi-Pose Selector & 3D Contacts & Pose Plausibility -->
       ${Array.isArray(lead.poses) && lead.poses.length > 0 ? `
-      <div class="p-2 rounded-xl border border-surface-border bg-black/30 space-y-1.5">
-        <div class="text-[10px] font-bold text-gray-300 uppercase tracking-wider flex items-center justify-between">
+      <div class="p-2 rounded-xl cockpit-subcard space-y-1.5">
+        <div class="text-[11px] font-bold text-gray-300 uppercase tracking-wider flex items-center justify-between">
           <span>Docked Poses (${lead.poses.length})</span>
-          <span class="text-[9px] font-mono text-cyan-400">${esc(lead.poses[0]?.provenance || 'SIMULATED')}</span>
+          <span class="text-[11px] font-mono text-cyan-400">${esc(lead.poses[0]?.provenance || 'SIMULATED')}</span>
         </div>
         <div class="flex flex-wrap gap-1">
           ${lead.poses.map((p, pIdx) => `
-            <button type="button" data-action="select-docked-pose" data-arg="${pIdx}" aria-pressed="${pIdx === 0 ? 'true' : 'false'}" class="px-2 py-0.5 text-[10px] font-mono rounded border ${pIdx === 0 ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300' : 'bg-white/5 border-surface-border text-gray-300 hover:border-cyan-500/50'} transition-colors">
+            <button type="button" data-action="select-docked-pose" data-arg="${pIdx}" aria-pressed="${pIdx === 0 ? 'true' : 'false'}" class="px-2 py-0.5 text-[11px] font-mono rounded border ${pIdx === 0 ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300' : 'bg-white/5 border-surface-border text-gray-300 hover:border-cyan-500/50'} transition-colors">
               Pose #${Number(p.rank || pIdx + 1)} (${typeof p.predicted_affinity_kcal_mol === 'number' ? p.predicted_affinity_kcal_mol.toFixed(1) : '—'})
             </button>
           `).join('')}
@@ -716,11 +838,11 @@ export function selectLead(i) {
       </div>` : ''}
 
       ${Array.isArray(lead.interaction_contacts) && lead.interaction_contacts.length > 0 ? `
-      <div id="contactsContainer" class="p-2 rounded-xl border border-surface-border bg-black/25 space-y-1 text-[10px]">
+      <div id="contactsContainer" class="p-2 rounded-xl cockpit-subcard space-y-1 text-[11px]">
         <div class="font-bold text-gray-300 uppercase tracking-wider">3D Binding Contacts (Click to Focus)</div>
         <div class="flex flex-wrap gap-1">
           ${lead.interaction_contacts.slice(0, 8).map((c, cIdx) => `
-            <button type="button" data-action="focus-contact" data-arg="${cIdx}" data-contact-index="${cIdx}" class="px-1.5 py-0.5 text-[9px] font-mono rounded bg-white/5 hover:bg-cyan-500/15 border border-surface-border text-gray-200 transition-colors">
+            <button type="button" data-action="focus-contact" data-arg="${cIdx}" data-contact-index="${cIdx}" class="px-1.5 py-0.5 text-[11px] font-mono rounded bg-white/5 hover:bg-cyan-500/15 border border-surface-border text-gray-200 transition-colors">
               ${esc(c.type || 'Contact')}: ${esc(c.residue || '')} (${Number(c.distance_a || 0).toFixed(2)}Å)
             </button>
           `).join('')}
@@ -731,15 +853,15 @@ export function selectLead(i) {
       <div class="space-y-1 text-xs">
         <div class="flex justify-between py-1 border-b border-surface-border">
           <span class="text-gray-400">Binding Affinity (ΔG)</span>
-          <span class="font-mono font-bold" style="color: var(--nvidia-green);">${lead.affinity.toFixed(2)} kcal/mol</span>
+          <span class="font-mono font-bold" style="color: var(--nvidia-green);">${fmtAff === '—' ? '—' : fmtAff + ' kcal/mol'}</span>
         </div>
         <div class="flex justify-between py-1 border-b border-surface-border">
           <span class="text-gray-400">Drug-likeness (QED)</span>
-          <span class="font-mono text-cyan-400">${lead.qed.toFixed(3)}</span>
+          <span class="font-mono text-cyan-400">${fmtQed}</span>
         </div>
         <div class="flex justify-between py-1 border-b border-surface-border">
           <span class="text-gray-400">Synthetic Difficulty (SAScore)</span>
-          <span class="font-mono text-gray-300">${lead.sascore.toFixed(2)} / 10</span>
+          <span class="font-mono text-gray-300">${fmtSas === '—' ? '—' : fmtSas + ' / 10'}</span>
         </div>
       </div>
 
@@ -762,23 +884,23 @@ export function selectLead(i) {
 
         <div id="wb2dPreviewBox" class="mb-1.5 rounded border border-surface-border bg-surface-card p-1.5 flex items-center justify-center min-h-[56px]">
           <img id="wb2dPreviewImg" alt="2D chemical structure preview" class="hidden max-h-[120px] w-auto object-contain"/>
-          <span id="wb2dPreviewMeta" class="text-[10px] font-mono text-gray-400 text-center"></span>
+          <span id="wb2dPreviewMeta" class="text-[11px] font-mono text-gray-400 text-center"></span>
         </div>
 
         <input type="text" id="workbenchSmilesInput" data-input-action="workbench-input" aria-label="Ligand SMILES Structure" value="${safeSmiles}" class="w-full text-[11px] font-mono p-1.5 rounded bg-surface-card border border-surface-border text-gray-200 mb-1.5 focus:outline-none focus:border-cyan-400" />
         
         <!-- Live Biophysical Metric Tile Readout -->
-        <div id="workbenchLiveMetrics" class="grid grid-cols-4 gap-1 text-[10px] font-mono text-center p-1.5 rounded bg-surface-card border border-surface-border mb-2">
-          <div><span class="text-gray-500 block text-[9px]">ΔG (kcal/mol)</span><span id="wbLiveAffinity" class="text-emerald-400 font-bold">${lead.affinity.toFixed(2)}</span></div>
-          <div><span class="text-gray-500 block text-[9px]">QED Score</span><span id="wbLiveQed" class="text-cyan-400 font-bold">${lead.qed.toFixed(3)}</span></div>
-          <div><span class="text-gray-500 block text-[9px]">SAScore</span><span id="wbLiveSas" class="text-amber-400 font-bold">${lead.sascore.toFixed(2)}</span></div>
-          <div><span class="text-gray-500 block text-[9px]">MW (g/mol)</span><span id="wbLiveMw" class="text-gray-300 font-bold">${(lead.mw || 500).toFixed(0)}</span></div>
+        <div id="workbenchLiveMetrics" class="grid grid-cols-4 gap-1 text-[11px] font-mono text-center p-1.5 rounded bg-surface-card border border-surface-border mb-2">
+          <div><span class="text-gray-500 block text-[11px]">ΔG (kcal)</span><span id="wbLiveAffinity" class="text-emerald-400 font-bold">${fmtAff}</span></div>
+          <div><span class="text-gray-500 block text-[11px]">QED Score</span><span id="wbLiveQed" class="text-cyan-400 font-bold">${fmtQed}</span></div>
+          <div><span class="text-gray-500 block text-[11px]">SAScore</span><span id="wbLiveSas" class="text-amber-400 font-bold">${fmtSas}</span></div>
+          <div><span class="text-gray-500 block text-[11px]">MW (Da)</span><span id="wbLiveMw" class="text-gray-300 font-bold">${fmtMw}</span></div>
         </div>
 
         <div class="grid grid-cols-3 gap-1 mb-2">
-          <button type="button" data-action="tweak-smiles" data-arg="fluorine" class="py-1 text-[10px] bg-surface-card hover:border-cyan-500/50 text-gray-300 rounded border border-surface-border font-mono">+F Fluorine</button>
-          <button type="button" data-action="tweak-smiles" data-arg="methyl" class="py-1 text-[10px] bg-surface-card hover:border-cyan-500/50 text-gray-300 rounded border border-surface-border font-mono">+Me Methyl</button>
-          <button type="button" data-action="tweak-smiles" data-arg="pyridine" class="py-1 text-[10px] bg-surface-card hover:border-cyan-500/50 text-gray-300 rounded border border-surface-border font-mono">Swap Pyridine</button>
+          <button type="button" data-action="tweak-smiles" data-arg="fluorine" class="py-1 text-[11px] bg-surface-card hover:border-cyan-500/50 text-gray-300 rounded border border-surface-border font-mono">+F Fluorine</button>
+          <button type="button" data-action="tweak-smiles" data-arg="methyl" class="py-1 text-[11px] bg-surface-card hover:border-cyan-500/50 text-gray-300 rounded border border-surface-border font-mono">+Me Methyl</button>
+          <button type="button" data-action="tweak-smiles" data-arg="pyridine" class="py-1 text-[11px] bg-surface-card hover:border-cyan-500/50 text-gray-300 rounded border border-surface-border font-mono">Swap Pyridine</button>
         </div>
 
         <button type="button" data-action="trigger-redock" class="w-full py-1.5 btn-cta text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5">
@@ -787,21 +909,21 @@ export function selectLead(i) {
         <div id="redockAffinityDisplay" class="mt-1.5 text-center text-xs"></div>
       </div>
 
-      <!-- Dr. Chen's Retrosynthesis Tree & Procedure Card -->
+      <!-- Retrosynthesis Tree & Procedure Card -->
       <div class="p-2.5 rounded-xl border border-amber-500/20 bg-amber-500/5">
         <div class="text-[11px] font-bold text-amber-400 mb-1 flex items-center justify-between">
           <span>Wet-Lab Synthesis Route</span>
-          <span class="text-[9px] font-mono px-1 py-0.2 rounded bg-amber-500/20 text-amber-300">${state.activeRunResult?.retrosynthesis?.is_convergent ? 'Convergent BRICS' : 'Linear / Heuristic'}</span>
+          <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">${state.activeRunResult?.retrosynthesis?.is_convergent ? 'Convergent BRICS' : 'Linear / Heuristic'}</span>
         </div>
-        <div class="text-[10px] text-gray-300 space-y-1 mb-2">
+        <div class="text-[11px] text-gray-300 space-y-1 mb-2">
           <div><strong class="text-white">Feasibility:</strong> ${esc(state.activeRunResult?.retrosynthesis?.feasibility || 'Suzuki Coupling + Amide Condensation (Heuristic)')}</div>
         </div>
         ${state.activeRunResult?.retrosynthesis?.route_tree ? renderRetroTreeMarkup(state.activeRunResult.retrosynthesis.route_tree, esc) : ''}
         <div class="pt-2 border-t border-amber-500/20 flex gap-1.5">
-          <button type="button" data-action="robot-protocol" class="flex-1 py-1.5 text-[10px] font-bold rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30 flex items-center justify-center gap-1 transition-all">
+          <button type="button" data-action="robot-protocol" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30 flex items-center justify-center gap-1 transition-all">
             <span>Opentrons OT-2 Code</span>
           </button>
-          <button type="button" data-action="lab-card" class="flex-1 py-1.5 text-[10px] font-bold rounded-lg bg-white/5 text-gray-300 hover:bg-white/10 border border-white/10 flex items-center justify-center gap-1 transition-all">
+          <button type="button" data-action="lab-card" class="flex-1 py-1.5 text-[11px] font-bold rounded-lg bg-white/5 text-gray-300 hover:bg-white/10 border border-white/10 flex items-center justify-center gap-1 transition-all">
             <span>Wet-Lab SOP</span>
           </button>
         </div>
@@ -822,7 +944,7 @@ export function selectLead(i) {
       <!-- Export Buttons -->
       <div class="space-y-1.5 pt-1">
         <button type="button" data-action="generate-ind-pdf" class="w-full py-2 text-xs font-semibold rounded-md btn-cta flex items-center justify-center gap-1.5">
-          <span>Download Pre-Clinical Summary (PDF)</span>
+          <span>${indSummaryLabel}</span>
         </button>
         <button type="button" data-action="download-dossier" class="btn-ghost w-full text-xs font-medium py-1.5 rounded-md flex items-center justify-center gap-1.5">
           Export Dossier (.md)
@@ -844,7 +966,12 @@ export function selectLead(i) {
     renderRedockDeltaStrip(lead);
   }
   updateWorkbench2dPreview(lead.smiles || '');
-  setTimeout(() => updateLead3DView(lead), 40);
+  clearTimeout(lead3dTimer);
+  const seq = ++leadSelectSeq;
+  lead3dTimer = setTimeout(() => {
+    if (seq !== leadSelectSeq || state.selectedLeadId !== lead.id) return;
+    updateLead3DView(lead);
+  }, 40);
 }
 
 export function pushRunHistory(runResult) {
@@ -959,7 +1086,7 @@ if (typeof window !== 'undefined') {
           btn.setAttribute('data-action', 'focus-contact');
           btn.setAttribute('data-arg', String(cIdx));
           btn.setAttribute('data-contact-index', String(cIdx));
-          btn.className = 'px-1.5 py-0.5 text-[9px] font-mono rounded bg-white/5 hover:bg-cyan-500/15 border border-surface-border text-gray-200 transition-colors';
+          btn.className = 'px-1.5 py-0.5 text-[11px] font-mono rounded bg-white/5 hover:bg-cyan-500/15 border border-surface-border text-gray-200 transition-colors';
           btn.textContent = `${c.type || 'Contact'}: ${c.residue || ''} (${Number(c.distance_a || 0).toFixed(2)}Å)`;
           chipWrap.appendChild(btn);
         });
@@ -971,7 +1098,7 @@ if (typeof window !== 'undefined') {
     if (plausEl && pv && typeof pv === 'object') {
       const statusSpan = plausEl.querySelector('span.font-mono');
       if (statusSpan) {
-        statusSpan.className = `font-mono text-[9px] ${pv.passes_all ? 'text-emerald-400' : 'text-amber-400'}`;
+        statusSpan.className = `font-mono text-[11px] ${pv.passes_all ? 'text-emerald-400' : 'text-amber-400'}`;
         statusSpan.textContent = pv.passes_all ? 'PLAUSIBLE' : 'REVIEW';
       }
       const pillsWrap = plausEl.querySelector('.flex.flex-wrap');
@@ -989,7 +1116,7 @@ if (typeof window !== 'undefined') {
         const strainTxt = pv.strain_energy_kcal_mol !== null && pv.strain_energy_kcal_mol !== undefined
           ? `${Number(pv.strain_energy_kcal_mol).toFixed(1)} kcal/mol`
           : 'N/A';
-        pillsWrap.appendChild(makeBadge(`ΔE ${strainTxt}`, 'bg-slate-800 text-cyan-300'));
+        pillsWrap.appendChild(makeBadge(`ΔE ${strainTxt}`, 'cockpit-subcard text-cyan-300'));
         if (pv.covalent_proximity) {
           pillsWrap.appendChild(makeBadge('Covalent Prox', 'bg-amber-500/20 text-amber-300 border border-amber-500/40'));
         }
@@ -1010,9 +1137,9 @@ function renderRetroNodeList(node, esc) {
   return `
     <li>
       <div class="retro-node ${isTerminal ? 'retro-terminal' : ''}">
-        <div class="font-mono text-[9px] text-cyan-300 truncate">${smi || 'Fragment'}</div>
-        <div class="text-[9px] font-bold ${isTerminal ? 'text-amber-300' : 'text-emerald-300'}">${rxn}</div>
-        <div class="text-[8px] text-gray-400">${status}</div>
+        <div class="font-mono text-[11px] text-cyan-300 truncate">${smi || 'Fragment'}</div>
+        <div class="text-[11px] font-bold ${isTerminal ? 'text-amber-300' : 'text-emerald-300'}">${rxn}</div>
+        <div class="text-[11px] text-gray-400">${status}</div>
       </div>
       ${childrenHtml}
     </li>`;
@@ -1084,7 +1211,7 @@ export function updateProvenanceBanner(provenance) {
       badge.textContent = 'OFFLINE DEMO · CLIENT SIMULATION (NOT LIVE NIM)';
     }
     if (detail) {
-      detail.textContent = '(Local simulation; metrics illustrative. Run `python serve_cockpit.py` for live NIM)';
+      detail.textContent = '(Local simulation; metrics illustrative. Run python serve_cockpit.py for live NIM)';
     }
   }
 }

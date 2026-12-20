@@ -12,7 +12,11 @@ Copyright (C) 2026 Jorwalzzz.
 
 from __future__ import annotations
 
+import json
+import subprocess
+from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -30,7 +34,8 @@ def client():
 class TestBackendProvenanceContract:
     """Verifies that the FastAPI discovery endpoint adheres to the scientific provenance contract."""
 
-    def test_run_endpoint_returns_provenance_object(self, client):
+    def test_run_endpoint_returns_provenance_object(self, client, monkeypatch):
+        monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "true")
         res = client.post("/api/run?target=KRAS+G12D&candidates=3", headers={"X-BioNeMo-CSRF": "1"})
         assert res.status_code == 200, f"Expected 200, got {res.status_code}: {res.text}"
         data = res.json()
@@ -59,7 +64,8 @@ class TestBackendProvenanceContract:
         assert "timestamp_utc" in prov
         assert "T" in prov["timestamp_utc"]
 
-    def test_leads_are_stamped_with_provenance_and_simulation_flags(self, client):
+    def test_leads_are_stamped_with_provenance_and_simulation_flags(self, client, monkeypatch):
+        monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "true")
         res = client.post("/api/run?target=KRAS+G12D&candidates=3", headers={"X-BioNeMo-CSRF": "1"})
         assert res.status_code == 200
         data = res.json()
@@ -76,99 +82,119 @@ class TestBackendProvenanceContract:
             assert lead["is_simulated"] is is_sim
 
 
+class _IdCollector(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.ids: set[str] = set()
+        self.leads_container_text: list[str] = []
+        self._in_leads = False
+        self._leads_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_map = dict(attrs)
+        el_id = attr_map.get("id")
+        if el_id:
+            self.ids.add(el_id)
+        if el_id == "leadsContainer":
+            self._in_leads = True
+            self._leads_depth = 1
+        elif self._in_leads:
+            self._leads_depth += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._in_leads:
+            self._leads_depth -= 1
+            if self._leads_depth <= 0:
+                self._in_leads = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_leads:
+            self.leads_container_text.append(data)
+
+
 class TestTargetPresetsAndIsolation:
-    """Verifies target-presets.js and target isolation invariants."""
+    """Behavioral verification of target-presets.js, state.js isolation, and cockpit.html DOM."""
 
-    def test_target_presets_data_has_16_targets_and_braf_4mne(self):
-        target_presets_file = REPO_ROOT / "js" / "data" / "target-presets.js"
-        assert target_presets_file.is_file(), "js/data/target-presets.js must exist"
-        content = target_presets_file.read_text(encoding="utf-8")
+    def test_target_presets_and_state_isolation_behavior(self) -> None:
+        node_script = """
+import { TARGET_PRESETS } from './js/data/target-presets.js';
+import { TARGETS } from './js/cockpit/state.js';
+import assert from 'node:assert/strict';
 
-        # 4MNE target must have Vemurafenib and specific pocket residues
-        assert "4MNE" in content
-        assert "Vemurafenib" in content
-        assert "Glu501" in content
-        assert "Leu514" in content
+const targets = TARGET_PRESETS.all;
+assert.ok(targets.length >= 16, `Expected >= 16 presets, got ${targets.length}`);
+const braf = TARGET_PRESETS.getTarget('4MNE');
+assert.ok(braf, '4MNE preset missing');
+assert.equal(braf.ligandName, 'Vemurafenib');
+assert.ok(braf.pocketResidues.includes('Glu501'));
+assert.ok(braf.pocketResidues.includes('Leu514'));
+assert.notEqual(TARGETS['2ITZ'].ligandName, TARGETS['3IKA'].ligandName);
+assert.match(TARGETS['2ITZ'].ligandName, /Gefitinib/i);
+assert.match(TARGETS['3IKA'].ligandName, /WZ4002/i);
+assert.equal(TARGETS['4MNE'].ligandName, 'Vemurafenib');
+assert.ok(!TARGETS['4MNE'].referenceSmiles.includes('KRAS'));
+console.log(JSON.stringify({ count: targets.length, braf: TARGETS['4MNE'].ligandName }));
+"""
+        proc = subprocess.run(
+            ["node", "--input-type=module", "-e", node_script],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+        assert proc.returncode == 0, f"Node preset check failed:\n{proc.stderr}"
+        parsed = json.loads(proc.stdout.strip())
+        assert parsed["count"] >= 16
+        assert parsed["braf"] == "Vemurafenib"
 
-    def test_no_hardcoded_kras_leads_in_clean_cockpit_html(self):
+    def test_no_hardcoded_kras_leads_in_clean_cockpit_html(self) -> None:
         cockpit_html = (REPO_ROOT / "cockpit.html").read_text(encoding="utf-8")
+        collector = _IdCollector()
+        collector.feed(cockpit_html)
+        collector.close()
 
-        # Preloaded container must not contain hardcoded MRTX1133 lead cards
-        assert "MRTX1133-NIM-01" not in cockpit_html, "cockpit.html must not hardcode MRTX1133-NIM-01 in static HTML"
+        leads_text = " ".join(collector.leads_container_text)
+        assert "MRTX1133-NIM-01" not in leads_text
+        assert "MRTX1133-NIM-01" not in cockpit_html
 
-        # Must contain provenance banner elements
-        assert 'id="provenanceBanner"' in cockpit_html
-        assert 'id="provenanceBadge"' in cockpit_html
-        assert 'id="provenanceDot"' in cockpit_html
-        assert 'id="provenanceDetail"' in cockpit_html
-        assert 'id="viewReceiptBtn"' in cockpit_html
-
-        # Must contain raw receipt modal elements
-        assert 'id="rawReceiptModal"' in cockpit_html
-        assert 'id="rawReceiptContent"' in cockpit_html
-        assert 'id="copyRawReceiptBtn"' in cockpit_html
-
-    def test_main_js_initializes_idle_state_without_kras_preload(self):
-        main_js = (REPO_ROOT / "js" / "cockpit" / "main.js").read_text(encoding="utf-8")
-
-        # Must set idle dashes on KPIs
-        assert "state.currentLeads = [];" in main_js
-        assert "kpiAff.textContent = '—';" in main_js
-        assert "updateProvenanceBanner(" in main_js
-
-        # Must not preload defaultLeads from EMPIRICAL_TARGET_LEADS on launch
-        assert "const defaultLeads = EMPIRICAL_TARGET_LEADS['KRAS G12D']" not in main_js
-
-    def test_api_js_derives_leads_dynamically_without_hardcoded_contamination(self):
-        api_js = (REPO_ROOT / "js" / "cockpit" / "api.js").read_text(encoding="utf-8")
-
-        # Must not contain hardcoded fallback contact ternary with Thr798 / Met801 / Lys753
-        assert "target.includes('KRAS') ? 'Asp12, Tyr96, Gln61'" not in api_js
-        # Must derive SIM-01 dynamically
-        assert "${ligandClean}-SIM-${numStr}" in api_js
+        expected_ids = {
+            "provenanceBanner",
+            "provenanceBadge",
+            "provenanceDot",
+            "provenanceDetail",
+            "viewReceiptBtn",
+            "rawReceiptModal",
+            "rawReceiptContent",
+            "copyRawReceiptBtn",
+            "kpiAffinity",
+            "kpiQed",
+            "kpiScreened",
+            "kpiPareto",
+        }
+        missing = expected_ids - collector.ids
+        assert not missing, f"cockpit.html missing required DOM IDs: {sorted(missing)}"
 
 
-@pytest.fixture(scope="module")
-def live_server_url():
-    import functools
-    import http.server
-    import socketserver
-    import threading
-
-    class QuietHTTPHandler(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, format, *args):
-            return
-
-    class ThreadedServer(socketserver.ThreadingTCPServer):
-        request_queue_size = 128
-        daemon_threads = True
-        allow_reuse_address = True
-
-    handler = functools.partial(QuietHTTPHandler, directory=str(REPO_ROOT))
-    server = ThreadedServer(("127.0.0.1", 0), handler)
-    port = server.server_address[1]
-
-    t = threading.Thread(target=server.serve_forever, daemon=True)
-    t.start()
-    yield f"http://127.0.0.1:{port}"
-    server.shutdown()
-    server.server_close()
-    t.join(timeout=3.0)
-
-
+@pytest.mark.browser
 class TestCockpitScientificIntegrityPlaywright:
     """Browser-level verification of clean idle launch state, target isolation, and receipt modal."""
 
-    def test_browser_clean_idle_state_and_receipt_modal(self, live_server_url):
-        sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    def test_browser_clean_idle_state_and_receipt_modal(
+        self, static_site_url: str, browser: Any
+    ) -> None:
+        context = browser.new_context()
+        try:
+            page = context.new_page()
+            console_errors: list[str] = []
+            page.on(
+                "console",
+                lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
+            )
 
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            page = browser.new_page()
-            console_errors = []
-            page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
-
-            page.goto(f"{live_server_url}/cockpit.html", wait_until="networkidle")
+            page.goto(f"{static_site_url}/cockpit.html", wait_until="networkidle")
 
             # 1. Verify Clean Idle KPI cards
             kpi_aff = page.locator("#kpiAffinity").inner_text().strip()
@@ -183,7 +209,9 @@ class TestCockpitScientificIntegrityPlaywright:
 
             # 2. Verify Empty Leads Placeholder
             leads_text = page.locator("#leadsContainer").inner_text()
-            assert "No leads nominated yet" in leads_text, "Expected 'No leads nominated yet' placeholder on launch"
+            assert "No leads nominated yet" in leads_text, (
+                "Expected 'No leads nominated yet' placeholder on launch"
+            )
 
             # 3. Verify Provenance Banner
             prov_badge = page.locator("#provenanceBadge").inner_text()
@@ -201,4 +229,5 @@ class TestCockpitScientificIntegrityPlaywright:
 
             # Zero console errors allowed
             assert len(console_errors) == 0, f"Encountered browser console errors: {console_errors}"
-            browser.close()
+        finally:
+            context.close()

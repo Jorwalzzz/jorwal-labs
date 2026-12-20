@@ -76,6 +76,18 @@ class TestVerifiedSampleComplexesAndPresets:
         assert "GAGGVG" not in by_id["complex_10"]["sequence"]
         assert "GADGVG" not in by_id["complex_10"]["sequence"]
 
+        # Reconciled 2ITZ (EGFR L858R + Gefitinib) vs 3IKA (EGFR T790M)
+        c07 = by_id["complex_07"]
+        assert c07["pdb_id"] == "2ITZ"
+        assert "EGFR L858R" in c07["target_name"]
+        assert "Gefitinib" in c07["drug_name"]
+        assert TARGET_REGISTRY["EGFR T790M"]["pdb_id"] == "3IKA"
+        assert TARGET_REGISTRY["EGFR L858R"]["pdb_id"] == "2ITZ"
+
+        # Exact residue_count parity across all 10 complexes
+        for entry in complexes:
+            assert entry["residue_count"] == len(entry["sequence"])
+
     def test_kras_g12d_preset_uses_7rpz_not_8azv(self):
         kras = TARGET_REGISTRY["KRAS G12D"]
         assert kras["pdb_id"] == "7RPZ"
@@ -267,3 +279,37 @@ class TestBRICSAndPocketDockingAndMath:
             1,
         )
         assert d["time_saved_hours_10k_campaign"] == expected_saved
+
+    def test_benchmark_summary_cycle_definition_and_ind_dossier_not_run(self):
+        summary = json.loads((REPO_ROOT / "results" / "benchmark_summary.json").read_text(encoding="utf-8"))
+        meta = summary["benchmark_metadata"]
+        assert meta["is_reference_projection"] is True
+        assert "Illustrative" in meta["data_provenance"]
+        headline = meta["headline_metric"]
+        assert "cycle_definition" in headline and "32.40s" in headline["cycle_definition"]
+        bench_03 = next(b for b in summary["benchmarks"] if b["id"] == "bench_03")
+        assert "37 heavy-atom" in bench_03["input_spec"]
+
+        # Minimal dossier without ADMET/retrosynthesis/resistance/OT-2 should escape XML & mark NOT RUN
+        pdf_bytes = generate_ind_pdf(
+            {
+                "target": "KRAS G12D <Switch-II & Pocket>",
+                "pdb_id": "7RPZ&A",
+                "nominated_lead": "LEAD<01>&Test",
+            }
+        )
+        assert pdf_bytes.startswith(b"%PDF-")
+        decoded_chunks: list[str] = []
+        for match in re.finditer(rb"(?m)^stream\r?\n(.*?)endstream", pdf_bytes, re.DOTALL):
+            raw = match.group(1).strip()
+            if raw.endswith(b"~>"):
+                raw = base64.a85decode(raw[:-2], adobe=False)
+            try:
+                decoded_chunks.append(zlib.decompress(raw).decode("latin1", errors="ignore"))
+            except zlib.error:
+                decoded_chunks.append(raw.decode("latin1", errors="ignore"))
+        combined_pdf_text = "\n".join(decoded_chunks) + pdf_bytes.decode("latin1", errors="ignore")
+        assert "NOT RUN" in combined_pdf_text
+        assert "Illustrative" in combined_pdf_text
+        assert "AGPL-3.0-only" in combined_pdf_text
+        assert "NVIDIA Corporation" in combined_pdf_text

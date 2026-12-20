@@ -6,12 +6,29 @@ services:
     image: bionemo-cockpit:latest
     container_name: bionemo-cockpit
     ports:
-      - "8088:8088"
+      - "127.0.0.1:8000:8000"
     environment:
       - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
-      - PORT=${PORT:-8088}
+      - PORT=${PORT:-8000}
       - HOST=${HOST:-0.0.0.0}
       - DISABLE_TRIAL_LIMIT=${DISABLE_TRIAL_LIMIT:-false}
       - NIM_ALLOWED_HOSTS=${NIM_ALLOWED_HOSTS:-}
       - NIM_ALLOW_PRIVATE_HOSTS=${NIM_ALLOW_PRIVATE_HOSTS:-false}
+      - AUTH_LEDGER_PATH=${AUTH_LEDGER_PATH:-/tmp/bionemo-data/users_auth.json}
+      - FEEDBACK_LEDGER_PATH=${FEEDBACK_LEDGER_PATH:-/tmp/bionemo-data/feedback_submissions.json}
+      - TRIAL_LEDGER_PATH=${TRIAL_LEDGER_PATH:-/tmp/bionemo-data/trial_ledger.json}
+      - BIONEMO_OWNER_AUTH_PATH=${BIONEMO_OWNER_AUTH_PATH:-/tmp/bionemo-data/owner_auth.json}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
+      - /app/results/runs:rw,noexec,nosuid,size=256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2048M
     restart: unless-stopped

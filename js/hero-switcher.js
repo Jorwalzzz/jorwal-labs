@@ -1,6 +1,6 @@
 /**
  * Hero Benchmark Switcher & Shared Compositor FLIP Tab Indicator
- * Hydrates from ./results/benchmark_summary.json (via window.BIONEMO_BENCHMARK_DATA
+ * Hydrates from ./results/benchmark_summary.json (via window.BioNeMoData
  * or bionemo:data-ready, with single-fetch fallback) so zero metric drift occurs.
  */
 
@@ -40,7 +40,7 @@ export function bindFlipTabIndicator(tablistEl, indicatorEl, opts = {}) {
     indicatorEl.style.opacity = '1';
   };
 
-  const activateTab = (tab, moveFocus = false) => {
+  const activateTab = (tab, moveFocus = false, source = 'click') => {
     const tabs = getTabs();
     tabs.forEach((t) => {
       const isSelected = t === tab;
@@ -50,13 +50,13 @@ export function bindFlipTabIndicator(tablistEl, indicatorEl, opts = {}) {
     });
     syncIndicator();
     if (moveFocus) tab.focus();
-    if (typeof opts.onSelect === 'function') opts.onSelect(tab);
+    if (typeof opts.onSelect === 'function') opts.onSelect(tab, source);
   };
 
   tablistEl.addEventListener('click', (e) => {
     const target = e.target instanceof Element ? e.target.closest(selector) : null;
     if (target instanceof HTMLElement) {
-      activateTab(target, false);
+      activateTab(target, false, 'click');
     }
   });
 
@@ -76,7 +76,7 @@ export function bindFlipTabIndicator(tablistEl, indicatorEl, opts = {}) {
 
     if (nextIdx >= 0 && tabs[nextIdx] instanceof HTMLElement) {
       e.preventDefault();
-      activateTab(tabs[nextIdx], true);
+      activateTab(tabs[nextIdx], true, 'keyboard');
     }
   });
 
@@ -178,7 +178,7 @@ function initHeroSwitcher() {
   if (!tablist || !valueEl) return;
 
   let currentKey = 'geomean';
-  let metrics = deriveHeroMetrics(window.BIONEMO_BENCHMARK_DATA || null);
+  let metrics = deriveHeroMetrics(window.BioNeMoData || null);
 
   const renderView = (key) => {
     currentKey = key in metrics ? key : 'geomean';
@@ -213,7 +213,7 @@ function initHeroSwitcher() {
     }
   });
 
-  if (!window.BIONEMO_BENCHMARK_DATA) {
+  if (!window.BioNeMoData) {
     fetch('./results/benchmark_summary.json')
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
@@ -229,7 +229,14 @@ function initHeroSwitcher() {
   if (racePills && raceIndicator) {
     bindFlipTabIndicator(racePills, raceIndicator, {
       selector: '.workload-pill-btn',
-      activeClass: 'active'
+      activeClass: 'active',
+      onSelect: (btn, source) => {
+        if (source !== 'keyboard') return;
+        const workload = btn.getAttribute('data-workload');
+        if (workload && typeof window.BioNeMoRace?.setWorkload === 'function') {
+          window.BioNeMoRace.setWorkload(workload);
+        }
+      }
     });
   }
 }

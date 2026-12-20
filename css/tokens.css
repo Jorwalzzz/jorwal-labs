@@ -1,5 +1,5 @@
 /* =============================================================================
-   NVIDIA BioNeMo & NIM Inference Benchmark — Design Tokens (v4.0.0)
+   NVIDIA BioNeMo & NIM Inference Benchmark — Design Tokens (v4.1.0)
    Creative Direction: "Time Collapsing" (32.4s CPU Ember -> 0.55s NIM Flash)
    ============================================================================= */
 
@@ -37,44 +37,50 @@
   --color-code-bg: light-dark(#F8FAFC, #0C0F14);
   --color-code-ink: light-dark(#0F172A, #E2E8F0);
   --color-code-muted: light-dark(#475569, #94A3B8);
-  --color-code-bin: light-dark(#0284C7, #38BDF8);
-  --color-code-flag: light-dark(#B45309, #F59E0B);
-  --color-code-pre: light-dark(#0F766E, #6EE7B7);
+  --color-code-bin: light-dark(#0369A1, #38BDF8);
+  --color-code-flag: light-dark(#92400E, #FBBF24);
+  --color-code-pre: light-dark(#065F46, #6EE7B7);
 
   /* Scientific Precision Hairline Borders */
-  --border-hairline: light-dark(#E2E8F0, #232833);
-  --border-hairline-bright: light-dark(#CBD5E1, #333A48);
-  --border-hairline-glow: light-dark(rgba(15, 118, 110, 0.35), rgba(16, 185, 129, 0.35));
+  --border-hairline: light-dark(#CBD5E1, #232833);
+  --border-hairline-bright: light-dark(#94A3B8, #333A48);
+  --border-hairline-glow: light-dark(rgba(6, 95, 70, 0.35), rgba(52, 211, 153, 0.35));
 
-  /* High-Contrast Inks (Strictly WCAG AA >= 4.5:1) */
+  /* High-Contrast Inks (WCAG 2.2 AA >= 4.5:1 across all surface pairings) */
   --color-ink-primary: light-dark(#0F172A, #F1F5F9);
   --color-ink-secondary: light-dark(#334155, #CBD5E1);
   --color-ink-muted: light-dark(#475569, #94A3B8);
-  --color-ink-dim: light-dark(#64748B, #64748B);
+  --color-ink-dim: light-dark(#526071, #8B98A9);
 
-  /* Semantic Precision Accents (Restrained, Zero-Neon) */
-  --color-signal-green: light-dark(#0F766E, #34D399);
-  --color-signal-green-bright: light-dark(#0D9488, #10B981);
-  --color-on-signal: light-dark(#FFFFFF, #06110D);
-  --color-signal-green-tint: light-dark(rgba(15, 118, 110, 0.10), rgba(16, 185, 129, 0.12));
-  --color-signal-green-dim: light-dark(rgba(15, 118, 110, 0.10), rgba(16, 185, 129, 0.12));
-  --color-signal-green-border: light-dark(rgba(15, 118, 110, 0.32), rgba(52, 211, 153, 0.32));
+  /* Semantic Precision Accents (WCAG 2.2 AA tuned, Zero-Neon) */
+  --color-signal-green: light-dark(#065F46, #34D399);
+  --color-signal-green-bright: light-dark(#047857, #10B981);
+  --color-on-signal: light-dark(#FFFFFF, #051B12);
+  --color-signal-green-tint: light-dark(rgba(6, 95, 70, 0.10), rgba(52, 211, 153, 0.12));
+  --color-signal-green-dim: light-dark(rgba(6, 95, 70, 0.10), rgba(52, 211, 153, 0.12));
+  --color-signal-green-border: light-dark(rgba(6, 95, 70, 0.34), rgba(52, 211, 153, 0.34));
 
-  --color-cold-cyan: light-dark(#0284C7, #38BDF8);
-  --color-cold-cyan-bright: light-dark(#0369A1, #0EA5E9);
-  --color-cold-cyan-tint: light-dark(rgba(2, 132, 199, 0.08), rgba(56, 189, 248, 0.10));
-  --color-cold-cyan-border: light-dark(rgba(2, 132, 199, 0.30), rgba(56, 189, 248, 0.30));
+  --color-cold-cyan: light-dark(#0369A1, #38BDF8);
+  --color-cold-cyan-bright: light-dark(#075985, #7DD3FC);
+  --color-cold-cyan-tint: light-dark(rgba(3, 105, 161, 0.10), rgba(56, 189, 248, 0.12));
+  --color-cold-cyan-border: light-dark(rgba(3, 105, 161, 0.32), rgba(56, 189, 248, 0.32));
 
-  --color-ember-cpu: light-dark(#D97706, #F59E0B);
-  --color-ember-cpu-tint: light-dark(rgba(217, 119, 6, 0.08), rgba(245, 158, 11, 0.12));
-  --color-ember-cpu-border: light-dark(rgba(217, 119, 6, 0.30), rgba(245, 158, 11, 0.32));
+  --color-ember-cpu: light-dark(#9A3412, #FF9E64);
+  --color-ember-cpu-tint: light-dark(rgba(154, 52, 18, 0.10), rgba(255, 158, 100, 0.12));
+  --color-ember-cpu-border: light-dark(rgba(154, 52, 18, 0.32), rgba(255, 158, 100, 0.34));
 
-  --color-amber-warn: light-dark(#B45309, #F59E0B);
-  --color-amber-warn-tint: light-dark(rgba(180, 83, 9, 0.08), rgba(245, 158, 11, 0.12));
-  --color-amber-warn-border: light-dark(rgba(180, 83, 9, 0.30), rgba(245, 158, 11, 0.35));
+  --color-amber-warn: light-dark(#92400E, #FBBF24);
+  --color-amber-warn-tint: light-dark(rgba(146, 64, 14, 0.10), rgba(251, 191, 36, 0.12));
+  --color-amber-warn-border: light-dark(rgba(146, 64, 14, 0.35), rgba(251, 191, 36, 0.38));
 
-  --color-crimson-fail: light-dark(#DC2626, #EF4444);
-  --color-crimson-fail-tint: light-dark(rgba(220, 38, 38, 0.08), rgba(239, 68, 68, 0.12));
+  --color-crimson-fail: light-dark(#B91C1C, #F87171);
+  --color-crimson-fail-tint: light-dark(rgba(185, 28, 28, 0.10), rgba(248, 113, 113, 0.12));
+  --color-crimson-fail-border: light-dark(rgba(185, 28, 28, 0.32), rgba(248, 113, 113, 0.34));
+
+  --color-violet-accent: light-dark(#6D28D9, #C4B5FD);
+  --color-valence-valid: light-dark(#3F6212, #A3E635);
+  --color-valence-valid-tint: light-dark(rgba(63, 98, 18, 0.10), rgba(163, 230, 53, 0.12));
+  --color-valence-valid-border: light-dark(rgba(63, 98, 18, 0.34), rgba(163, 230, 53, 0.36));
 
   /* Depth Gradients */
   --gradient-nim-flash: linear-gradient(135deg, var(--color-signal-green) 0%, var(--color-cold-cyan) 100%);
@@ -112,15 +118,67 @@
   --dur-slow: 750ms;
 }
 
+:root.dark,
 :root[data-theme="dark"] {
   color-scheme: dark;
   --theme-name: "dark";
 }
 
+:root.light,
 :root[data-theme="light"] {
   color-scheme: light;
   --theme-name: "light";
 }
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not(.dark) {
+    color-scheme: light;
+    --theme-name: "light";
+  }
+}
+}
+
+/* -----------------------------------------------------------------------------
+   SEMANTIC SURFACE, BORDER & INK CLASSES (Light/Dark Parity)
+   ----------------------------------------------------------------------------- */
+.surface-base,
+.bg-surface-base {
+  background-color: var(--color-canvas);
+}
+
+.surface-card,
+.bg-surface-card {
+  background-color: var(--color-surface);
+}
+
+.surface-elevated,
+.bg-surface-elevated {
+  background-color: var(--color-surface-elevated);
+}
+
+.surface-sunken,
+.bg-surface-sunken {
+  background-color: var(--color-surface-sunken);
+}
+
+.border-surface-border {
+  border-color: var(--border-hairline);
+}
+
+.text-ink-primary {
+  color: var(--color-ink-primary);
+}
+
+.text-ink-secondary {
+  color: var(--color-ink-secondary);
+}
+
+.text-ink-muted {
+  color: var(--color-ink-muted);
+}
+
+.text-ink-dim {
+  color: var(--color-ink-dim);
 }
 
 /* -----------------------------------------------------------------------------
@@ -159,7 +217,7 @@
   border-radius: 9999px;
   font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.2;
   color: var(--color-amber-warn);
   background: var(--color-amber-warn-tint);
@@ -170,4 +228,32 @@
 .badge-illustrative::before {
   content: '◬';
   font-size: 10px;
+}
+
+.badge-valence-valid {
+  background: var(--color-valence-valid-tint);
+  border: 1px solid var(--color-valence-valid-border);
+  color: var(--color-valence-valid);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.badge-valence-warning {
+  background: var(--color-amber-warn-tint);
+  border: 1px solid var(--color-amber-warn-border);
+  color: var(--color-amber-warn);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }

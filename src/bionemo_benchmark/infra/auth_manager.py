@@ -13,6 +13,7 @@ Provides:
 from __future__ import annotations
 
 import base64
+import binascii
 import contextlib
 import datetime
 import hashlib
@@ -23,11 +24,16 @@ import os
 import re
 import secrets
 import sqlite3
+import tempfile
 import threading
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from bionemo_benchmark.infra.owner_security import apply_strict_file_acls
+from bionemo_benchmark.infra.security_sentinel import SecretScrubber
 
 logger = logging.getLogger("AuthManager")
 
@@ -37,6 +43,19 @@ BASE_DIR = os.path.dirname(
 DATA_DIR = os.path.join(BASE_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
+
+def _safe_env_int(name: str, default: int, min_val: int = 1) -> int:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        val = int(raw.strip())
+    except (ValueError, TypeError):
+        logger.warning("Invalid integer for %s=%r; using default %d", name, raw, default)
+        return default
+    return max(min_val, val)
+
+
 AUTH_LEDGER_PATH = os.environ.get(
     "AUTH_LEDGER_PATH", os.path.join(DATA_DIR, "users_auth.json")
 )
@@ -44,7 +63,7 @@ FEEDBACK_LEDGER_PATH = os.environ.get(
     "FEEDBACK_LEDGER_PATH", os.path.join(DATA_DIR, "feedback_submissions.json")
 )
 
-FREE_TRIAL_DAILY_RUNS = int(os.environ.get("FREE_TRIAL_DAILY_RUNS", "5"))
+FREE_TRIAL_DAILY_RUNS = _safe_env_int("FREE_TRIAL_DAILY_RUNS", 5)
 RESET_OFFSET_SECONDS = 9 * 3600 + 30 * 60  # 34,200 seconds (09:30 UTC = 15:00 IST)
 PASSWORD_SALT_BYTES = 16
 SCRYPT_N = 16384
@@ -52,7 +71,11 @@ SCRYPT_R = 8
 SCRYPT_P = 1
 SCRYPT_DKLEN = 64
 MIN_AUTH_SECRET_BYTES = 32
-DEFAULT_PBKDF2_ITERATIONS = int(os.environ.get("PBKDF2_ITERATIONS", "100_000"))
+DEFAULT_PBKDF2_ITERATIONS = _safe_env_int("PBKDF2_ITERATIONS", 100_000)
+_FAILED_LOGIN_TTL_SECONDS = 300
+_MAX_FAILED_LOGIN_ENTRIES = 10_000
+_MAX_FULL_NAME_LEN = 120
+_MAX_ORG_LEN = 160
 
 DISPOSABLE_EMAIL_DOMAINS = {
     "mailinator.com",
@@ -212,13 +235,8 @@ def validate_email_address(email: str) -> tuple[bool, str, str | None, str]:
 
 
 def _apply_restricted_permissions(path: str | Path) -> None:
-    """Restrict secret file permissions cleanly where supported by host OS."""
-    target = str(path)
-    if os.name != "nt":
-        try:
-            os.chmod(target, 0o600)
-        except OSError as exc:
-            logger.warning("Could not enforce 0600 permissions on %s: %s", target, exc)
+    """Restrict secret file permissions strictly to active user (chmod 0600 on POSIX, icacls on Windows)."""
+    apply_strict_file_acls(Path(path))
 
 
 def _get_or_create_auth_secret(data_dir: str | None = None) -> bytes:
@@ -249,10 +267,15 @@ def _get_or_create_auth_secret(data_dir: str | None = None) -> bytes:
         return key
 
     key = secrets.token_bytes(MIN_AUTH_SECRET_BYTES)
-    tmp_path = f"{secret_file}.tmp.{os.getpid()}"
-    with open(tmp_path, "wb") as f:
-        f.write(key)
-    os.replace(tmp_path, secret_file)
+    fd, tmp_path = tempfile.mkstemp(prefix=".auth_secret.", dir=target_dir)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(key)
+        os.replace(tmp_path, secret_file)
+    except Exception:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_path)
+        raise
     _apply_restricted_permissions(secret_file)
     return key
 
@@ -283,7 +306,10 @@ class AuthManager:
         secret_dir = str(self.db_path.parent) if ledger_path != AUTH_LEDGER_PATH else DATA_DIR
         self._secret = _get_or_create_auth_secret(secret_dir)
         self._lock = threading.RLock()
+        self._local = threading.local()
+        self._wal_ready = False
         self._failed_logins: dict[str, dict[str, Any]] = {}
+        self._demo_evaluator_password: str = ""
         self._init_db()
         self._migrate_legacy_json()
         self._init_default_evaluator()
@@ -298,15 +324,38 @@ class AuthManager:
             check_same_thread=False,
         )
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA busy_timeout=5000;")
+        if not self._wal_ready:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            self._wal_ready = True
         conn.execute("PRAGMA synchronous=NORMAL;")
         conn.execute("PRAGMA foreign_keys=ON;")
         return conn
 
+    @contextlib.contextmanager
+    def _db_conn(self) -> Iterator[sqlite3.Connection]:
+        """Reuse thread-local SQLite connection across nested calls without leaking file handles."""
+        depth = getattr(self._local, "depth", 0)
+        conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
+        if conn is not None and depth > 0:
+            self._local.depth = depth + 1
+            try:
+                yield conn
+            finally:
+                self._local.depth -= 1
+            return
+
+        conn = self._connect()
+        self._local.conn = conn
+        self._local.depth = 1
+        try:
+            yield conn
+        finally:
+            self._local.depth = 0
+            self._local.conn = None
+            conn.close()
+
     def _init_db(self) -> None:
-        with self._lock:
-            conn = self._connect()
+        with self._lock, self._db_conn() as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 conn.execute(
@@ -377,145 +426,159 @@ class AuthManager:
                 )
                 conn.execute("COMMIT")
             except Exception:
-                conn.execute("ROLLBACK")
+                with contextlib.suppress(sqlite3.Error):
+                    conn.execute("ROLLBACK")
                 raise
-            finally:
-                conn.close()
 
     def _migrate_legacy_json(self) -> None:
         """One-time optional migration from legacy JSON user/feedback files if tables are empty."""
-        with self._lock:
-            conn = self._connect()
-            try:
-                user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-                if (
-                    user_count == 0
-                    and self.ledger_path
-                    and not self.ledger_path.endswith((".db", ".sqlite", ".sqlite3"))
-                    and os.path.exists(self.ledger_path)
-                ):
-                    try:
-                        with open(self.ledger_path, encoding="utf-8") as f:
-                            legacy = json.load(f)
-                        if isinstance(legacy, dict) and "users" in legacy:
-                            conn.execute("BEGIN IMMEDIATE")
-                            id_to_canonical: dict[str, str] = {}
-                            for uid, u in legacy.get("users", {}).items():
-                                email_norm = normalize_email(u.get("email", ""))
-                                canon = canonicalize_email(email_norm)
-                                if not email_norm or canon in id_to_canonical.values():
-                                    continue
-                                id_to_canonical[uid] = canon
-                                p_hash = str(u.get("password_hash", ""))
-                                algo = "scrypt" if len(p_hash) == SCRYPT_DKLEN * 2 else "pbkdf2_sha256"
+        with self._lock, self._db_conn() as conn:
+            user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            if (
+                user_count == 0
+                and self.ledger_path
+                and not self.ledger_path.endswith((".db", ".sqlite", ".sqlite3"))
+                and os.path.exists(self.ledger_path)
+            ):
+                try:
+                    with open(self.ledger_path, encoding="utf-8") as f:
+                        legacy = json.load(f)
+                    if isinstance(legacy, dict) and "users" in legacy:
+                        conn.execute("BEGIN IMMEDIATE")
+                        id_to_canonical: dict[str, str] = {}
+                        for uid, u in legacy.get("users", {}).items():
+                            email_norm = normalize_email(u.get("email", ""))
+                            canon = canonicalize_email(email_norm)
+                            if not email_norm or canon in id_to_canonical.values():
+                                continue
+                            id_to_canonical[uid] = canon
+                            p_hash = str(u.get("password_hash", ""))
+                            algo = "scrypt" if len(p_hash) == SCRYPT_DKLEN * 2 else "pbkdf2_sha256"
+                            conn.execute(
+                                """
+                                INSERT OR IGNORE INTO users (
+                                    user_id, email, canonical_email, full_name, organization,
+                                    salt, password_hash, hash_algo, role, tier, is_active,
+                                    token_version, created_at
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                """,
+                                (
+                                    uid,
+                                    email_norm,
+                                    canon,
+                                    u.get("full_name", "Researcher"),
+                                    u.get("organization", "Independent Academic"),
+                                    u.get("salt", ""),
+                                    p_hash,
+                                    algo,
+                                    u.get("role", "researcher"),
+                                    u.get("tier", "free_trial"),
+                                    1 if u.get("is_active", True) else 0,
+                                    int(u.get("token_version", 1)),
+                                    int(u.get("created_at", int(time.time()))),
+                                ),
+                            )
+                        for usage_key, count in legacy.get("usage", {}).items():
+                            if ":" in usage_key:
+                                uid, cycle_key = usage_key.split(":", 1)
+                                canon = id_to_canonical.get(uid, uid)
                                 conn.execute(
                                     """
-                                    INSERT OR IGNORE INTO users (
-                                        user_id, email, canonical_email, full_name, organization,
-                                        salt, password_hash, hash_algo, role, tier, is_active,
-                                        token_version, created_at
-                                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                    INSERT INTO quota_usage (canonical_key, cycle_key, runs_used)
+                                    VALUES (?, ?, ?)
+                                    ON CONFLICT(canonical_key, cycle_key)
+                                    DO UPDATE SET runs_used = MAX(runs_used, excluded.runs_used)
                                     """,
-                                    (
-                                        uid,
-                                        email_norm,
-                                        canon,
-                                        u.get("full_name", "Researcher"),
-                                        u.get("organization", "Independent Academic"),
-                                        u.get("salt", ""),
-                                        p_hash,
-                                        algo,
-                                        u.get("role", "researcher"),
-                                        u.get("tier", "free_trial"),
-                                        1 if u.get("is_active", True) else 0,
-                                        int(u.get("token_version", 1)),
-                                        int(u.get("created_at", int(time.time()))),
-                                    ),
+                                    (canon, cycle_key, int(count)),
                                 )
-                            for usage_key, count in legacy.get("usage", {}).items():
-                                if ":" in usage_key:
-                                    uid, cycle_key = usage_key.split(":", 1)
-                                    canon = id_to_canonical.get(uid, uid)
-                                    conn.execute(
-                                        """
-                                        INSERT INTO quota_usage (canonical_key, cycle_key, runs_used)
-                                        VALUES (?, ?, ?)
-                                        ON CONFLICT(canonical_key, cycle_key)
-                                        DO UPDATE SET runs_used = MAX(runs_used, excluded.runs_used)
-                                        """,
-                                        (canon, cycle_key, int(count)),
-                                    )
-                            for sig, exp in legacy.get("revoked_tokens", {}).items():
-                                conn.execute(
-                                    "INSERT OR IGNORE INTO revoked_tokens (sig, expires_at) VALUES (?, ?)",
-                                    (sig, int(exp)),
-                                )
-                            conn.execute("COMMIT")
-                    except Exception as exc:
-                        with contextlib.suppress(sqlite3.Error):
-                            conn.execute("ROLLBACK")
-                        logger.warning("Legacy auth JSON migration skipped: %s", exc)
+                        for sig, exp in legacy.get("revoked_tokens", {}).items():
+                            conn.execute(
+                                "INSERT OR IGNORE INTO revoked_tokens (sig, expires_at) VALUES (?, ?)",
+                                (sig, int(exp)),
+                            )
+                        conn.execute("COMMIT")
+                except Exception as exc:
+                    with contextlib.suppress(sqlite3.Error):
+                        conn.execute("ROLLBACK")
+                    logger.warning("Legacy auth JSON migration skipped: %s", exc)
 
-                fb_count = conn.execute("SELECT COUNT(*) FROM feedback_submissions").fetchone()[0]
-                if (
-                    fb_count == 0
-                    and self.feedback_path
-                    and not self.feedback_path.endswith((".db", ".sqlite", ".sqlite3"))
-                    and os.path.exists(self.feedback_path)
-                ):
-                    try:
-                        with open(self.feedback_path, encoding="utf-8") as f:
-                            fb_items = json.load(f)
-                        if isinstance(fb_items, list):
-                            conn.execute("BEGIN IMMEDIATE")
-                            for item in fb_items:
-                                if not isinstance(item, dict) or not item.get("feedback_id"):
-                                    continue
-                                conn.execute(
-                                    """
-                                    INSERT OR IGNORE INTO feedback_submissions (
-                                        feedback_id, user_id, email, full_name, organization,
-                                        category, rating, comments, target_complex, client_ip, timestamp
-                                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                                    """,
-                                    (
-                                        item["feedback_id"],
-                                        item.get("user_id", ""),
-                                        item.get("email", ""),
-                                        item.get("full_name", "Researcher"),
-                                        item.get("organization", "Independent"),
-                                        item.get("category", "General"),
-                                        int(item.get("rating", 5)),
-                                        item.get("comments", ""),
-                                        item.get("target_complex", "General"),
-                                        item.get("client_ip", "Unknown"),
-                                        int(item.get("timestamp", int(time.time()))),
-                                    ),
-                                )
-                            conn.execute("COMMIT")
-                    except Exception as exc:
-                        with contextlib.suppress(sqlite3.Error):
-                            conn.execute("ROLLBACK")
-                        logger.warning("Legacy feedback JSON migration skipped: %s", exc)
-            finally:
-                conn.close()
+            fb_count = conn.execute("SELECT COUNT(*) FROM feedback_submissions").fetchone()[0]
+            if (
+                fb_count == 0
+                and self.feedback_path
+                and not self.feedback_path.endswith((".db", ".sqlite", ".sqlite3"))
+                and os.path.exists(self.feedback_path)
+            ):
+                try:
+                    with open(self.feedback_path, encoding="utf-8") as f:
+                        fb_items = json.load(f)
+                    if isinstance(fb_items, list):
+                        conn.execute("BEGIN IMMEDIATE")
+                        for item in fb_items:
+                            if not isinstance(item, dict) or not item.get("feedback_id"):
+                                continue
+                            conn.execute(
+                                """
+                                INSERT OR IGNORE INTO feedback_submissions (
+                                    feedback_id, user_id, email, full_name, organization,
+                                    category, rating, comments, target_complex, client_ip, timestamp
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                """,
+                                (
+                                    item["feedback_id"],
+                                    item.get("user_id", ""),
+                                    item.get("email", ""),
+                                    item.get("full_name", "Researcher"),
+                                    item.get("organization", "Independent"),
+                                    item.get("category", "General"),
+                                    int(item.get("rating", 5)),
+                                    item.get("comments", ""),
+                                    item.get("target_complex", "General"),
+                                    item.get("client_ip", "Unknown"),
+                                    int(item.get("timestamp", int(time.time()))),
+                                ),
+                            )
+                        conn.execute("COMMIT")
+                except Exception as exc:
+                    with contextlib.suppress(sqlite3.Error):
+                        conn.execute("ROLLBACK")
+                    logger.warning("Legacy feedback JSON migration skipped: %s", exc)
 
     def _init_default_evaluator(self) -> None:
-        """Provision the default 1-click evaluator account if not already present."""
+        """Provision the default 1-click evaluator account using env or ephemeral secret."""
         evaluator_email = "evaluator@bionemo.org"
         canon = canonicalize_email(evaluator_email)
-        with self._lock:
-            conn = self._connect()
+        demo_pw = os.environ.get("DEMO_EVALUATOR_PASSWORD", "").strip() or secrets.token_urlsafe(24)
+        self._demo_evaluator_password = demo_pw
+
+        with self._lock, self._db_conn() as conn:
+            row = conn.execute(
+                "SELECT user_id, salt, password_hash, hash_algo FROM users WHERE canonical_email = ? OR email = ?",
+                (canon, evaluator_email),
+            ).fetchone()
+            if row is not None:
+                if not self._verify_password_hash(
+                    demo_pw, row["salt"], row["password_hash"], row["hash_algo"]
+                ):
+                    new_salt = secrets.token_hex(PASSWORD_SALT_BYTES)
+                    new_hash = self._hash_password(demo_pw, new_salt)
+                    try:
+                        conn.execute("BEGIN IMMEDIATE")
+                        conn.execute(
+                            "UPDATE users SET salt = ?, password_hash = ?, hash_algo = 'scrypt' WHERE user_id = ?",
+                            (new_salt, new_hash, row["user_id"]),
+                        )
+                        conn.execute("COMMIT")
+                    except Exception:
+                        with contextlib.suppress(sqlite3.Error):
+                            conn.execute("ROLLBACK")
+                        raise
+                return
+
+            salt = secrets.token_hex(PASSWORD_SALT_BYTES)
+            pwd_hash = self._hash_password(demo_pw, salt)
+            now = int(time.time())
             try:
-                row = conn.execute(
-                    "SELECT user_id FROM users WHERE canonical_email = ? OR email = ?",
-                    (canon, evaluator_email),
-                ).fetchone()
-                if row is not None:
-                    return
-                salt = secrets.token_hex(PASSWORD_SALT_BYTES)
-                pwd_hash = self._hash_password("DemoResearcher2026!", salt)
-                now = int(time.time())
                 conn.execute("BEGIN IMMEDIATE")
                 conn.execute(
                     """
@@ -546,8 +609,17 @@ class AuthManager:
                 with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
                 raise
-            finally:
-                conn.close()
+
+    def authenticate_demo_evaluator(
+        self, client_ip: str | None = None
+    ) -> tuple[bool, dict[str, Any], str]:
+        """Authenticate the shared demo evaluator account using the configured instance secret."""
+        ok, data, msg = self.authenticate_user(
+            "evaluator@bionemo.org",
+            self._demo_evaluator_password,
+            client_ip=client_ip,
+        )
+        return ok, (data or {}), msg
 
     # ─────────────────────────────────────────────────────────────
     # Cryptographic Password & Token Helpers
@@ -597,10 +669,11 @@ class AuthManager:
     def _create_token(
         self, user_id: str, token_version: int = 1, max_age_seconds: int = 86400 * 30
     ) -> str:
-        """Create signed bearer token binding user_id, expiry, and token_version."""
+        """Create signed bearer token binding user_id, expiry, token_version, and unique JTI."""
         created = int(time.time())
         expires = created + max_age_seconds
-        payload_raw = f"{user_id}:{created}:{expires}:{token_version}"
+        jti = secrets.token_hex(8)
+        payload_raw = f"{user_id}:{created}:{expires}:{token_version}:{jti}"
         payload_b64 = base64.urlsafe_b64encode(payload_raw.encode("utf-8")).decode("ascii")
         sig = hmac.new(
             self._secret, payload_b64.encode("ascii"), hashlib.sha256
@@ -609,20 +682,16 @@ class AuthManager:
 
     def create_token(self, user_id: str, max_age_seconds: int = 86400 * 30) -> str:
         """Create a signed session token stamped with the user's current token_version."""
-        with self._lock:
-            conn = self._connect()
-            try:
-                row = conn.execute(
-                    "SELECT token_version FROM users WHERE user_id = ? AND is_active = 1",
-                    (user_id,),
-                ).fetchone()
-                version = int(row["token_version"]) if row else 1
-            finally:
-                conn.close()
+        with self._lock, self._db_conn() as conn:
+            row = conn.execute(
+                "SELECT token_version FROM users WHERE user_id = ? AND is_active = 1",
+                (user_id,),
+            ).fetchone()
+            version = int(row["token_version"]) if row else 1
         return self._create_token(user_id, token_version=version, max_age_seconds=max_age_seconds)
 
     def revoke_token(self, token: str | None) -> bool:
-        """Revoke an active token by recording its signature and incrementing token_version."""
+        """Revoke an active, unexpired token at token granularity without invalidating sibling sessions."""
         if not token or not isinstance(token, str) or "." not in token:
             return False
         parts = token.strip().split(".")
@@ -635,45 +704,56 @@ class AuthManager:
         if not hmac.compare_digest(sig, expected_sig):
             return False
 
-        user_id: str | None = None
-        expires = int(time.time()) + 86400 * 30
         try:
             payload_raw = base64.urlsafe_b64decode(payload_b64.encode("ascii")).decode("utf-8")
             segments = payload_raw.split(":")
+            if len(segments) not in (4, 5):
+                return False
             user_id = segments[0]
-            if len(segments) >= 3:
-                expires = int(segments[2])
-        except Exception:
-            pass
+            expires = int(segments[2])
+            token_ver = int(segments[3])
+        except (ValueError, TypeError, UnicodeDecodeError, binascii.Error):
+            return False
 
-        with self._lock:
-            conn = self._connect()
+        now = int(time.time())
+        if expires <= now or not user_id:
+            return False
+
+        with self._lock, self._db_conn() as conn:
             try:
-                now = int(time.time())
                 conn.execute("BEGIN IMMEDIATE")
                 conn.execute("DELETE FROM revoked_tokens WHERE expires_at <= ?", (now,))
+                existing_rev = conn.execute(
+                    "SELECT 1 FROM revoked_tokens WHERE sig = ?", (sig,)
+                ).fetchone()
+                if existing_rev is not None:
+                    conn.execute("ROLLBACK")
+                    return False
+                user_row = conn.execute(
+                    "SELECT token_version, is_active FROM users WHERE user_id = ?",
+                    (user_id,),
+                ).fetchone()
+                if (
+                    user_row is None
+                    or int(user_row["is_active"]) != 1
+                    or int(user_row["token_version"]) != token_ver
+                ):
+                    conn.execute("ROLLBACK")
+                    return False
                 conn.execute(
                     "INSERT OR REPLACE INTO revoked_tokens (sig, expires_at) VALUES (?, ?)",
                     (sig, expires),
                 )
-                if user_id:
-                    conn.execute(
-                        "UPDATE users SET token_version = token_version + 1 WHERE user_id = ?",
-                        (user_id,),
-                    )
                 conn.execute("COMMIT")
             except Exception:
                 with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
                 raise
-            finally:
-                conn.close()
         return True
 
     def revoke_user_sessions(self, user_id: str) -> int:
         """Increment token_version for user_id so all existing tokens fail immediately."""
-        with self._lock:
-            conn = self._connect()
+        with self._lock, self._db_conn() as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 conn.execute(
@@ -689,17 +769,16 @@ class AuthManager:
                 with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
                 raise
-            finally:
-                conn.close()
 
     def change_password(self, user_id: str, new_password: str) -> bool:
         """Update password using scrypt and increment token_version to revoke old sessions."""
-        if not new_password or len(new_password) < 6:
+        if not new_password or not isinstance(new_password, str) or len(new_password) < 8:
+            return False
+        if not any(ch.isalpha() for ch in new_password) or not any(ch.isdigit() for ch in new_password):
             return False
         salt = secrets.token_hex(PASSWORD_SALT_BYTES)
         pwd_hash = self._hash_password(new_password, salt)
-        with self._lock:
-            conn = self._connect()
+        with self._lock, self._db_conn() as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 cur = conn.execute(
@@ -717,14 +796,11 @@ class AuthManager:
                 with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
                 raise
-            finally:
-                conn.close()
 
     def update_role(self, user_id: str, new_role: str) -> bool:
         """Update user role and increment token_version so prior claims expire immediately."""
         clean_role = (new_role or "researcher").strip().lower()
-        with self._lock:
-            conn = self._connect()
+        with self._lock, self._db_conn() as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 cur = conn.execute(
@@ -741,8 +817,6 @@ class AuthManager:
                 with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
                 raise
-            finally:
-                conn.close()
 
     def verify_token(self, token: str | None) -> str | None:
         """Verify HMAC signature, revocation list, expiration, and per-user token_version."""
@@ -761,35 +835,31 @@ class AuthManager:
         try:
             payload_raw = base64.urlsafe_b64decode(payload_b64.encode("ascii")).decode("utf-8")
             segments = payload_raw.split(":")
-            if len(segments) != 4:
+            if len(segments) not in (4, 5):
                 return None
-            user_id, _, expires_str, ver_str = segments
+            user_id, _, expires_str, ver_str = segments[:4]
             expires = int(expires_str)
             token_ver = int(ver_str)
             if time.time() > expires:
                 return None
-        except Exception:
+        except (ValueError, TypeError, UnicodeDecodeError, binascii.Error):
             return None
 
-        with self._lock:
-            conn = self._connect()
-            try:
-                revoked = conn.execute(
-                    "SELECT 1 FROM revoked_tokens WHERE sig = ?", (sig,)
-                ).fetchone()
-                if revoked is not None:
-                    return None
-                row = conn.execute(
-                    "SELECT token_version, is_active FROM users WHERE user_id = ?",
-                    (user_id,),
-                ).fetchone()
-                if row is None or int(row["is_active"]) != 1:
-                    return None
-                if int(row["token_version"]) != token_ver:
-                    return None
-                return user_id
-            finally:
-                conn.close()
+        with self._lock, self._db_conn() as conn:
+            revoked = conn.execute(
+                "SELECT 1 FROM revoked_tokens WHERE sig = ?", (sig,)
+            ).fetchone()
+            if revoked is not None:
+                return None
+            row = conn.execute(
+                "SELECT token_version, is_active FROM users WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+            if row is None or int(row["is_active"]) != 1:
+                return None
+            if int(row["token_version"]) != token_ver:
+                return None
+            return user_id
 
     # ─────────────────────────────────────────────────────────────
     # Synchronized 3:00 PM IST (09:30 UTC) Cycle Calculation
@@ -855,11 +925,10 @@ class AuthManager:
         salt = secrets.token_hex(PASSWORD_SALT_BYTES)
         pwd_hash = self._hash_password(password, salt)
         now = int(time.time())
-        clean_name = full_name.strip() or "Researcher"
-        clean_org = organization.strip() or "Independent Academic"
+        clean_name = re.sub(r"[\x00-\x1f\x7f]", "", (full_name or "").strip())[:_MAX_FULL_NAME_LEN] or "Researcher"
+        clean_org = re.sub(r"[\x00-\x1f\x7f]", "", (organization or "").strip())[:_MAX_ORG_LEN] or "Independent Academic"
 
-        with self._lock:
-            conn = self._connect()
+        with self._lock, self._db_conn() as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 existing = conn.execute(
@@ -903,8 +972,6 @@ class AuthManager:
                 with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
                 raise
-            finally:
-                conn.close()
 
         token = self._create_token(user_id, token_version=1)
         quota = self.get_user_quota(user_id)
@@ -928,31 +995,48 @@ class AuthManager:
             "Account created successfully.",
         )
 
+    def _evict_failed_logins_locked(self, now: int) -> None:
+        expired = [
+            k
+            for k, rec in self._failed_logins.items()
+            if now - rec.get("last_attempt", 0) >= _FAILED_LOGIN_TTL_SECONDS
+        ]
+        for k in expired:
+            self._failed_logins.pop(k, None)
+        while len(self._failed_logins) > _MAX_FAILED_LOGIN_ENTRIES:
+            oldest_key = min(
+                self._failed_logins,
+                key=lambda k: self._failed_logins[k].get("last_attempt", 0),
+            )
+            self._failed_logins.pop(oldest_key, None)
+
     def authenticate_user(
-        self, email: str, password: str
+        self,
+        email: str,
+        password: str,
+        client_ip: str | None = None,
     ) -> tuple[bool, dict[str, Any] | None, str]:
-        """Authenticate researcher credentials with constant-time checks and lockout defense."""
+        """Authenticate researcher credentials with scrypt executed outside locks and bounded IP+account throttling."""
         email_key = normalize_email(email)
         canon = canonicalize_email(email_key)
+        throttle_key = f"{canon}|{client_ip.strip()}" if client_ip and client_ip.strip() else canon
         now = int(time.time())
 
         with self._lock:
-            failure_record = self._failed_logins.get(canon)
+            self._evict_failed_logins_locked(now)
+            failure_record = self._failed_logins.get(throttle_key)
             if failure_record:
                 consecutive = failure_record.get("count", 0)
                 last_failed = failure_record.get("last_attempt", 0)
-                if consecutive >= 5:
-                    if now - last_failed < 300:
-                        retry_after = int(300 - (now - last_failed))
-                        return (
-                            False,
-                            None,
-                            f"Account temporarily locked due to too many failed login attempts. Retry in {retry_after}s.",
-                        )
-                    self._failed_logins.pop(canon, None)
+                if consecutive >= 5 and now - last_failed < _FAILED_LOGIN_TTL_SECONDS:
+                    retry_after = int(_FAILED_LOGIN_TTL_SECONDS - (now - last_failed))
+                    return (
+                        False,
+                        None,
+                        f"Account temporarily locked due to too many failed login attempts. Retry in {retry_after}s.",
+                    )
 
-            conn = self._connect()
-            try:
+            with self._db_conn() as conn:
                 user = conn.execute(
                     """
                     SELECT user_id, email, canonical_email, full_name, organization,
@@ -961,26 +1045,28 @@ class AuthManager:
                     """,
                     (email_key, canon),
                 ).fetchone()
-            finally:
-                conn.close()
 
-            if user is None or int(user["is_active"]) != 1:
-                # Equalize scrypt work against user enumeration timing side-channels
-                self._verify_password_hash(password, "00" * PASSWORD_SALT_BYTES, "00" * SCRYPT_DKLEN, "scrypt")
-                self._record_failed_login(canon, now)
-                return False, None, "Invalid email or password."
+        # Run memory-hard scrypt verification OUTSIDE self._lock so concurrent requests do not stall.
+        if user is None or int(user["is_active"]) != 1:
+            self._verify_password_hash(
+                password, "00" * PASSWORD_SALT_BYTES, "00" * SCRYPT_DKLEN, "scrypt"
+            )
+            with self._lock:
+                self._record_failed_login(throttle_key, now)
+            return False, None, "Invalid email or password."
 
-            if not self._verify_password_hash(
-                password, user["salt"], user["password_hash"], user["hash_algo"]
-            ):
-                self._record_failed_login(canon, now)
-                return False, None, "Invalid email or password."
+        if not self._verify_password_hash(
+            password, user["salt"], user["password_hash"], user["hash_algo"]
+        ):
+            with self._lock:
+                self._record_failed_login(throttle_key, now)
+            return False, None, "Invalid email or password."
 
-            # Transparently upgrade legacy PBKDF2 hash to scrypt on login
-            if user["hash_algo"] != "scrypt":
-                new_salt = secrets.token_hex(PASSWORD_SALT_BYTES)
-                new_hash = self._hash_password(password, new_salt)
-                conn = self._connect()
+        # Transparently upgrade legacy PBKDF2 hash to scrypt outside lock, then update DB atomically.
+        if user["hash_algo"] != "scrypt":
+            new_salt = secrets.token_hex(PASSWORD_SALT_BYTES)
+            new_hash = self._hash_password(password, new_salt)
+            with self._lock, self._db_conn() as conn:
                 try:
                     conn.execute("BEGIN IMMEDIATE")
                     conn.execute(
@@ -988,10 +1074,13 @@ class AuthManager:
                         (new_salt, new_hash, user["user_id"]),
                     )
                     conn.execute("COMMIT")
-                finally:
-                    conn.close()
+                except Exception:
+                    with contextlib.suppress(sqlite3.Error):
+                        conn.execute("ROLLBACK")
+                    raise
 
-            self._failed_logins.pop(canon, None)
+        with self._lock:
+            self._failed_logins.pop(throttle_key, None)
 
         token = self._create_token(
             user["user_id"], token_version=int(user["token_version"])
@@ -1016,26 +1105,23 @@ class AuthManager:
             "Authentication successful.",
         )
 
-    def _record_failed_login(self, canonical_key: str, now: int) -> None:
-        """Record a failed login attempt for account lockout tracking."""
-        rec = self._failed_logins.setdefault(canonical_key, {"count": 0, "last_attempt": now})
+    def _record_failed_login(self, throttle_key: str, now: int) -> None:
+        """Record a failed login attempt for bounded lockout tracking."""
+        self._evict_failed_logins_locked(now)
+        rec = self._failed_logins.setdefault(throttle_key, {"count": 0, "last_attempt": now})
         rec["count"] += 1
         rec["last_attempt"] = now
 
     def get_user_profile(self, user_id: str) -> dict[str, Any] | None:
         """Retrieve user profile by user_id."""
-        with self._lock:
-            conn = self._connect()
-            try:
-                user = conn.execute(
-                    """
-                    SELECT user_id, email, full_name, organization, role, tier, created_at
-                    FROM users WHERE user_id = ? AND is_active = 1
-                    """,
-                    (user_id,),
-                ).fetchone()
-            finally:
-                conn.close()
+        with self._lock, self._db_conn() as conn:
+            user = conn.execute(
+                """
+                SELECT user_id, email, full_name, organization, role, tier, created_at
+                FROM users WHERE user_id = ? AND is_active = 1
+                """,
+                (user_id,),
+            ).fetchone()
         if user is None:
             return None
         return {
@@ -1081,17 +1167,13 @@ class AuthManager:
         """Return remaining runs and countdown to 3:00 PM IST for given user."""
         cycle_info = self.get_cycle_info(timestamp)
         cycle_key = cycle_info["cycle_key"]
-        with self._lock:
-            conn = self._connect()
-            try:
-                canon_key = self._canonical_quota_key(conn, user_id)
-                row = conn.execute(
-                    "SELECT runs_used FROM quota_usage WHERE canonical_key = ? AND cycle_key = ?",
-                    (canon_key, cycle_key),
-                ).fetchone()
-                runs_used = int(row["runs_used"]) if row else 0
-            finally:
-                conn.close()
+        with self._lock, self._db_conn() as conn:
+            canon_key = self._canonical_quota_key(conn, user_id)
+            row = conn.execute(
+                "SELECT runs_used FROM quota_usage WHERE canonical_key = ? AND cycle_key = ?",
+                (canon_key, cycle_key),
+            ).fetchone()
+            runs_used = int(row["runs_used"]) if row else 0
         return self._build_quota_dict(runs_used, cycle_info)
 
     def consume_run(
@@ -1106,8 +1188,7 @@ class AuthManager:
         reservation_id = f"res-{secrets.token_hex(12)}"
         now = int(time.time())
 
-        with self._lock:
-            conn = self._connect()
+        with self._lock, self._db_conn() as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 canon_key = self._canonical_quota_key(conn, user_id)
@@ -1158,8 +1239,6 @@ class AuthManager:
                 with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
                 raise
-            finally:
-                conn.close()
 
     def refund_run(self, reservation_id: str | None) -> bool:
         """
@@ -1168,8 +1247,7 @@ class AuthManager:
         """
         if not reservation_id:
             return False
-        with self._lock:
-            conn = self._connect()
+        with self._lock, self._db_conn() as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 row = conn.execute(
@@ -1198,15 +1276,12 @@ class AuthManager:
                 with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
                 raise
-            finally:
-                conn.close()
 
     def commit_run(self, reservation_id: str | None) -> bool:
         """Finalize a reserved run after upstream completion (idempotent)."""
         if not reservation_id:
             return False
-        with self._lock:
-            conn = self._connect()
+        with self._lock, self._db_conn() as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 cur = conn.execute(
@@ -1223,8 +1298,6 @@ class AuthManager:
                 with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
                 raise
-            finally:
-                conn.close()
 
     # ─────────────────────────────────────────────────────────────
     # Authenticated Researcher Feedback System
@@ -1248,7 +1321,12 @@ class AuthManager:
         if category_clean not in VALID_FEEDBACK_CATEGORIES:
             category_clean = "General"
 
-        rating_clean = max(1, min(5, int(rating))) if rating else 5
+        try:
+            rating_int = int(rating) if rating is not None else 5
+        except (TypeError, ValueError):
+            rating_int = 5
+        rating_clean = max(1, min(5, rating_int))
+
         comments_clean = (comments or "").strip()
         if not comments_clean:
             return False, {}, "Feedback comments cannot be empty."
@@ -1274,8 +1352,7 @@ class AuthManager:
             "client_ip": client_ip,
         }
 
-        with self._lock:
-            conn = self._connect()
+        with self._lock, self._db_conn() as conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 conn.execute(
@@ -1303,29 +1380,24 @@ class AuthManager:
             except Exception as exc:
                 with contextlib.suppress(sqlite3.Error):
                     conn.execute("ROLLBACK")
-                return False, {}, f"Failed to record feedback: {exc}"
-            finally:
-                conn.close()
+                logger.warning("Failed to record feedback: %s", SecretScrubber.scrub(str(exc)))
+                return False, {}, "Failed to record feedback due to a storage error."
 
         return True, entry, "Thank you! Your feedback has been recorded."
 
     def get_feedback_for_user(self, user_id: str) -> list[dict[str, Any]]:
         """Retrieve feedback history for a given researcher."""
-        with self._lock:
-            conn = self._connect()
-            try:
-                rows = conn.execute(
-                    """
-                    SELECT feedback_id, user_id, email, full_name, organization,
-                           category, rating, comments, target_complex, client_ip, timestamp
-                    FROM feedback_submissions
-                    WHERE user_id = ?
-                    ORDER BY timestamp DESC
-                    """,
-                    (user_id,),
-                ).fetchall()
-            finally:
-                conn.close()
+        with self._lock, self._db_conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT feedback_id, user_id, email, full_name, organization,
+                       category, rating, comments, target_complex, client_ip, timestamp
+                FROM feedback_submissions
+                WHERE user_id = ?
+                ORDER BY timestamp DESC
+                """,
+                (user_id,),
+            ).fetchall()
 
         return [
             {
@@ -1348,21 +1420,17 @@ class AuthManager:
     def get_all_feedback(self, limit: int = 100) -> list[dict[str, Any]]:
         """Retrieve recent feedback submissions across all researchers for owner review."""
         safe_limit = max(1, min(int(limit), 500))
-        with self._lock:
-            conn = self._connect()
-            try:
-                rows = conn.execute(
-                    """
-                    SELECT feedback_id, user_id, email, full_name, organization,
-                           category, rating, comments, target_complex, client_ip, timestamp
-                    FROM feedback_submissions
-                    ORDER BY timestamp DESC
-                    LIMIT ?
-                    """,
-                    (safe_limit,),
-                ).fetchall()
-            finally:
-                conn.close()
+        with self._lock, self._db_conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT feedback_id, user_id, email, full_name, organization,
+                       category, rating, comments, target_complex, client_ip, timestamp
+                FROM feedback_submissions
+                ORDER BY timestamp DESC
+                LIMIT ?
+                """,
+                (safe_limit,),
+            ).fetchall()
 
         return [
             {

@@ -15,11 +15,13 @@ Security Invariants:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import json
 import os
 import secrets
 import sys
+import tempfile
 from pathlib import Path
 
 # Add project root to sys.path so standalone invocation resolves src package
@@ -78,8 +80,8 @@ def provision_owner_credentials(
             print("\nAborted.")
             return 1
 
-    if not owner_id:
-        print("[ERROR] Owner Identifier cannot be empty.")
+    if not owner_id or len(owner_id) > 100:
+        print("[ERROR] Owner Identifier must be 1-100 characters.")
         return 1
 
     if not password:
@@ -96,6 +98,10 @@ def provision_owner_credentials(
         except (KeyboardInterrupt, EOFError):
             print("\nAborted.")
             return 1
+
+    if len(password) < 8:
+        print("[ERROR] Password must be at least 8 characters long.")
+        return 1
 
     # 3. Cryptographic derivation (stdlib scrypt + random signing key)
     print("\n[COMPUTING] Deriving scrypt hash (N=16384, r=8, p=1, dklen=64)...")
@@ -115,14 +121,17 @@ def provision_owner_credentials(
         "created_at": int(os.environ.get("SOURCE_DATE_EPOCH", "0")) or None,
     }
 
-    # 5. Atomic write and ACL application
-    temp_path = out_path.with_suffix(".tmp")
-    with open(temp_path, "w", encoding="utf-8") as f:
-        json.dump(record, f, indent=2)
-
-    if out_path.exists():
-        out_path.unlink()
-    temp_path.replace(out_path)
+    # 5. Atomic write (0o600 via mkstemp) and ACL application without pre-unlink race
+    fd, tmp_name = tempfile.mkstemp(prefix=".owner_auth_", dir=str(out_path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(record, f, indent=2)
+        os.replace(tmp_path, out_path)
+    except Exception:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
+        raise
 
     apply_strict_file_acls(out_path)
 
@@ -139,14 +148,31 @@ def provision_owner_credentials(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Provision machine-bound Owner Access Mode credentials.")
     parser.add_argument("--owner-id", help="Owner Identifier (non-interactive)")
-    parser.add_argument("--password", help="Owner Password (non-interactive)")
+    parser.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="Read Owner Password securely from standard input (recommended for automation)",
+    )
+    parser.add_argument(
+        "--password",
+        help="Deprecated: Owner Password via CLI argument (exposes secret in process list; prefer --password-stdin)",
+    )
     parser.add_argument("--path", help="Override output path (for testing)")
     args = parser.parse_args()
+
+    password = args.password
+    if args.password_stdin:
+        password = sys.stdin.readline().rstrip("\r\n")
+    elif args.password is not None:
+        print(
+            "[WARNING] --password exposes secrets in process listings; prefer --password-stdin or interactive prompt.",
+            file=sys.stderr,
+        )
 
     custom_path = Path(args.path).resolve() if args.path else None
     return provision_owner_credentials(
         owner_id=args.owner_id,
-        password=args.password,
+        password=password,
         target_path=custom_path,
     )
 

@@ -26,15 +26,28 @@ class ScaffoldEvaluatedRecord:
     score: float | None = None
 
 
+def _safe_finite_float(value: Any) -> float | None:
+    """Converts a non-boolean scalar to a finite float, or returns None."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if math.isfinite(parsed) else None
+
+
 def extract_murcko_scaffold(smiles: str) -> str:
     """Extracts Bemis-Murcko generic scaffold SMILES deterministically."""
+    if not isinstance(smiles, str) or not smiles.strip():
+        return "INVALID_SMILES"
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         return "INVALID_SMILES"
     try:
         scaf = MurckoScaffold.MurckoScaffoldSmiles(mol=mol)
         return scaf if scaf else "ACYCLIC"
-    except Exception:
+    except (ValueError, RuntimeError):
         return "ACYCLIC"
 
 
@@ -70,24 +83,37 @@ def bootstrap_cluster_ci(
     return round(low, 4), round(high, 4)
 
 
-def compute_ef10(records: list[ScaffoldEvaluatedRecord]) -> float | None:
+def compute_ef10(
+    records: list[ScaffoldEvaluatedRecord],
+    lower_is_better: bool = False,
+) -> float | None:
     """
     Computes Top-10% Enrichment Factor (EF10%) strictly requiring explicit numeric scores.
     Returns None when any record lacks a finite numeric score or baseline actives == 0.
+    Set lower_is_better=True for energetic/affinity scores (e.g., kcal/mol where more negative is better).
     """
     if not records:
         return None
-    if any(r.score is None or not math.isfinite(float(r.score)) for r in records):
-        return None
 
-    total = len(records)
-    total_actives = sum(1 for r in records if r.is_active)
+    scored_records: list[tuple[ScaffoldEvaluatedRecord, float]] = []
+    for r in records:
+        parsed = _safe_finite_float(r.score)
+        if parsed is None:
+            return None
+        scored_records.append((r, parsed))
+
+    total = len(scored_records)
+    total_actives = sum(1 for r, _ in scored_records if r.is_active)
     if total_actives == 0:
         return None
 
-    ranked = sorted(records, key=lambda r: float(r.score), reverse=True)  # type: ignore[arg-type]
+    ranked = sorted(
+        scored_records,
+        key=lambda item: item[1],
+        reverse=not lower_is_better,
+    )
     top_k = max(1, math.ceil(0.10 * total))
-    top_hits = sum(1 for r in ranked[:top_k] if r.is_active)
+    top_hits = sum(1 for r, _ in ranked[:top_k] if r.is_active)
 
     baseline_rate = total_actives / float(total)
     top_rate = top_hits / float(top_k)
@@ -99,6 +125,7 @@ def evaluate_benchmark_suite(
     records: list[ScaffoldEvaluatedRecord],
     seed: int = 42,
     n_boot: int = 1000,
+    lower_is_better: bool = False,
 ) -> dict[str, Any]:
     """Computes scaffold-stratified RMSD <= 2.0A pass rate, cluster bootstrap CI95, and EF10%."""
     if not records:
@@ -118,8 +145,9 @@ def evaluate_benchmark_suite(
     for rec in records:
         scaf = extract_murcko_scaffold(rec.smiles)
         cluster_sizes[scaf] += 1
-        if rec.rmsd is not None and math.isfinite(float(rec.rmsd)):
-            flag = 1.0 if float(rec.rmsd) <= 2.0 else 0.0
+        rmsd_val = _safe_finite_float(rec.rmsd)
+        if rmsd_val is not None:
+            flag = 1.0 if rmsd_val <= 2.0 else 0.0
             clusters_map[scaf].append(flag)
             rmsd_flags_all.append(flag)
 
@@ -133,7 +161,7 @@ def evaluate_benchmark_suite(
             list(clusters_map.values()), seed=seed, n_boot=n_boot
         )
 
-    ef10 = compute_ef10(records)
+    ef10 = compute_ef10(records, lower_is_better=lower_is_better)
     return {
         "num_records": len(records),
         "num_scaffold_clusters": len(cluster_sizes),

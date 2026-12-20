@@ -2,7 +2,7 @@
  * Dossier, PDF, Opentrons OT-2, and Chemical Scaffold Export Handlers.
  */
 
-import { state, probeBackendHealth } from './state.js';
+import { state, probeBackendHealth, TARGETS } from './state.js';
 import { showToast } from './ui-controls.js';
 import { escapeHtml } from './api.js';
 import { copyToClipboard, downloadBlob, toCsvCell, buildExportFilename } from '../shared/dom-utils.js';
@@ -10,8 +10,31 @@ import { openRobotModal, openResistanceModal, closeResistanceModal } from './mod
 
 const LEGAL_NOTICE_TEXT =
   'NVIDIA Trademark & Non-Affiliation Notice: NVIDIA, BioNeMo, NIM, TensorRT, and Hopper are trademarks ' +
-  'and/or registered trademarks of NVIDIA Corporation. This open-source benchmark suite (AGPL-3.0-only) ' +
-  'is independently developed by Aarav Jorwal (@Jorwalzzz) and is not sponsored, endorsed, or affiliated with NVIDIA Corporation.';
+  'and/or registered trademarks of NVIDIA Corporation in the United States and other jurisdictions. ' +
+  'This open-source benchmark suite, web interface, and research evaluation are independently developed ' +
+  'by Aarav Jorwal (@Jorwalzzz, https://github.com/Jorwalzzz/jorwal-labs) under AGPL-3.0-only and are ' +
+  'not sponsored, endorsed, certified, or affiliated with NVIDIA Corporation.';
+
+export function toPythonLiteral(value) {
+  if (value === null || value === undefined) return 'None';
+  if (typeof value === 'boolean') return value ? 'True' : 'False';
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : 'None';
+  if (typeof value === 'string') {
+    return JSON.stringify(value)
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => toPythonLiteral(item)).join(', ')}]`;
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => `${toPythonLiteral(String(k))}: ${toPythonLiteral(v)}`);
+    return `{${entries.join(', ')}}`;
+  }
+  return toPythonLiteral(String(value));
+}
 
 function finiteOrNull(val) {
   if (typeof val !== 'number') return val ?? null;
@@ -50,7 +73,7 @@ export function buildExportContext() {
       ? runResult.provenance
       : (runResult?.provenance?.overall_mode || '')
   ).toUpperCase();
-  const isLive = rawProv === 'LIVE' || rawProv === 'MEASURED' || rawProv === 'LIVE_NIM';
+  const isLive = rawProv === 'LIVE' || rawProv === 'MEASURED' || rawProv === 'LIVE_NIM' || rawProv === 'LIVE_NVIDIA_NIM';
   const provenance = isLive ? 'Measured / Live Backend' : 'Illustrative / Static Demo';
 
   let bestAff = null;
@@ -176,7 +199,7 @@ export async function downloadInstaller(type) {
     downloadBlob(content, file, 'application/octet-stream');
     showToast(`Downloaded ${file}.`);
   } else {
-    const fallbackUrl = `https://raw.githubusercontent.com/Jorwalzzz/bionemo-nim-benchmark/main/scripts/installers/${file}`;
+    const fallbackUrl = `https://raw.githubusercontent.com/Jorwalzzz/jorwal-labs/main/scripts/installers/${file}`;
     window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
     showToast(`Opening ${file} in new tab...`);
   }
@@ -542,19 +565,14 @@ export function generateStaticHtmlDossier(ctx) {
 }
 
 export async function generateINDPdf() {
-  showToast('Compiling Pre-Clinical Candidate Summary Dossier...');
-
   const ctx = buildExportContext();
-  const lead = ctx.selectedLead || {
-    id: 'LEAD-001',
-    affinity: -9.4,
-    smiles: 'O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5',
-    mw: 482.3,
-    logp: 3.1,
-    qed: 0.78,
-    sascore: 2.7,
-    verdict: 'PASS'
-  };
+  const lead = ctx.selectedLead || (ctx.leads && ctx.leads[0]) || null;
+  if (!lead) {
+    showToast('Run discovery first to select a candidate before compiling a dossier.');
+    return;
+  }
+
+  showToast('Compiling Pre-Clinical Candidate Summary Dossier...');
 
   const payload = {
     dossier: {
@@ -566,10 +584,10 @@ export async function generateINDPdf() {
       provenance: ctx.provenance,
       kpis: ctx.kpis,
       nominated_lead: lead.id,
-      binding_affinity: lead.affinity,
+      binding_affinity: finiteOrNull(lead.affinity),
       residue_count: ctx.target_metadata.residue_count,
-      screened: ctx.kpis.screened_count || 10,
-      pareto_count: ctx.kpis.pareto_count || 1,
+      screened: ctx.kpis.screened_count || ctx.leads.length,
+      pareto_count: ctx.kpis.pareto_count || 0,
       leads: ctx.leads.length > 0 ? ctx.leads : [lead],
       pose_validation: lead.pose_validation || null,
       interaction_contacts: lead.interaction_contacts || [],
@@ -583,6 +601,7 @@ export async function generateINDPdf() {
     if (!backendUp) throw new Error('Static/offline mode: generate printable HTML dossier');
     const res = await fetch('./api/dossier/pdf', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' },
       body: JSON.stringify(payload)
     });
@@ -602,13 +621,45 @@ export async function generateINDPdf() {
 
 export const downloadIndPdf = generateINDPdf;
 
+function reactionBlockWell(index1Based) {
+  const rows = 'ABCD';
+  const zeroIdx = Math.max(0, Number(index1Based || 1) - 1) % 24;
+  const row = rows[Math.floor(zeroIdx / 6)];
+  const col = (zeroIdx % 6) + 1;
+  return `${row}${col}`;
+}
+
+function collectionPlateWell(index1Based) {
+  const rows = 'ABCDEFGH';
+  const zeroIdx = Math.max(0, Number(index1Based || 1) - 1) % 96;
+  const row = rows[Math.floor(zeroIdx / 12)];
+  const col = (zeroIdx % 12) + 1;
+  return `${row}${col}`;
+}
+
+const SENSITIVE_SOLVENTS = ['DMSO', 'DMF', 'DCM', 'CH2CL2', 'DICHLOROMETHANE', 'TOLUENE', 'DIOXANE'];
+
+function detectSensitiveSolvents(reagents, reactionType) {
+  const joined = `${String(reactionType || '')} ${(reagents || []).join(' ')}`.toUpperCase();
+  return SENSITIVE_SOLVENTS.filter((s) => joined.includes(s));
+}
+
 export function buildStaticOt2Script(ctx) {
   const lead = ctx.selectedLead || { id: 'LEAD-001', smiles: 'CC(=O)N1CCNCC1' };
   const steps = Array.isArray(ctx.retrosynthesis?.steps) && ctx.retrosynthesis.steps.length > 0
     ? ctx.retrosynthesis.steps
     : [{ step: 1, reaction_type: 'Stock Plate Setup', reagents: ['DMSO', 'Buffer'], yield_pct: 80, difficulty: 'Heuristic' }];
 
-  const specLiteral = JSON.stringify({
+  const safeProvenanceDoc = String(ctx.provenance || 'Illustrative').replace(/"""/g, "'''");
+
+  const metadataLiteral = toPythonLiteral({
+    protocolName: `BioNeMo Plate Setup: ${lead.id}`,
+    author: 'Aarav Jorwal (@Jorwalzzz)',
+    description: `Liquid-handling plate setup for ${lead.id} (${ctx.pdbId})`,
+    apiLevel: '2.15'
+  });
+
+  const specLiteral = toPythonLiteral({
     run_id: ctx.run_id,
     target: ctx.target,
     pdb_id: ctx.pdbId,
@@ -618,31 +669,54 @@ export function buildStaticOt2Script(ctx) {
     feasibility: ctx.retrosynthesis?.feasibility || 'Heuristic BRICS / Literature Precedent'
   });
 
-  const stepsLiteral = JSON.stringify(
-    steps.map((s, idx) => ({
-      step_number: Number(s.step || idx + 1),
-      reaction_type: String(s.reaction_type || 'Step'),
-      reagents: Array.isArray(s.reagents) ? s.reagents.map(String) : ['Standard'],
-      dest_well: `A${Math.min(24, idx + 1)}`
-    }))
-  );
+  let reactantCursor = 0;
+  let reagentCursor = 0;
+  const parsedSteps = steps.map((s, idx) => {
+    const stepNum = Number(s.step || idx + 1);
+    const rxnType = String(s.reaction_type || 'Step');
+    const rawReactants = Array.isArray(s.reactants) && s.reactants.length > 0 ? s.reactants : ['Reactant'];
+    const rawReagents = Array.isArray(s.reagents) && s.reagents.length > 0 ? s.reagents.map(String) : ['Standard'];
+    const nReactants = Math.max(1, Math.min(rawReactants.length, 4));
+    const nReagents = Math.max(1, Math.min(rawReagents.length, 4));
+    const reactantWells = Array.from({ length: nReactants }, (_, i) => `A${((reactantCursor + i) % 6) + 1}`);
+    reactantCursor += nReactants;
+    const reagentWells = Array.from({ length: nReagents }, (_, i) => `A${7 + ((reagentCursor + i) % 6)}`);
+    reagentCursor += nReagents;
+
+    const reactantVolUl = Math.min(100, Math.max(20, Math.floor(120 / nReactants)));
+    const reagentVolUl = Math.min(60, Math.max(15, Math.floor((200 - nReactants * reactantVolUl) / nReagents)));
+    const totalVolUl = Math.min(200, nReactants * reactantVolUl + nReagents * reagentVolUl);
+    const sensitiveSolvents = detectSensitiveSolvents(rawReagents, rxnType);
+
+    return {
+      step_number: stepNum,
+      reaction_type: rxnType,
+      reagents: rawReagents,
+      dest_well: reactionBlockWell(idx + 1),
+      collection_well: collectionPlateWell(idx + 1),
+      reactant_wells: reactantWells,
+      reagent_wells: reagentWells,
+      reactant_vol_ul: reactantVolUl,
+      reagent_vol_ul: reagentVolUl,
+      total_vol_ul: totalVolUl,
+      throttle_flow: sensitiveSolvents.length > 0,
+      sensitive_solvents: sensitiveSolvents
+    };
+  });
+
+  const stepsLiteral = toPythonLiteral(parsedSteps);
 
   return [
     `"""`,
     `Liquid-Handling Plate Setup Only -- Dry-Run Simulation Required`,
     `Dry-run via opentrons_simulate and manual labware/volume verification required`,
     `before hardware execution. Thermal, inert-atmosphere, and purification steps`,
-    `are performed off-deck. (${ctx.provenance})`,
+    `are performed off-deck. (${safeProvenanceDoc})`,
     `"""`,
     ``,
     `from opentrons import protocol_api`,
     ``,
-    `metadata = {`,
-    `    "protocolName": ${JSON.stringify(`BioNeMo Plate Setup: ${lead.id}`)},`,
-    `    "author": "Aarav Jorwal (@Jorwalzzz)",`,
-    `    "description": ${JSON.stringify(`Plate setup for ${lead.id} (${ctx.pdbId})`)},`,
-    `    "apiLevel": "2.15"`,
-    `}`,
+    `metadata = ${metadataLiteral}`,
     ``,
     `CAMPAIGN_SPEC = ${specLiteral}`,
     `SYNTHESIS_STEPS = ${stepsLiteral}`,
@@ -652,18 +726,41 @@ export function buildStaticOt2Script(ctx) {
     `    reagents = protocol.load_labware("nest_12_reservoir_15ml", 2)`,
     `    temp_mod = protocol.load_module("temperature module gen2", 3)`,
     `    rxn_block = temp_mod.load_labware("opentrons_24_aluminumblock_nest_1.5ml_snapcap")`,
+    `    collection_plate = protocol.load_labware("nest_96_wellplate_200ul_flat", 4)`,
+    `    tips_1000 = protocol.load_labware("opentrons_96_tiprack_1000ul", 5)`,
     `    p300 = protocol.load_instrument("p300_single_gen2", "left", tip_racks=[tips_300])`,
+    `    p1000 = protocol.load_instrument("p1000_single_gen2", "right", tip_racks=[tips_1000])`,
     `    temp_mod.set_temperature(celsius=25)`,
     `    for step in SYNTHESIS_STEPS:`,
     `        dest = rxn_block[step["dest_well"]]`,
+    `        collection_well = collection_plate[step["collection_well"]]`,
     `        protocol.comment(f"Step {step['step_number']}: {step['reaction_type']}")`,
-    `        for r_idx, _reagent in enumerate(step["reagents"], start=1):`,
-    `            well = f"A{min(12, r_idx)}"`,
+    `        if step.get("throttle_flow"):`,
+    `            p300.flow_rate.aspirate = 45`,
+    `            p300.flow_rate.dispense = 45`,
+    `            protocol.comment("NOTE: Sensitive/viscous solvent (" + ", ".join(step.get("sensitive_solvents", [])) + ") -- DMSO/solvent flow throttled; verify polypropylene labware.")`,
+    `        else:`,
+    `            p300.flow_rate.aspirate = 92.86`,
+    `            p300.flow_rate.dispense = 92.86`,
+    `        reactant_vol = min(step["reactant_vol_ul"], 200)`,
+    `        reagent_vol = min(step["reagent_vol_ul"], 200)`,
+    `        for well in step["reactant_wells"]:`,
     `            p300.pick_up_tip()`,
-    `            p300.aspirate(50, reagents[well])`,
-    `            p300.dispense(50, dest)`,
-    `            p300.mix(3, 40, dest)`,
+    `            p300.aspirate(reactant_vol, reagents[well])`,
+    `            p300.dispense(reactant_vol, dest)`,
+    `            p300.mix(3, min(80, max(20, reactant_vol // 2)), dest)`,
     `            p300.drop_tip()`,
+    `        for well in step["reagent_wells"]:`,
+    `            p300.pick_up_tip()`,
+    `            p300.aspirate(reagent_vol, reagents[well])`,
+    `            p300.dispense(reagent_vol, dest)`,
+    `            p300.mix(4, min(80, max(20, reagent_vol)), dest)`,
+    `            p300.drop_tip()`,
+    `        transfer_vol = min(step["total_vol_ul"], 200)`,
+    `        p1000.pick_up_tip()`,
+    `        p1000.aspirate(transfer_vol, dest)`,
+    `        p1000.dispense(transfer_vol, collection_well)`,
+    `        p1000.drop_tip()`,
     `    temp_mod.set_temperature(celsius=4)`,
     `    protocol.comment("Plate setup complete for " + CAMPAIGN_SPEC["candidate_id"])`,
     ``
@@ -683,6 +780,7 @@ export async function generateRobotProtocol() {
     if (!(await probeBackendHealth())) throw new Error('Static host: use client-side protocol');
     const res = await fetch('./api/robot/protocol', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' },
       body: JSON.stringify({
         lead_id: lead.id,
@@ -730,6 +828,7 @@ export async function generateLabCard() {
     if (!(await probeBackendHealth())) throw new Error('Static host: use client-side protocol');
     const res = await fetch('./api/robot/protocol', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' },
       body: JSON.stringify({ lead_id: lead.id, smiles: lead.smiles, retrosynthesis: ctx.retrosynthesis })
     });
@@ -764,8 +863,12 @@ export async function generateLabCard() {
 
 export function downloadCurrentOT2Py() {
   if (!state.currentOt2Code) return;
-  const leadId = (state.currentSelectedLead && state.currentSelectedLead.id) || 'LEAD-001';
-  downloadBlob(state.currentOt2Code, `ot2_synthesis_${leadId}.py`, 'text/x-python');
+  const rawLeadId = (state.currentSelectedLead && state.currentSelectedLead.id) || 'LEAD-001';
+  const safeLeadId = String(rawLeadId)
+    .replace(/[^A-Za-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48) || 'LEAD-001';
+  downloadBlob(state.currentOt2Code, `ot2_synthesis_${safeLeadId}.py`, 'text/x-python');
   showToast('ot2_synthesis protocol downloaded.');
 }
 
@@ -777,17 +880,19 @@ export async function copyOT2Code() {
 }
 
 export async function runResistanceStressTest() {
-  const lead = state.currentSelectedLead || (state.currentLeads && state.currentLeads[0]) || {
-    id: 'LEAD-001',
-    affinity: -9.2,
-    smiles: 'O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5'
-  };
   const currentTargetTab = state.currentTargetTab || 'presets';
   let target = document.getElementById('targetSelect')?.value || '7RPZ';
   if (currentTargetTab === 'esmfold') target = state.currentTargetSeq || 'ESMFold De Novo Target';
   else if (currentTargetTab === 'rcsb') target = (document.getElementById('customTargetInput')?.value || '').trim() || 'Target';
 
-  showToast('Running ESM-2 mutational scan & MolMIM counter-design...');
+  const targetInfo = TARGETS[target] || TARGETS[state.activeRunResult?.pdbId] || null;
+  const lead = state.currentSelectedLead || (state.currentLeads && state.currentLeads[0]) || {
+    id: targetInfo?.ligandName ? `${targetInfo.ligandName}-REF` : 'REF-001',
+    affinity: targetInfo?.affinity?.delta_g_kcal_mol ?? -9.2,
+    smiles: targetInfo?.referenceSmiles || 'CC(=O)Nc1ccc(O)cc1'
+  };
+
+  showToast('Running ESM-2 mutational scan & escape counter-design...');
   openResistanceModal();
 
   const statusBadge = document.getElementById('resStatusBadge');
@@ -800,6 +905,7 @@ export async function runResistanceStressTest() {
     if (!(await probeBackendHealth())) throw new Error('Static host: use illustrative resistance model');
     const res = await fetch('./api/resistance/evolve', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' },
       body: JSON.stringify({
         target: target,
@@ -819,13 +925,13 @@ export async function runResistanceStressTest() {
     if (hotspotsEl) hotspotsEl.textContent = (data.hotspot_residues || []).join(', ');
 
     const origEl = document.getElementById('resOrigAff');
-    if (origEl) origEl.textContent = `${data.original_affinity.toFixed(2)} kcal/mol`;
+    if (origEl) origEl.textContent = typeof data.original_affinity === 'number' ? `${data.original_affinity.toFixed(2)} kcal/mol` : '—';
     const mutEl = document.getElementById('resMutAff');
-    if (mutEl) mutEl.textContent = `${data.mutant_affinity.toFixed(2)} kcal/mol`;
+    if (mutEl) mutEl.textContent = typeof data.mutant_affinity === 'number' ? `${data.mutant_affinity.toFixed(2)} kcal/mol` : '—';
     const evolvedEl = document.getElementById('resEvolvedAff');
-    if (evolvedEl) evolvedEl.textContent = `${data.evolved_affinity.toFixed(2)} kcal/mol`;
+    if (evolvedEl) evolvedEl.textContent = typeof data.evolved_affinity === 'number' ? `${data.evolved_affinity.toFixed(2)} kcal/mol` : '—';
     const deltaEl = document.getElementById('resDeltaRecovery');
-    if (deltaEl) deltaEl.textContent = `+${data.delta_recovery.toFixed(2)} kcal/mol`;
+    if (deltaEl) deltaEl.textContent = typeof data.delta_recovery === 'number' ? `+${data.delta_recovery.toFixed(2)} kcal/mol` : '—';
 
     const mechEl = document.getElementById('resMechanismText');
     if (mechEl) mechEl.textContent = data.structural_mechanism || 'Bioisosteric latent transformation circumvents steric clash in binding pocket.';
@@ -834,21 +940,35 @@ export async function runResistanceStressTest() {
 
     if (statusBadge) {
       statusBadge.textContent = data.verdict || 'RESISTANCE BYPASSED';
-      statusBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40';
+      statusBadge.className = data.provenance === 'LIVE'
+        ? 'badge-measured text-[10px]'
+        : 'badge-illustrative text-[10px]';
     }
 
-    showToast('Resistance scan complete: Escape scaffold evolved via MolMIM.');
+    showToast('Resistance scan complete.');
   } catch (err) {
+    const activeTargetName = targetInfo?.name || state.activeRunResult?.target || document.getElementById('targetName')?.textContent || target;
+    const activeMutation = targetInfo?.mutation || targetInfo?.mutant || document.getElementById('targetMut')?.textContent || 'Pocket Resistance Variant';
+    const activeHotspots = (Array.isArray(targetInfo?.pocketResidues) && targetInfo.pocketResidues.length > 0)
+      ? targetInfo.pocketResidues.slice(0, 4)
+      : (Array.isArray(state.currentTargetPocketResidues) && state.currentTargetPocketResidues.length > 0
+        ? state.currentTargetPocketResidues.slice(0, 4)
+        : ['Pocket-Res1', 'Pocket-Res2']);
+    const origAff = typeof lead.affinity === 'number' && Number.isFinite(lead.affinity) ? lead.affinity : -9.2;
+    const mutAff = Number((origAff + 3.1).toFixed(2));
+    const evolvedAff = Number((origAff - 0.5).toFixed(2));
+    const deltaRec = Number(Math.max(0, mutAff - evolvedAff).toFixed(2));
+
     state.latestResistanceData = {
-      mutation_simulated: 'G12D → G12V (Steric Resistance — Illustrative Scripted Scenario)',
-      hotspot_residues: ['Asp12', 'Tyr96', 'Gln61', 'Lys16'],
-      original_affinity: lead.affinity || -9.2,
-      mutant_affinity: -5.8,
-      evolved_affinity: -9.9,
-      delta_recovery: 4.1,
-      structural_mechanism: '[Illustrative scripted scenario — not real resistance data] Simulated G12D→G12V substitution reduces switch-II electrostatic complementarity. MolMIM counter-design remodels terminal heterocycle to restore pocket fit.',
-      evolved_smiles: 'O=C(N1CCN(C2=NC=C(Cl)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5',
-      verdict: 'RESISTANCE BYPASSED'
+      mutation_simulated: `${activeTargetName} (${activeMutation} — Illustrative Scenario)`,
+      hotspot_residues: activeHotspots,
+      original_affinity: origAff,
+      mutant_affinity: mutAff,
+      evolved_affinity: evolvedAff,
+      delta_recovery: deltaRec,
+      structural_mechanism: `[Illustrative scripted scenario — not real resistance data] Simulated ${activeMutation} steric perturbation in ${activeTargetName} reduces pocket complementarity. Illustrative scaffold refinement models recovery across ${activeHotspots.join(', ')}.`,
+      evolved_smiles: lead.smiles || targetInfo?.referenceSmiles || '',
+      verdict: 'ILLUSTRATIVE SCENARIO'
     };
     const titleEl = document.getElementById('resMutationTitle');
     if (titleEl) titleEl.textContent = state.latestResistanceData.mutation_simulated;
@@ -868,9 +988,9 @@ export async function runResistanceStressTest() {
     if (smilesEl) smilesEl.textContent = state.latestResistanceData.evolved_smiles;
     if (statusBadge) {
       statusBadge.textContent = state.latestResistanceData.verdict;
-      statusBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40';
+      statusBadge.className = 'badge-illustrative text-[10px]';
     }
-    showToast('Calibrated resistance scan loaded (Static Ready).');
+    showToast('Illustrative resistance scenario loaded (Static Mode).');
   }
 }
 
@@ -879,14 +999,16 @@ export function adoptEvolvedScaffold() {
     showToast('No evolved scaffold available.');
     return;
   }
+  const input = document.getElementById('workbenchSmilesInput');
+  if (!input) {
+    showToast('Select a candidate lead first to mount the Chemical Workbench.');
+    return;
+  }
   const affBox = document.getElementById('redockAffinityDisplay');
   if (affBox) affBox.textContent = '';
-  const input = document.getElementById('workbenchSmilesInput');
-  if (input) {
-    input.value = state.latestResistanceData.evolved_smiles;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    showToast('Evolved scaffold injected into Chemical Workbench.');
-  }
+  input.value = state.latestResistanceData.evolved_smiles;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  showToast('Evolved scaffold injected into Chemical Workbench.');
   closeResistanceModal();
 }
 

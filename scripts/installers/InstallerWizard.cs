@@ -4,6 +4,8 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -23,6 +25,8 @@ namespace JorwalNimSetup
 
     public class InstallerForm : Form
     {
+        private const string ReleaseTag = "v2.3.0";
+        private const int DefaultPort = 8000;
         private TextBox txtFolder;
         private Button btnBrowse;
         private Button btnInstall;
@@ -194,16 +198,79 @@ namespace JorwalNimSetup
             }
         }
 
+        private static string ValidateAndNormalizeTargetDir(string rawDir)
+        {
+            if (string.IsNullOrWhiteSpace(rawDir))
+            {
+                throw new ArgumentException("Target installation folder cannot be empty.");
+            }
+            if (rawDir.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || rawDir.IndexOfAny(new[] { '"', '&', '|', '<', '>', '^', '%', '!' }) >= 0)
+            {
+                throw new ArgumentException("Target installation folder contains unsupported path characters.");
+            }
+            return Path.GetFullPath(rawDir.Trim());
+        }
+
+        private static string ComputeFileSha256(string filePath)
+        {
+            using (FileStream fs = File.OpenRead(filePath))
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(fs);
+                return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+            }
+        }
+
+        private static void VerifyArchiveSha256(string zipPath, WebClient wc)
+        {
+            string actual = ComputeFileSha256(zipPath);
+            string expected = Environment.GetEnvironmentVariable("BIONEMO_ARCHIVE_SHA256");
+            if (string.IsNullOrWhiteSpace(expected))
+            {
+                string shaUrl = "https://github.com/Jorwalzzz/jorwal-labs/releases/download/" + ReleaseTag + "/SHA256SUMS.txt";
+                string sumsContent = wc.DownloadString(shaUrl);
+                string ver = ReleaseTag.TrimStart('v');
+                foreach (string line in sumsContent.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    Match m = Regex.Match(line, @"^\s*([0-9a-fA-F]{64})\s+\*?(\S+)\s*$");
+                    if (m.Success)
+                    {
+                        string fileName = m.Groups[2].Value;
+                        if (fileName == "jorwal-labs-" + ReleaseTag + ".zip" ||
+                            fileName == "jorwal-labs-" + ver + ".zip" ||
+                            fileName == ReleaseTag + ".zip" ||
+                            fileName == "bionemo.zip")
+                        {
+                            expected = m.Groups[1].Value;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (string.IsNullOrWhiteSpace(expected))
+            {
+                throw new InvalidOperationException("Missing SHA-256 checksum entry in SHA256SUMS.txt for release " + ReleaseTag + ".");
+            }
+            if (!string.Equals(actual, expected.Trim().ToLowerInvariant(), StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("SHA-256 checksum mismatch for downloaded archive.");
+            }
+        }
+
         private void BtnInstall_Click(object sender, EventArgs e)
         {
             btnInstall.Enabled = false;
             btnBrowse.Enabled = false;
             txtFolder.Enabled = false;
 
-            string targetDir = txtFolder.Text.Trim();
-            if (string.IsNullOrEmpty(targetDir))
+            string targetDir;
+            try
             {
-                MessageBox.Show("Please specify a target installation folder.", "Invalid Folder", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                targetDir = ValidateAndNormalizeTargetDir(txtFolder.Text);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Invalid Folder", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 btnInstall.Enabled = true;
                 btnBrowse.Enabled = true;
                 txtFolder.Enabled = true;
@@ -231,35 +298,33 @@ namespace JorwalNimSetup
                 string parentServePy = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "serve_cockpit.py");
                 if (!File.Exists(servePy) && File.Exists(parentServePy))
                 {
-                    targetDir = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", ".."));
+                    targetDir = ValidateAndNormalizeTargetDir(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", ".."));
                     servePy = Path.Combine(targetDir, "serve_cockpit.py");
                     Log("[1/6] Detected local repository at: " + targetDir);
                 }
 
                 if (!File.Exists(servePy))
                 {
-                    SetStatus("Downloading JORWAL NIM source archive...", 25);
-                    Log("[2/6] Fetching repository archive...");
-                    string zipPath = Path.Combine(Path.GetTempPath(), "jorwal-nim.zip");
-                    string extractPath = Path.Combine(Path.GetTempPath(), "jorwal-nim-extract");
+                    SetStatus("Downloading JORWAL NIM release archive...", 25);
+                    Log("[2/6] Fetching pinned release archive (" + ReleaseTag + ")...");
+                    string zipPath = Path.Combine(Path.GetTempPath(), "jorwal-nim-" + ReleaseTag + ".zip");
+                    string extractPath = Path.Combine(Path.GetTempPath(), "jorwal-nim-extract-" + ReleaseTag);
 
                     using (WebClient wc = new WebClient())
                     {
-                        try
-                        {
-                            wc.DownloadFile("https://github.com/Jorwalzzz/jorwal-labs/archive/refs/heads/main.zip", zipPath);
-                        }
-                        catch
-                        {
-                            wc.DownloadFile("https://github.com/Jorwalzzz/bionemo-agentic-scientist/archive/refs/heads/main.zip", zipPath);
-                        }
+                        wc.DownloadFile("https://github.com/Jorwalzzz/jorwal-labs/archive/refs/tags/" + ReleaseTag + ".zip", zipPath);
+                        VerifyArchiveSha256(zipPath, wc);
                     }
 
                     if (Directory.Exists(extractPath)) Directory.Delete(extractPath, true);
                     ZipFile.ExtractToDirectory(zipPath, extractPath);
 
-                    string[] subDirs = Directory.GetDirectories(extractPath);
-                    string sourceDir = subDirs.Length > 0 ? subDirs[0] : extractPath;
+                    string[] subDirs = Directory.GetDirectories(extractPath, "jorwal-labs-*");
+                    if (subDirs.Length == 0)
+                    {
+                        throw new DirectoryNotFoundException("Expected jorwal-labs-* directory was not found inside release archive.");
+                    }
+                    string sourceDir = subDirs[0];
 
                     // Copy all files
                     CopyDirectory(sourceDir, targetDir);
@@ -267,7 +332,7 @@ namespace JorwalNimSetup
                     // Cleanup temp
                     if (File.Exists(zipPath)) File.Delete(zipPath);
                     if (Directory.Exists(extractPath)) Directory.Delete(extractPath, true);
-                    Log("[2/6] Files unpacked successfully.");
+                    Log("[2/6] Files unpacked and SHA-256 verified.");
                 }
                 else
                 {
@@ -279,7 +344,10 @@ namespace JorwalNimSetup
                 string envFile = Path.Combine(targetDir, ".env");
                 if (!File.Exists(envFile))
                 {
-                    File.WriteAllText(envFile, "USE_MOCK=true\nDISABLE_TRIAL_LIMIT=true\nNVIDIA_API_KEY=\n");
+                    File.WriteAllText(
+                        envFile,
+                        "HOST=127.0.0.1\nPORT=" + DefaultPort + "\nUSE_MOCK=true\nDISABLE_TRIAL_LIMIT=true\nNVIDIA_API_KEY=\n"
+                    );
                     Log("      Created .env with zero-cost Mock Mode enabled.");
                 }
 
@@ -291,10 +359,15 @@ namespace JorwalNimSetup
                 {
                     installBat = Path.Combine(targetDir, "scripts", "installers", "install.bat");
                 }
+                if (!File.Exists(installBat))
+                {
+                    throw new FileNotFoundException("Required installer script install.bat was not found.", installBat);
+                }
 
+                string safeInstallBat = Path.GetFullPath(installBat);
                 ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = installBat;
-                psi.Arguments = "--setup-wizard";
+                psi.FileName = "cmd.exe";
+                psi.Arguments = "/d /c \"\"" + safeInstallBat.Replace("\"", "\\\"") + "\" --setup-wizard\"";
                 psi.WorkingDirectory = targetDir;
                 psi.CreateNoWindow = true;
                 psi.UseShellExecute = false;
@@ -327,7 +400,7 @@ namespace JorwalNimSetup
                         using (StreamWriter writer = new StreamWriter(shortcutPath))
                         {
                             writer.WriteLine("[InternetShortcut]");
-                            writer.WriteLine("URL=http://localhost:8000");
+                            writer.WriteLine("URL=http://127.0.0.1:" + DefaultPort + "/cockpit.html");
                             writer.WriteLine("IconIndex=0");
                         }
                         Log("      Created Desktop link: JORWAL NIM Cockpit.url");
@@ -343,6 +416,10 @@ namespace JorwalNimSetup
 
                 if (chkLaunchAfter.Checked)
                 {
+                    if (!File.Exists(runBat))
+                    {
+                        throw new FileNotFoundException("Launcher script run.bat was not found.", runBat);
+                    }
                     Log("Launching JORWAL NIM Cockpit in browser...");
                     Process.Start(new ProcessStartInfo
                     {

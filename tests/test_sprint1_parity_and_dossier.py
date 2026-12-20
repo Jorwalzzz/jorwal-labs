@@ -32,8 +32,11 @@ def test_dossier_run_id_isolation_and_static_fallback(monkeypatch) -> None:
     assert static_resp.status_code == 200
     assert static_resp.headers.get("x-dossier-source") == "static-archive"
 
-    # 2. Unknown run_id -> 404 (no cross-session leak)
-    missing_resp = client.get("/api/dossier?run_id=run-nonexistent")
+    # 2. Invalid-format run_id -> 400; valid-format unknown run_id -> 404 (no cross-session leak)
+    invalid_resp = client.get("/api/dossier?run_id=run-nonexistent")
+    assert invalid_resp.status_code == 400
+
+    missing_resp = client.get("/api/dossier?run_id=run-000000000000")
     assert missing_resp.status_code == 404
 
     # 3. Live run populates LRU cache and returns X-Dossier-Source: live-run

@@ -25,22 +25,39 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from bionemo_benchmark.domain.scaffold_mutator import mutate_parent_scaffold
-from bionemo_benchmark.infra.security_sentinel import SafeSanitizer
+from bionemo_benchmark.infra.security_sentinel import SafeSanitizer, SecretScrubber
 
 logger = logging.getLogger(__name__)
 
 # Security & Model boundary limits
 MAX_PROTEIN_SEQUENCE_LENGTH = 10000
+MAX_SMILES_LENGTH = 2000
 
-# If NIM_BENCHMARK_STRICT=1, refuse to return simulated data when live API fails.
-# Set this in CI or benchmark contexts to prevent silent fallback masking real errors.
-_STRICT_MODE: bool = os.environ.get("NIM_BENCHMARK_STRICT", "0").strip() == "1"
+
+def _is_strict_mode() -> bool:
+    """Evaluates strict mode dynamically so runtime/test env overrides apply."""
+    return os.environ.get("NIM_BENCHMARK_STRICT", "0").strip() == "1"
+
+
+def _safe_finite_float(value: Any) -> float | None:
+    """Safely parses a finite non-boolean float, returning None on invalid inputs."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if math.isfinite(parsed) else None
 
 
 # Standard 20 canonical amino acids
 CANONICAL_AMINO_ACIDS = set("ACDEFGHIKLMNPQRSTVWY")
 
 DEFAULT_NIM_BASE_URL = os.getenv("NIM_BASE_URL", "https://integrate.api.nvidia.com/v1")
+DEFAULT_NIM_LLM_MODEL = os.getenv("NIM_LLM_MODEL", "meta/llama-3.3-70b-instruct")
+DEFAULT_CHAT_ENDPOINT = os.getenv(
+    "NIM_CHAT_ENDPOINT", f"{DEFAULT_NIM_BASE_URL}/chat/completions"
+)
 DEFAULT_ESM2_ENDPOINT = os.getenv(
     "ESM2_ENDPOINT", f"{DEFAULT_NIM_BASE_URL}/biology/nvidia/esm2-650m"
 )
@@ -62,8 +79,8 @@ class LatencyProfile:
     """Latency metrics breakdown in milliseconds."""
 
     total_latency_ms: float
-    server_inference_ms: float
-    network_overhead_ms: float
+    server_inference_ms: float | None = None
+    network_overhead_ms: float | None = None
     status_code: int = 200
     retries_count: int = 0
     request_id: str | None = None
@@ -85,12 +102,12 @@ class ESM2Response:
 
 @dataclass(slots=True)
 class DiffDockPose:
-    """A predicted molecular docking pose and affinity."""
+    """A predicted molecular docking pose and confidence/affinity record."""
 
     rank: int
     confidence_score: float
-    predicted_affinity_kcal_mol: float
-    rmsd: float
+    predicted_affinity_kcal_mol: float | None = None
+    rmsd: float = 0.0
     sdf_data: str | None = None
 
 
@@ -100,7 +117,7 @@ class DiffDockResponse:
 
     poses: list[DiffDockPose]
     num_poses: int
-    top_affinity_kcal_mol: float
+    top_affinity_kcal_mol: float | None
     latency: LatencyProfile
     model: str = "nvidia/diffdock"
     is_mock: bool = False
@@ -135,6 +152,20 @@ class Boltz2Response:
     raw_response: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass(slots=True)
+class ChatCompletionResponse:
+    """Standardized response from NVIDIA Build / NIM OpenAI-compatible chat endpoint."""
+
+    content: str
+    model: str
+    latency: LatencyProfile
+    is_mock: bool = False
+    provenance: str = "deterministic_fallback"
+    usage: dict[str, Any] = field(default_factory=dict)
+    error: str | None = None
+    raw_response: dict[str, Any] = field(default_factory=dict)
+
+
 class NimBioClient:
     """
     Production-grade HTTP Client for NVIDIA NIM / BioNeMo endpoints.
@@ -146,10 +177,12 @@ class NimBioClient:
         self,
         api_key: str | None = None,
         base_url: str = DEFAULT_NIM_BASE_URL,
-        esm2_endpoint: str = DEFAULT_ESM2_ENDPOINT,
-        diffdock_endpoint: str = DEFAULT_DIFFDOCK_ENDPOINT,
-        genmol_endpoint: str = DEFAULT_GENMOL_ENDPOINT,
-        boltz2_endpoint: str = DEFAULT_BOLTZ2_ENDPOINT,
+        esm2_endpoint: str | None = None,
+        diffdock_endpoint: str | None = None,
+        genmol_endpoint: str | None = None,
+        boltz2_endpoint: str | None = None,
+        chat_endpoint: str | None = None,
+        llm_model: str | None = None,
         timeout_seconds: float = 60.0,
         max_retries: int = 4,
         backoff_factor: float = 0.8,
@@ -157,10 +190,53 @@ class NimBioClient:
     ):
         self.api_key = api_key or os.getenv("NVIDIA_API_KEY", "")
         self.base_url = base_url.rstrip("/")
-        self.esm2_endpoint = esm2_endpoint
-        self.diffdock_endpoint = diffdock_endpoint
-        self.genmol_endpoint = genmol_endpoint
-        self.boltz2_endpoint = boltz2_endpoint
+        custom_base = self.base_url != DEFAULT_NIM_BASE_URL.rstrip("/")
+        self.esm2_endpoint = (
+            esm2_endpoint
+            if esm2_endpoint is not None
+            else (
+                f"{self.base_url}/biology/nvidia/esm2-650m"
+                if custom_base
+                else DEFAULT_ESM2_ENDPOINT
+            )
+        )
+        self.diffdock_endpoint = (
+            diffdock_endpoint
+            if diffdock_endpoint is not None
+            else (
+                f"{self.base_url}/biology/mit/diffdock"
+                if custom_base
+                else DEFAULT_DIFFDOCK_ENDPOINT
+            )
+        )
+        self.genmol_endpoint = (
+            genmol_endpoint
+            if genmol_endpoint is not None
+            else (
+                f"{self.base_url}/biology/nvidia/genmol/generate"
+                if custom_base
+                else DEFAULT_GENMOL_ENDPOINT
+            )
+        )
+        self.boltz2_endpoint = (
+            boltz2_endpoint
+            if boltz2_endpoint is not None
+            else (
+                f"{self.base_url}/biology/mit/boltz2/predict"
+                if custom_base
+                else DEFAULT_BOLTZ2_ENDPOINT
+            )
+        )
+        self.chat_endpoint = (
+            chat_endpoint
+            if chat_endpoint is not None
+            else (
+                f"{self.base_url}/chat/completions"
+                if custom_base
+                else DEFAULT_CHAT_ENDPOINT
+            )
+        )
+        self.llm_model = (llm_model or os.getenv("NIM_LLM_MODEL", "") or DEFAULT_NIM_LLM_MODEL).strip()
         self.timeout_seconds = timeout_seconds
         self.max_retries = max_retries
         self.backoff_factor = backoff_factor
@@ -173,13 +249,9 @@ class NimBioClient:
         if self.mock:
             logger.info("NimBioClient initialized in MOCK simulation mode.")
         else:
-            masked_key = (
-                self.api_key[:8] + "..." + self.api_key[-4:]
-                if len(self.api_key) > 12
-                else "***"
-            )
             logger.info(
-                "NimBioClient initialized in LIVE mode with key: %s", masked_key
+                "NimBioClient initialized in LIVE mode (api_key configured, length=%d).",
+                len(self.api_key),
             )
 
         # Build reusable requests Session
@@ -193,6 +265,16 @@ class NimBioClient:
         adapter = HTTPAdapter(max_retries=retries, pool_connections=10, pool_maxsize=10)
         self.session.mount("https://", adapter)
         self.session.mount("http://", adapter)
+
+    def close(self) -> None:
+        """Closes the underlying HTTP session and releases pooled sockets."""
+        self.session.close()
+
+    def __enter__(self) -> NimBioClient:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
 
     def _get_headers(self) -> dict[str, str]:
         headers = {
@@ -265,7 +347,7 @@ class NimBioClient:
                     if attempt > self.max_retries:
                         return resp, LatencyProfile(
                             total_latency_ms=round(total_latency_ms, 2),
-                            server_inference_ms=0.0,
+                            server_inference_ms=None,
                             network_overhead_ms=round(total_latency_ms, 2),
                             status_code=resp.status_code,
                             retries_count=attempt,
@@ -278,7 +360,7 @@ class NimBioClient:
                     else:
                         sleep_time = self.backoff_factor * (
                             2**attempt
-                        ) + random.uniform(0.1, 0.6)
+                        ) + random.Random().uniform(0.1, 0.6)
 
                     logger.warning(
                         "HTTP 429 Rate Limit encountered. Retrying attempt %d/%d after %.2fs...",
@@ -290,38 +372,42 @@ class NimBioClient:
                     total_retry_delay += sleep_time
                     continue
 
-                server_inference_ms = None
-                latency_source = "estimated_75_25_fallback"
+                server_inference_ms: float | None = None
+                network_overhead_ms: float | None = None
+                latency_source = "unknown"
                 for hdr_key in [
                     "x-inference-time",
                     "nv-latency-ms",
                     "x-server-inference-time-ms",
                 ]:
                     if hdr_key in resp.headers:
-                        try:
-                            server_inference_ms = float(resp.headers[hdr_key])
+                        parsed_ms = _safe_finite_float(resp.headers[hdr_key])
+                        if parsed_ms is not None and parsed_ms >= 0.0:
+                            server_inference_ms = round(parsed_ms, 2)
+                            network_overhead_ms = round(
+                                max(0.0, total_latency_ms - parsed_ms), 2
+                            )
                             latency_source = f"header:{hdr_key}"
                             break
-                        except (ValueError, TypeError):
-                            pass
 
-                if server_inference_ms is None:
-                    server_inference_ms = max(5.0, total_latency_ms * 0.75)
-
-                network_overhead_ms = max(0.0, total_latency_ms - server_inference_ms)
-                live_req_id = None
+                live_req_id: str | None = None
                 if resp.status_code == 200:
-                    live_req_id = (
-                        resp.headers.get("nv-request-id")
+                    raw_req_id = (
+                        resp.headers.get("nvcf-reqid")
+                        or resp.headers.get("x-nvcf-reqid")
+                        or resp.headers.get("nv-request-id")
                         or resp.headers.get("x-request-id")
                         or resp.headers.get("request-id")
-                        or f"nim-http200-{hashlib.sha256(resp.content).hexdigest()[:12]}"
                     )
+                    if isinstance(raw_req_id, str):
+                        candidate = raw_req_id.strip()
+                        if candidate and _NVCF_REQID_RE.match(candidate):
+                            live_req_id = candidate
 
                 latency_profile = LatencyProfile(
                     total_latency_ms=round(total_latency_ms, 2),
-                    server_inference_ms=round(server_inference_ms, 2),
-                    network_overhead_ms=round(network_overhead_ms, 2),
+                    server_inference_ms=server_inference_ms,
+                    network_overhead_ms=network_overhead_ms,
                     status_code=resp.status_code,
                     retries_count=attempt,
                     request_id=live_req_id,
@@ -355,7 +441,7 @@ class NimBioClient:
                     raise RuntimeError(
                         f"NIM upstream communication failed: {safe_err}"
                     ) from e
-                sleep_time = self.backoff_factor * (2**attempt) + random.uniform(
+                sleep_time = self.backoff_factor * (2**attempt) + random.Random().uniform(
                     0.1, 0.5
                 )
                 logger.warning(
@@ -372,11 +458,15 @@ class NimBioClient:
         )
 
     def _simulate_esm2_response(self, clean_seq: str, seq_len: int) -> ESM2Response:
-        """Generates realistic GPU TensorRT simulation profile for ESM-2."""
+        """Generates deterministic GPU TensorRT simulation profile for ESM-2."""
         hidden_dim = 1280
-        base_overhead_ms = random.uniform(18.0, 32.0)
-        inference_ms = base_overhead_ms + (seq_len * random.uniform(0.045, 0.075))
-        network_ms = random.uniform(8.0, 16.0)
+        seed_int = int.from_bytes(
+            hashlib.sha256(clean_seq.encode("utf-8")).digest()[:8], "big"
+        )
+        rng = random.Random(seed_int)
+        base_overhead_ms = rng.uniform(18.0, 32.0)
+        inference_ms = base_overhead_ms + (seq_len * rng.uniform(0.045, 0.075))
+        network_ms = rng.uniform(8.0, 16.0)
         total_ms = inference_ms + network_ms
 
         time.sleep(min(0.03, total_ms / 1000.0))
@@ -390,9 +480,8 @@ class NimBioClient:
             latency_source="mock_simulation",
         )
 
-        random.seed(hash(clean_seq) % (2**31 - 1))
         mock_embeddings: list[list[float]] = [
-            [round(random.gauss(0.0, 0.5), 4) for _ in range(hidden_dim)]
+            [round(rng.gauss(0.0, 0.5), 4) for _ in range(hidden_dim)]
             for _ in range(min(seq_len, 4))
         ]
         full_embeddings = [
@@ -472,7 +561,7 @@ class NimBioClient:
                     resp.status_code,
                     resp.reason,
                 )
-                if _STRICT_MODE or os.environ.get("NIM_BENCHMARK_STRICT", "0").strip() == "1":
+                if _is_strict_mode():
                     raise RuntimeError(
                         f"NIM ESM-2 API returned HTTP {resp.status_code}. "
                         "Refusing to return simulated data in STRICT mode (NIM_BENCHMARK_STRICT=1)."
@@ -480,13 +569,14 @@ class NimBioClient:
                 return self._simulate_esm2_response(clean_seq, seq_len)
 
         except Exception as e:
+            scrubbed = SecretScrubber.scrub(str(e))
             logger.warning(
                 "[SIMULATION FALLBACK] NIM ESM-2 network error (%s). Results will be SIMULATED.",
-                str(e),
+                scrubbed,
             )
-            if _STRICT_MODE:
+            if _is_strict_mode():
                 raise RuntimeError(
-                    f"NIM ESM-2 network error: {e}. "
+                    f"NIM ESM-2 network error: {scrubbed}. "
                     "Refusing to return simulated data in STRICT mode (NIM_BENCHMARK_STRICT=1)."
                 ) from e
             return self._simulate_esm2_response(clean_seq, seq_len)
@@ -494,9 +584,13 @@ class NimBioClient:
     def _simulate_diffdock_response(
         self, ligand_smiles: str, num_poses: int
     ) -> DiffDockResponse:
-        """Generates realistic simulated docking poses."""
-        infer_ms = random.uniform(110.0, 220.0)
-        net_ms = random.uniform(12.0, 25.0)
+        """Generates deterministic simulated docking poses with heuristic affinities."""
+        seed_int = int.from_bytes(
+            hashlib.sha256(ligand_smiles.encode("utf-8")).digest()[:8], "big"
+        )
+        rng = random.Random(seed_int)
+        infer_ms = rng.uniform(110.0, 220.0)
+        net_ms = rng.uniform(12.0, 25.0)
         total_ms = infer_ms + net_ms
         time.sleep(min(0.04, total_ms / 1000.0))
 
@@ -509,12 +603,12 @@ class NimBioClient:
             latency_source="mock_simulation",
         )
 
-        base_affinity = -7.5 - (hash(ligand_smiles) % 30) / 10.0
+        base_affinity = -7.5 - (seed_int % 30) / 10.0
         poses: list[DiffDockPose] = []
         for rank in range(1, num_poses + 1):
-            conf = round(-0.4 - (rank * 0.15) + random.uniform(-0.05, 0.05), 3)
-            aff = round(base_affinity + (rank * 0.4) + random.uniform(-0.2, 0.2), 2)
-            rmsd = round((rank - 1) * 0.85 + random.uniform(0.0, 0.3), 2)
+            conf = round(-0.4 - (rank * 0.15) + rng.uniform(-0.05, 0.05), 3)
+            aff = round(base_affinity + (rank * 0.4) + rng.uniform(-0.2, 0.2), 2)
+            rmsd = round((rank - 1) * 0.85 + rng.uniform(0.0, 0.3), 2)
             poses.append(
                 DiffDockPose(
                     rank=rank,
@@ -567,27 +661,55 @@ class NimBioClient:
             last_resp = resp
             if resp.status_code != 202:
                 elapsed_ms = initial_elapsed_ms + (time.perf_counter() - t0) * 1000.0
-                live_req_id = (
-                    resp.headers.get("nv-request-id")
+                raw_live_req_id = (
+                    resp.headers.get("nvcf-reqid")
+                    or resp.headers.get("x-nvcf-reqid")
+                    or resp.headers.get("nv-request-id")
                     or resp.headers.get("x-request-id")
+                    or resp.headers.get("request-id")
                     or req_id
                 )
+                live_req_id = None
+                if isinstance(raw_live_req_id, str):
+                    candidate = raw_live_req_id.strip()
+                    if candidate and _NVCF_REQID_RE.match(candidate):
+                        live_req_id = candidate
+                server_inference_ms: float | None = None
+                network_overhead_ms: float | None = None
+                latency_source = "unknown"
+                for hdr_key in [
+                    "x-inference-time",
+                    "nv-latency-ms",
+                    "x-server-inference-time-ms",
+                ]:
+                    if hdr_key in resp.headers:
+                        parsed_ms = _safe_finite_float(resp.headers[hdr_key])
+                        if parsed_ms is not None and parsed_ms >= 0.0:
+                            server_inference_ms = round(parsed_ms, 2)
+                            network_overhead_ms = round(
+                                max(0.0, elapsed_ms - parsed_ms), 2
+                            )
+                            latency_source = f"header:{hdr_key}"
+                            break
                 return resp, LatencyProfile(
                     total_latency_ms=round(elapsed_ms, 2),
-                    server_inference_ms=round(elapsed_ms * 0.85, 2),
-                    network_overhead_ms=round(elapsed_ms * 0.15, 2),
+                    server_inference_ms=server_inference_ms,
+                    network_overhead_ms=network_overhead_ms,
                     status_code=resp.status_code,
                     retries_count=retries_count,
                     request_id=live_req_id,
-                    latency_source="nvcf_polling_estimated",
+                    latency_source=latency_source,
                 )
 
-        assert last_resp is not None
+        if last_resp is None:
+            raise RuntimeError(
+                f"NVCF polling executed zero attempts for request {req_id!r}."
+            )
         elapsed_ms = initial_elapsed_ms + (time.perf_counter() - t0) * 1000.0
         return last_resp, LatencyProfile(
             total_latency_ms=round(elapsed_ms, 2),
-            server_inference_ms=round(elapsed_ms * 0.85, 2),
-            network_overhead_ms=round(elapsed_ms * 0.15, 2),
+            server_inference_ms=None,
+            network_overhead_ms=None,
             status_code=last_resp.status_code,
             retries_count=retries_count,
             request_id=req_id,
@@ -624,7 +746,7 @@ class NimBioClient:
         scoring: str = "QED",
     ) -> GenMolResponse:
         """Calls NVIDIA NIM GenMol endpoint with deterministic bioisostere fallback."""
-        if not smiles or len(smiles) > 2048 or Chem.MolFromSmiles(smiles) is None:
+        if not smiles or len(smiles) > MAX_SMILES_LENGTH or Chem.MolFromSmiles(smiles) is None:
             raise ValueError("Invalid or oversized seed SMILES for GenMol.")
         target_count = max(1, min(int(num_molecules), 50))
         if self.mock:
@@ -646,18 +768,18 @@ class NimBioClient:
                 data = resp.json()
                 raw_mols = data.get("molecules", [])
                 parsed: list[dict[str, Any]] = []
-                for entry in raw_mols:
-                    smi = str(entry.get("smiles") or entry.get("smi") or "").strip()
-                    if smi and Chem.MolFromSmiles(smi) is not None:
-                        score_val = entry.get("score")
-                        parsed.append(
-                            {
-                                "smiles": smi,
-                                "score": float(score_val)
-                                if score_val is not None and math.isfinite(float(score_val))
-                                else None,
-                            }
-                        )
+                if isinstance(raw_mols, list):
+                    for entry in raw_mols:
+                        if not isinstance(entry, dict):
+                            continue
+                        smi = str(entry.get("smiles") or entry.get("smi") or "").strip()
+                        if smi and len(smi) <= MAX_SMILES_LENGTH and Chem.MolFromSmiles(smi) is not None:
+                            parsed.append(
+                                {
+                                    "smiles": smi,
+                                    "score": _safe_finite_float(entry.get("score")),
+                                }
+                            )
                 if parsed:
                     return GenMolResponse(
                         molecules=parsed,
@@ -667,12 +789,13 @@ class NimBioClient:
                         is_mock=False,
                         raw_response=data,
                     )
-            if _STRICT_MODE:
+            if _is_strict_mode():
                 raise RuntimeError(f"GenMol API returned HTTP {resp.status_code}.")
         except Exception as exc:
-            if _STRICT_MODE:
-                raise RuntimeError(f"GenMol request failed: {exc}") from exc
-            logger.warning("[SIMULATION FALLBACK] GenMol request failed: %s", exc)
+            scrubbed = SecretScrubber.scrub(str(exc))
+            if _is_strict_mode():
+                raise RuntimeError(f"GenMol request failed: {scrubbed}") from exc
+            logger.warning("[SIMULATION FALLBACK] GenMol request failed: %s", scrubbed)
         return self._simulate_genmol_response(smiles, target_count)
 
     def _simulate_boltz2_response(self, clean_seq: str) -> Boltz2Response:
@@ -718,7 +841,7 @@ class NimBioClient:
     ) -> Boltz2Response:
         """Calls NVIDIA NIM Boltz-2 endpoint with NVCF 202 polling & deterministic mock."""
         clean_seq = self.validate_protein_sequence(sequence)
-        if not ligand_smiles or len(ligand_smiles) > 2048 or Chem.MolFromSmiles(ligand_smiles) is None:
+        if not ligand_smiles or len(ligand_smiles) > MAX_SMILES_LENGTH or Chem.MolFromSmiles(ligand_smiles) is None:
             raise ValueError("Invalid or oversized ligand SMILES for Boltz-2.")
         if self.mock:
             return self._simulate_boltz2_response(clean_seq)
@@ -739,37 +862,29 @@ class NimBioClient:
                 data = resp.json()
                 mmcif_str = ""
                 pdb_str = ""
-                for item in data.get("structures", []):
-                    fmt = str(item.get("format", "")).lower()
-                    body = str(item.get("structure", ""))
-                    if fmt == "mmcif" and not mmcif_str:
-                        mmcif_str = body
-                    elif fmt == "pdb" and not pdb_str:
-                        pdb_str = body
+                structures = data.get("structures", [])
+                if isinstance(structures, list):
+                    for item in structures:
+                        if not isinstance(item, dict):
+                            continue
+                        fmt = str(item.get("format", "")).lower()
+                        body = str(item.get("structure", ""))
+                        if fmt == "mmcif" and not mmcif_str:
+                            mmcif_str = body
+                        elif fmt == "pdb" and not pdb_str:
+                            pdb_str = body
                 raw_confs = data.get("confidence_scores", [])
-                conf_scores = [
-                    float(c)
-                    for c in raw_confs
-                    if c is not None and math.isfinite(float(c))
-                ]
-                raw_plddt = data.get("complex_plddt")
-                plddt = (
-                    float(raw_plddt)
-                    if raw_plddt is not None and math.isfinite(float(raw_plddt))
-                    else (conf_scores[0] if conf_scores else None)
-                )
-                raw_ptm = data.get("ptm")
-                ptm = (
-                    float(raw_ptm)
-                    if raw_ptm is not None and math.isfinite(float(raw_ptm))
-                    else None
-                )
-                raw_ic50 = data.get("affinity_ic50_um")
-                ic50 = (
-                    float(raw_ic50)
-                    if raw_ic50 is not None and math.isfinite(float(raw_ic50))
-                    else None
-                )
+                conf_scores: list[float] = []
+                if isinstance(raw_confs, list):
+                    for c in raw_confs:
+                        val = _safe_finite_float(c)
+                        if val is not None:
+                            conf_scores.append(val)
+                plddt = _safe_finite_float(data.get("complex_plddt"))
+                if plddt is None and conf_scores:
+                    plddt = conf_scores[0]
+                ptm = _safe_finite_float(data.get("ptm"))
+                ic50 = _safe_finite_float(data.get("affinity_ic50_um"))
                 return Boltz2Response(
                     structure_mmcif=mmcif_str,
                     structure_pdb=pdb_str,
@@ -782,12 +897,13 @@ class NimBioClient:
                     is_mock=False,
                     raw_response=data,
                 )
-            if _STRICT_MODE:
+            if _is_strict_mode():
                 raise RuntimeError(f"Boltz-2 API returned HTTP {resp.status_code}.")
         except Exception as exc:
-            if _STRICT_MODE:
-                raise RuntimeError(f"Boltz-2 request failed: {exc}") from exc
-            logger.warning("[SIMULATION FALLBACK] Boltz-2 request failed: %s", exc)
+            scrubbed = SecretScrubber.scrub(str(exc))
+            if _is_strict_mode():
+                raise RuntimeError(f"Boltz-2 request failed: {scrubbed}") from exc
+            logger.warning("[SIMULATION FALLBACK] Boltz-2 request failed: %s", scrubbed)
         return self._simulate_boltz2_response(clean_seq)
 
     def dock_complex(
@@ -798,48 +914,27 @@ class NimBioClient:
         num_poses: int = 2,
     ) -> DiffDockResponse:
         """
-        Queries NVIDIA NIM DiffDock endpoint for molecular docking pose generation
-        and binding affinity prediction.
+        Queries NVIDIA NIM DiffDock endpoint for molecular docking pose generation.
+        Live DiffDock reports raw SE(3) confidence logits (predicted_affinity_kcal_mol=None).
         """
+        if not ligand_smiles or len(ligand_smiles) > MAX_SMILES_LENGTH:
+            raise ValueError("Invalid or oversized ligand SMILES for DiffDock.")
+
         if self.mock:
             return self._simulate_diffdock_response(ligand_smiles, num_poses)
 
-        # Prepare PDB content for DiffDock
-        pdb_text = protein_pdb
-        if not pdb_text or not pdb_text.strip():
-            # Check if cached file exists
-            for potential_path in [
-                f"data/pdbs/{protein_sequence[:10]}.pdb",
-                "data/pdbs/1UBQ.pdb",
-            ]:
-                if os.path.exists(potential_path):
-                    with open(potential_path, encoding="utf-8") as f:
-                        pdb_text = f.read()
-                    break
-
-        if not pdb_text or not pdb_text.strip():
-            strict = _STRICT_MODE or os.environ.get("NIM_BENCHMARK_STRICT", "0").strip() == "1"
-            if strict:
-                raise RuntimeError(
-                    "Strict mode (NIM_BENCHMARK_STRICT=1) requires a valid 3D protein_pdb "
-                    "for DiffDock; refusing synthetic 1D CA backbone fallback."
-                )
-            # Generate synthetic CA atom backbone if no PDB provided (non-strict fallback only)
-            lines = []
-            clean_seq = self.validate_protein_sequence(protein_sequence)
-            for i, aa in enumerate(clean_seq[:100], start=1):
-                x = i * 3.8
-                lines.append(
-                    f"ATOM  {i:5d}  CA  {aa} A{i:4d}    {x:8.3f}{0.0:8.3f}{0.0:8.3f}  1.00 10.00           C"
-                )
-            lines.append("END")
-            pdb_text = "\n".join(lines)
+        pdb_text = (protein_pdb or "").strip()
+        if not pdb_text or ("ATOM" not in pdb_text and "HETATM" not in pdb_text):
+            raise RuntimeError(
+                "Live DiffDock requires a valid 3D receptor PDB (protein_pdb); "
+                "refusing silent fallback or synthetic 1D CA backbone fallback."
+            )
 
         payload = {
             "protein": pdb_text,
             "ligand": ligand_smiles,
             "ligand_file_type": "txt",
-            "num_poses": min(num_poses, 5),
+            "num_poses": max(1, min(int(num_poses), 5)),
             "time_divisions": 20,
             "steps": 18,
         }
@@ -866,50 +961,58 @@ class NimBioClient:
                         if raw_sdf and isinstance(raw_sdf[0], list)
                         else raw_sdf
                     )
+                    if not isinstance(confidences, list):
+                        confidences = []
+                    if not isinstance(sdf_chunks, list):
+                        sdf_chunks = []
 
                     parsed_poses: list[DiffDockPose] = []
+                    pose_pairs: list[tuple[float, str]] = []
                     for idx, conf in enumerate(confidences):
-                        conf_val = float(conf) if conf is not None else -1.5
-                        # Estimate binding free energy from DiffDock confidence: ~ -7.0 + (conf * 1.5)
-                        predicted_aff = round(-7.0 + (conf_val * 1.5), 2)
-                        sdf_str = sdf_chunks[idx] if idx < len(sdf_chunks) else ""
+                        conf_val = _safe_finite_float(conf)
+                        if conf_val is None:
+                            continue
+                        raw_chunk = sdf_chunks[idx] if idx < len(sdf_chunks) else ""
+                        sdf_str = raw_chunk if isinstance(raw_chunk, str) else ""
+                        pose_pairs.append((conf_val, sdf_str))
+                    pose_pairs.sort(key=lambda item: item[0], reverse=True)
+                    for pose_rank, (conf_val, sdf_str) in enumerate(pose_pairs, start=1):
                         parsed_poses.append(
                             DiffDockPose(
-                                rank=idx + 1,
+                                rank=pose_rank,
                                 confidence_score=round(conf_val, 3),
-                                predicted_affinity_kcal_mol=predicted_aff,
-                                rmsd=round(idx * 0.8, 2),
+                                predicted_affinity_kcal_mol=None,
+                                rmsd=0.0,
                                 sdf_data=sdf_str,
                             )
                         )
 
-                    top_aff = (
-                        parsed_poses[0].predicted_affinity_kcal_mol
-                        if parsed_poses
-                        else -7.5
-                    )
-                    logger.info(
-                        "Live NVIDIA DiffDock success! Poses: %d, Top Conf: %.3f, Top Affinity: %.2f kcal/mol",
-                        len(parsed_poses),
-                        parsed_poses[0].confidence_score if parsed_poses else 0.0,
-                        top_aff,
-                    )
-
-                    return DiffDockResponse(
-                        poses=parsed_poses,
-                        num_poses=len(parsed_poses),
-                        top_affinity_kcal_mol=top_aff,
-                        latency=latency,
-                        model="nvidia/mit/diffdock",
-                        is_mock=False,
-                        raw_response=data,
-                    )
+                    if parsed_poses:
+                        logger.info(
+                            "Live NVIDIA DiffDock success! Poses: %d, Top Conf: %.3f (affinity not estimated from logit)",
+                            len(parsed_poses),
+                            parsed_poses[0].confidence_score,
+                        )
+                        return DiffDockResponse(
+                            poses=parsed_poses,
+                            num_poses=len(parsed_poses),
+                            top_affinity_kcal_mol=None,
+                            latency=latency,
+                            model="nvidia/mit/diffdock",
+                            is_mock=False,
+                            raw_response=data,
+                        )
+                    if _is_strict_mode():
+                        raise RuntimeError(
+                            "DiffDock returned empty or non-numeric position_confidence."
+                        )
+                    return self._simulate_diffdock_response(ligand_smiles, num_poses)
                 else:
                     logger.warning(
                         "[SIMULATION FALLBACK] DiffDock API returned status '%s'. Results will be SIMULATED.",
                         data.get("status"),
                     )
-                    if _STRICT_MODE:
+                    if _is_strict_mode():
                         raise RuntimeError(
                             f"DiffDock returned unexpected status '{data.get('status')}'. "
                             "Refusing to return simulated data in STRICT mode (NIM_BENCHMARK_STRICT=1)."
@@ -920,7 +1023,7 @@ class NimBioClient:
                     "[SIMULATION FALLBACK] DiffDock API returned HTTP %d. Results will be SIMULATED.",
                     resp.status_code,
                 )
-                if _STRICT_MODE:
+                if _is_strict_mode():
                     raise RuntimeError(
                         f"DiffDock API returned HTTP {resp.status_code}. "
                         "Refusing to return simulated data in STRICT mode (NIM_BENCHMARK_STRICT=1)."
@@ -928,12 +1031,165 @@ class NimBioClient:
                 return self._simulate_diffdock_response(ligand_smiles, num_poses)
 
         except Exception as e:
+            scrubbed = SecretScrubber.scrub(str(e))
             logger.warning(
-                "[SIMULATION FALLBACK] Live DiffDock request failed: %s. Results will be SIMULATED.", str(e)
+                "[SIMULATION FALLBACK] Live DiffDock request failed: %s. Results will be SIMULATED.",
+                scrubbed,
             )
-            if _STRICT_MODE:
+            if _is_strict_mode():
                 raise RuntimeError(
-                    f"DiffDock request failed: {e}. "
+                    f"DiffDock request failed: {scrubbed}. "
                     "Refusing to return simulated data in STRICT mode (NIM_BENCHMARK_STRICT=1)."
                 ) from e
             return self._simulate_diffdock_response(ligand_smiles, num_poses)
+
+    def chat_completion(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        model: str | None = None,
+        temperature: float = 0.2,
+        max_tokens: int = 384,
+        response_format: dict[str, Any] | None = None,
+    ) -> ChatCompletionResponse:
+        """
+        Calls the NVIDIA Build / NIM OpenAI-compatible chat-completions endpoint.
+        Never fabricates output or request IDs; when mock/offline/failing (non-strict),
+        returns provenance='deterministic_fallback' with a scrubbed error reason.
+        """
+        target_model = (model or self.llm_model or DEFAULT_NIM_LLM_MODEL).strip()
+        if not isinstance(messages, list) or not messages:
+            raise ValueError("Chat messages must be a non-empty list of role/content dicts.")
+        total_chars = 0
+        normalized_messages: list[dict[str, str]] = []
+        allowed_roles = {"system", "user", "assistant"}
+        for msg in messages:
+            if not isinstance(msg, dict):
+                raise ValueError("Each chat message must be a dict.")
+            role = str(msg.get("role", "")).strip()
+            content = msg.get("content")
+            if role not in allowed_roles or not isinstance(content, str) or not content.strip():
+                raise ValueError(
+                    "Each chat message requires role in {system,user,assistant} and non-empty string content."
+                )
+            total_chars += len(content)
+            if total_chars > 24000:
+                raise ValueError("Total chat prompt exceeds 24,000-character limit.")
+            normalized_messages.append({"role": role, "content": content})
+
+        if self.mock:
+            if _is_strict_mode():
+                raise RuntimeError(
+                    "NIM chat completion is running in mock/offline mode. "
+                    "Refusing deterministic fallback in STRICT mode (NIM_BENCHMARK_STRICT=1)."
+                )
+            return ChatCompletionResponse(
+                content="",
+                model=target_model,
+                latency=LatencyProfile(
+                    total_latency_ms=0.0,
+                    status_code=0,
+                    request_id=None,
+                    latency_source="deterministic_fallback",
+                ),
+                is_mock=True,
+                provenance="deterministic_fallback",
+                error="mock_mode",
+            )
+
+        payload: dict[str, Any] = {
+            "model": target_model,
+            "messages": normalized_messages,
+            "temperature": max(0.0, min(float(temperature), 1.5)),
+            "max_tokens": max(32, min(int(max_tokens), 2048)),
+        }
+        if response_format is not None:
+            payload["response_format"] = response_format
+
+        try:
+            resp, latency = self._execute_with_backoff(
+                method="POST",
+                url=self.chat_endpoint,
+                payload=payload,
+            )
+            if resp.status_code != 200:
+                reason = SecretScrubber.scrub(f"HTTP {resp.status_code} ({resp.reason})")
+                logger.warning(
+                    "[DETERMINISTIC FALLBACK] NIM chat completion returned %s.",
+                    reason,
+                )
+                if _is_strict_mode():
+                    raise RuntimeError(
+                        f"NIM chat completion returned {reason}. "
+                        "Refusing deterministic fallback in STRICT mode (NIM_BENCHMARK_STRICT=1)."
+                    )
+                return ChatCompletionResponse(
+                    content="",
+                    model=target_model,
+                    latency=latency,
+                    is_mock=True,
+                    provenance="deterministic_fallback",
+                    error=reason,
+                )
+
+            data = resp.json()
+            choices = data.get("choices") if isinstance(data, dict) else None
+            first_choice = choices[0] if isinstance(choices, list) and choices else None
+            message = first_choice.get("message") if isinstance(first_choice, dict) else None
+            content = message.get("content") if isinstance(message, dict) else None
+            if not isinstance(content, str) or not content.strip():
+                reason = "Malformed chat completion payload: missing message.content."
+                if _is_strict_mode():
+                    raise RuntimeError(reason)
+                return ChatCompletionResponse(
+                    content="",
+                    model=target_model,
+                    latency=latency,
+                    is_mock=True,
+                    provenance="deterministic_fallback",
+                    error=reason,
+                )
+
+            usage_raw = data.get("usage") if isinstance(data, dict) else None
+            usage = usage_raw if isinstance(usage_raw, dict) else {}
+            model_name = str(data.get("model") or target_model).strip()
+            has_req_id = bool(latency.request_id and latency.request_id.strip())
+            if not has_req_id and _is_strict_mode():
+                raise RuntimeError(
+                    "NIM chat completion returned HTTP 200 without a verified upstream request ID. "
+                    "Refusing unverified provenance in STRICT mode (NIM_BENCHMARK_STRICT=1)."
+                )
+            return ChatCompletionResponse(
+                content=content.strip(),
+                model=model_name,
+                latency=latency,
+                is_mock=False,
+                provenance="LIVE" if has_req_id else "LIVE_UNVERIFIED_ID",
+                usage=usage,
+                error=None,
+                raw_response=data,
+            )
+        except Exception as exc:
+            scrubbed = SecretScrubber.scrub(str(exc))
+            logger.warning(
+                "[DETERMINISTIC FALLBACK] NIM chat completion failed (%s).",
+                scrubbed,
+            )
+            if _is_strict_mode():
+                raise RuntimeError(
+                    f"NIM chat completion failed: {scrubbed}. "
+                    "Refusing deterministic fallback in STRICT mode (NIM_BENCHMARK_STRICT=1)."
+                ) from exc
+            return ChatCompletionResponse(
+                content="",
+                model=target_model,
+                latency=LatencyProfile(
+                    total_latency_ms=0.0,
+                    status_code=0,
+                    request_id=None,
+                    latency_source="deterministic_fallback",
+                ),
+                is_mock=True,
+                provenance="deterministic_fallback",
+                error=scrubbed,
+            )

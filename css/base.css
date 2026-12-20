@@ -46,8 +46,19 @@ body {
 }
 
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid CanvasText;
-  outline-offset: 3px;
+  outline: 2px solid var(--color-signal-green);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -57,6 +68,9 @@ body {
 }
 
 @media (forced-colors: active) {
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid CanvasText;
+  }
   .badge-measured,
   .badge-illustrative,
   .hero-instrument-card,
@@ -68,6 +82,11 @@ body {
 /* -----------------------------------------------------------------------------
    ACCESSIBILITY & UTILITIES
    ----------------------------------------------------------------------------- */
+.hidden,
+.d-none {
+  display: none;
+}
+
 .sr-only {
   position: absolute !important;
   width: 1px !important;
@@ -93,7 +112,7 @@ body {
   clip: auto !important;
   white-space: normal !important;
   background-color: var(--color-signal-green) !important;
-  color: #05070A !important;
+  color: var(--color-on-signal) !important;
   font-weight: 700 !important;
   font-family: var(--font-mono) !important;
   font-size: 13px !important;
@@ -158,10 +177,7 @@ table th {
   }
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-signal-green);
-  outline-offset: 2px;
-}
+/* Focus styling handled above by :where(...):focus-visible */
 
 /* -----------------------------------------------------------------------------
    FLUSH ARCHITECTURAL HEADER NAVIGATION
@@ -1030,3 +1046,15 @@ table th {
   flex-wrap: wrap;
   gap: 12px;
 }
+
+/* Shared Layout & Typography Utilities */
+.flex-center { display: flex; align-items: center; justify-content: center; }
+.flex-between { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.flex-row-gap-sm { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.flex-col-gap-sm { display: flex; flex-direction: column; gap: 0.5rem; }
+.flex-col-gap-md { display: flex; flex-direction: column; gap: 1rem; }
+.section-header-block { margin-bottom: 2rem; }
+.text-narrative-narrow { max-width: 760px; }
+.text-mono-meta { font-family: var(--font-mono); font-size: 0.75rem; color: var(--color-ink-muted); }
+.text-mono-accent { font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700; color: var(--color-signal-green); }
+.btn-compact { padding: 0.4rem 0.75rem; font-size: 0.75rem; }

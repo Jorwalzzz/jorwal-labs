@@ -1,6 +1,6 @@
-<#
+﻿<#
 .SYNOPSIS
-    JORWAL NIM — Universal PowerShell 1-Click Installer & Launcher
+    JORWAL NIM - Universal PowerShell 1-Click Installer & Launcher
     Compatible with Windows PowerShell 5.1 and PowerShell 7+
 #>
 
@@ -8,7 +8,9 @@
 param(
     [string]$InstallDir = "$env:USERPROFILE\jorwal-nim",
     [int]$Port = 8000,
-    [string]$PythonVersion = "3.14",
+    [string]$HostAddress = "127.0.0.1",
+    [string]$PythonVersion = ">=3.12",
+    [string]$ReleaseTag = "v2.3.0",
     [switch]$NoBrowser
 )
 
@@ -25,17 +27,50 @@ function Write-Step {
 
 function Write-Success {
     param([string]$Msg)
-    Write-Host "      ✓ $Msg" -ForegroundColor Green
+    Write-Host "      [OK] $Msg" -ForegroundColor Green
 }
 
 function Write-Info {
     param([string]$Msg)
-    Write-Host "      ℹ $Msg" -ForegroundColor DarkGray
+    Write-Host "      [INFO] $Msg" -ForegroundColor DarkGray
 }
 
-Clear-Host
+function Test-ArchiveSha256 {
+    param(
+        [Parameter(Mandatory = $true)][string]$ArchivePath,
+        [Parameter(Mandatory = $true)][string]$Tag
+    )
+    $Actual = (Get-FileHash -Path $ArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $Expected = $env:BIONEMO_ARCHIVE_SHA256
+    if ([string]::IsNullOrWhiteSpace($Expected)) {
+        $ShaUrl = "https://github.com/Jorwalzzz/jorwal-labs/releases/download/$Tag/SHA256SUMS.txt"
+        $IwrParams = @{ Uri = $ShaUrl }
+        if ($PSVersionTable.PSVersion.Major -lt 6) {
+            $IwrParams["UseBasicParsing"] = $true
+        }
+        $Resp = Invoke-WebRequest @IwrParams
+        $Ver = $Tag.TrimStart('v')
+        foreach ($Line in ($Resp.Content -split "`n")) {
+            if ($Line -match '^\s*([0-9a-fA-F]{64})\s+\*?(\S+)\s*$') {
+                $Digest = $Matches[1].ToLowerInvariant()
+                $FileName = $Matches[2]
+                if ($FileName -in @("jorwal-labs-$Tag.zip", "jorwal-labs-$Ver.zip", "$Tag.zip", "bionemo.zip")) {
+                    $Expected = $Digest
+                    break
+                }
+            }
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($Expected)) {
+        throw "Missing SHA-256 reference in release SHA256SUMS.txt. Set BIONEMO_ARCHIVE_SHA256 or verify release assets."
+    }
+    if ($Actual -ne $Expected.Trim().ToLowerInvariant()) {
+        throw "SHA-256 verification failed for $ArchivePath (expected $Expected, got $Actual)."
+    }
+}
+
 Write-Host "==============================================================================" -ForegroundColor Green
-Write-Host "  JORWAL NIM — Autonomous AI Drug Discovery Platform" -ForegroundColor Cyan
+Write-Host "  JORWAL NIM - Autonomous AI Drug Discovery Platform" -ForegroundColor Cyan
 Write-Host "  Universal PowerShell Installer & Local Launcher" -ForegroundColor White
 Write-Host "==============================================================================" -ForegroundColor Green
 
@@ -66,33 +101,43 @@ if ($CurrentDir -and (Test-Path (Join-Path $CurrentDir "serve_cockpit.py"))) {
     Write-Info "Target directory: $TargetDir"
 
     if (-not (Test-Path (Join-Path $TargetDir "serve_cockpit.py"))) {
-        Write-Info "Downloading JORWAL NIM codebase..."
+        Write-Info "Downloading pinned JORWAL NIM release ($ReleaseTag)..."
         $HasGit = Get-Command git -ErrorAction SilentlyContinue
         if ($HasGit) {
-            Write-Info "Cloning via git..."
-            try {
-                git clone https://github.com/Jorwalzzz/jorwal-labs.git $TargetDir
-            } catch {
-                git clone https://github.com/Jorwalzzz/bionemo-agentic-scientist.git $TargetDir
+            Write-Info "Cloning tagged release via git..."
+            & git clone --branch $ReleaseTag --depth 1 https://github.com/Jorwalzzz/jorwal-labs.git $TargetDir
+            if ($LASTEXITCODE -ne 0) {
+                throw "git clone failed with exit code $LASTEXITCODE."
             }
         } else {
-            Write-Info "Git not detected. Downloading package zip archive..."
-            $ZipPath = Join-Path $env:TEMP "jorwal-nim.zip"
-            $ExtractPath = Join-Path $env:TEMP "jorwal-nim-extract"
-            $IwrParams = @{ OutFile = $ZipPath }
+            Write-Info "Git not detected. Downloading pinned release archive..."
+            $ZipPath = Join-Path $env:TEMP "jorwal-nim-$ReleaseTag.zip"
+            $ExtractPath = Join-Path $env:TEMP "jorwal-nim-extract-$ReleaseTag"
+            $IwrParams = @{
+                Uri = "https://github.com/Jorwalzzz/jorwal-labs/archive/refs/tags/$ReleaseTag.zip"
+                OutFile = $ZipPath
+            }
             if ($PSVersionTable.PSVersion.Major -lt 6) {
                 $IwrParams["UseBasicParsing"] = $true
             }
             try {
-                Invoke-WebRequest -Uri "https://github.com/Jorwalzzz/jorwal-labs/archive/refs/heads/main.zip" @IwrParams
-            } catch {
-                Invoke-WebRequest -Uri "https://github.com/Jorwalzzz/bionemo-agentic-scientist/archive/refs/heads/main.zip" @IwrParams
+                Invoke-WebRequest @IwrParams
+                Test-ArchiveSha256 -ArchivePath $ZipPath -Tag $ReleaseTag
+                if (Test-Path $ExtractPath) {
+                    Remove-Item $ExtractPath -Recurse -Force
+                }
+                Expand-Archive -Path $ZipPath -DestinationPath $ExtractPath -Force
+                $SubFolder = Get-ChildItem -Path $ExtractPath -Directory | Where-Object { $_.Name -like "jorwal-labs-*" } | Select-Object -First 1
+                if (-not $SubFolder) {
+                    throw "Expected jorwal-labs-* folder was not found inside $ZipPath."
+                }
+                Get-ChildItem -Path $SubFolder.FullName -Force | ForEach-Object {
+                    Copy-Item -Path $_.FullName -Destination $TargetDir -Recurse -Force
+                }
+            } finally {
+                Remove-Item $ZipPath -Force -ErrorAction SilentlyContinue
+                Remove-Item $ExtractPath -Recurse -Force -ErrorAction SilentlyContinue
             }
-            Expand-Archive -Path $ZipPath -DestinationPath $ExtractPath -Force
-            $SubFolder = Get-ChildItem -Path $ExtractPath | Where-Object { $_.PSIsContainer } | Select-Object -First 1
-            Copy-Item -Path "$($SubFolder.FullName)\*" -Destination $TargetDir -Recurse -Force
-            Remove-Item $ZipPath -Force -ErrorAction SilentlyContinue
-            Remove-Item $ExtractPath -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
     Write-Success "Repository files ready at: $TargetDir"
@@ -103,19 +148,23 @@ Write-Step "2/5" "Probing hardware acceleration..."
 $NvidiaSmi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
 if ($NvidiaSmi) {
     try {
-        $GpuName = (& nvidia-smi --query-gpu=name --format=csv,noheader)[0].Trim()
-        Write-Success "NVIDIA GPU Detected: $GpuName (CUDA Accelerated)"
+        $GpuOutput = @(& nvidia-smi --query-gpu=name --format=csv,noheader 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $GpuOutput.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($GpuOutput[0])) {
+            $GpuName = $GpuOutput[0].Trim()
+            Write-Success "NVIDIA GPU Detected: $GpuName (CUDA Accelerated)"
+        } else {
+            Write-Info "NVIDIA driver detected; no active GPU queried."
+        }
     } catch {
-        Write-Info "NVIDIA driver found; CUDA ready."
+        Write-Info "NVIDIA driver probe skipped; continuing in CPU/Mock mode."
     }
 } else {
     Write-Info "NVIDIA GPU not detected. High-efficiency CPU & Mock mode enabled (0 API cost)."
 }
 
 # 3. Python & Virtual Environment Setup
-Write-Step "3/5" "Configuring isolated Python environment..."
+Write-Step "3/5" "Configuring isolated Python >=3.12 environment..."
 
-# Check Astral uv
 $UvCmd = Get-Command uv -ErrorAction SilentlyContinue
 if (-not $UvCmd -and (Test-Path "$env:USERPROFILE\.cargo\bin\uv.exe")) {
     $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
@@ -125,63 +174,55 @@ if (-not $UvCmd -and (Test-Path "$env:LOCALAPPDATA\uv\uv.exe")) {
     $env:PATH = "$env:LOCALAPPDATA\uv;$env:PATH"
     $UvCmd = Get-Command uv -ErrorAction SilentlyContinue
 }
+if (-not $UvCmd -and (Test-Path "$env:USERPROFILE\.local\bin\uv.exe")) {
+    $env:PATH = "$env:USERPROFILE\.local\bin;$env:PATH"
+    $UvCmd = Get-Command uv -ErrorAction SilentlyContinue
+}
 
-$VenvPython = Join-Path $TargetDir ".venv\Scripts\python.exe"
+$VenvPath = Join-Path $TargetDir ".venv"
+$VenvPython = Join-Path $VenvPath "Scripts\python.exe"
 
 if (-not (Test-Path $VenvPython)) {
     if ($UvCmd) {
         Write-Info "Creating virtual environment using uv (Python $PythonVersion)..."
-        & uv venv --python $PythonVersion (Join-Path $TargetDir ".venv")
+        & uv venv --python $PythonVersion $VenvPath
+        if ($LASTEXITCODE -ne 0) {
+            throw "uv venv failed with exit code $LASTEXITCODE."
+        }
     } else {
-        # Try system Python
         $PyLauncher = Get-Command py -ErrorAction SilentlyContinue
         $PyCmd = Get-Command python -ErrorAction SilentlyContinue
-
         $Created = $false
+
         if ($PyLauncher) {
             Write-Info "Trying Python launcher (py -3)..."
-            try {
-                & py "-$PythonVersion" -m venv (Join-Path $TargetDir ".venv") 2>$null
-                if (Test-Path $VenvPython) { $Created = $true }
-            } catch {}
-            if (-not $Created) {
-                try {
-                    & py -3 -m venv (Join-Path $TargetDir ".venv") 2>$null
-                    if (Test-Path $VenvPython) { $Created = $true }
-                } catch {}
+            & py -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                & py -3 -m venv $VenvPath
+                if ($LASTEXITCODE -eq 0 -and (Test-Path $VenvPython)) { $Created = $true }
             }
         }
 
         if (-not $Created -and $PyCmd) {
             Write-Info "Trying system python -m venv..."
-            try {
-                & python -m venv (Join-Path $TargetDir ".venv") 2>$null
-                if (Test-Path $VenvPython) { $Created = $true }
-            } catch {}
-        }
-
-        if (-not $Created) {
-            Write-Info "Bootstrapping Astral uv package manager for autonomous Python $PythonVersion..."
-            Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
-            if (Test-Path "$env:USERPROFILE\.cargo\bin\uv.exe") {
-                $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
-            }
-            if (Test-Path "$env:LOCALAPPDATA\uv\uv.exe") {
-                $env:PATH = "$env:LOCALAPPDATA\uv;$env:PATH"
-            }
-            $UvCmd = Get-Command uv -ErrorAction SilentlyContinue
-            if ($UvCmd) {
-                Write-Info "Provisioning standalone Python $PythonVersion runtime..."
-                & uv venv --python $PythonVersion (Join-Path $TargetDir ".venv")
+            & python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                & python -m venv $VenvPath
+                if ($LASTEXITCODE -eq 0 -and (Test-Path $VenvPython)) { $Created = $true }
             }
         }
     }
 }
 
 if (-not (Test-Path $VenvPython)) {
-    Write-Host "`n[ERROR] Could not initialize Python virtual environment." -ForegroundColor Red
-    Write-Host "Please install Python 3.12+ from https://www.python.org/downloads/ or run:" -ForegroundColor Yellow
-    Write-Host "irm https://astral.sh/uv/install.ps1 | iex" -ForegroundColor Yellow
+    Write-Host "`n[ERROR] Could not initialize a Python 3.12+ virtual environment." -ForegroundColor Red
+    Write-Host "Please install Python 3.12+ from https://www.python.org/downloads/ or install Astral uv from a verified release." -ForegroundColor Yellow
+    exit 1
+}
+
+& $VenvPython -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "`n[ERROR] Active virtual environment Python is older than 3.12." -ForegroundColor Red
     exit 1
 }
 
@@ -191,7 +232,7 @@ Write-Success "Active Python environment: Python $PyVer"
 # 4. Dependency Installation
 Write-Step "4/5" "Verifying biocompute dependencies..."
 $PyProject = Join-Path $TargetDir "pyproject.toml"
-$DoneFile = Join-Path $TargetDir ".venv\install.done"
+$DoneFile = Join-Path $VenvPath "install.done"
 
 $NeedsInstall = $true
 if ((Test-Path $DoneFile) -and (Test-Path $PyProject)) {
@@ -206,8 +247,14 @@ if ($NeedsInstall) {
     Write-Info "Installing package & dependencies via pip install -e . (RDKit, FastAPI, BioNeMo)..."
     if ($UvCmd) {
         & uv pip install --python $VenvPython -q -e .
+        if ($LASTEXITCODE -ne 0) {
+            throw "uv pip install failed with exit code $LASTEXITCODE."
+        }
     } else {
         & $VenvPython -m pip install -q -e .
+        if ($LASTEXITCODE -ne 0) {
+            throw "pip install failed with exit code $LASTEXITCODE."
+        }
     }
     Copy-Item -Path $PyProject -Destination $DoneFile -Force
     Write-Success "Dependencies installed and cached."
@@ -221,6 +268,8 @@ $EnvFile = Join-Path $TargetDir ".env"
 if (-not (Test-Path $EnvFile)) {
     @"
 # JORWAL NIM - Local Configuration
+HOST=$HostAddress
+PORT=$Port
 USE_MOCK=true
 DISABLE_TRIAL_LIMIT=true
 NVIDIA_API_KEY=
@@ -228,18 +277,16 @@ NVIDIA_API_KEY=
     Write-Success "Created default .env (Mock Mode enabled, zero-credit required)"
 }
 
-# Write launcher bat
 $RunBat = Join-Path $TargetDir "run.bat"
 @"
 @echo off
 cd /d "%~dp0"
 title JORWAL NIM Cockpit
 echo Starting JORWAL NIM Cockpit...
-.venv\Scripts\python.exe serve_cockpit.py --port $Port --open
+.venv\Scripts\python.exe serve_cockpit.py --host $HostAddress --port $Port --open --local
 pause
 "@ | Out-File -FilePath $RunBat -Encoding ascii
 
-# Create Desktop Shortcut
 try {
     $WshShell = New-Object -ComObject WScript.Shell
     $DesktopPath = [Environment]::GetFolderPath('Desktop')
@@ -253,14 +300,34 @@ try {
     Write-Info "Desktop shortcut skipped."
 }
 
-# Launch Cockpit
+# Launch Cockpit & Probe Active Port
 Write-Host "`n==============================================================================" -ForegroundColor Green
 Write-Host "  Setup Complete! Launching JORWAL NIM Cockpit..." -ForegroundColor Cyan
-Write-Host "  URL: http://localhost:$Port" -ForegroundColor White
+Write-Host "  URL: http://${HostAddress}:${Port}/cockpit.html" -ForegroundColor White
 Write-Host "==============================================================================" -ForegroundColor Green
 
-$LaunchArgs = @("--port", $Port)
 if (-not $NoBrowser) {
-    $LaunchArgs += "--open"
+    $ProbeJob = Start-Job -ScriptBlock {
+        param($ProbeUrl, $OpenUrl)
+        for ($i = 0; $i -lt 30; $i++) {
+            try {
+                $r = Invoke-WebRequest -Uri $ProbeUrl -UseBasicParsing -TimeoutSec 1
+                if ($r.StatusCode -eq 200) {
+                    Start-Process $OpenUrl
+                    break
+                }
+            } catch {
+            }
+            Start-Sleep -Milliseconds 500
+        }
+    } -ArgumentList "http://${HostAddress}:${Port}/api/health", "http://${HostAddress}:${Port}/cockpit.html"
 }
-& $VenvPython (Join-Path $TargetDir "serve_cockpit.py") @LaunchArgs
+
+& $VenvPython (Join-Path $TargetDir "serve_cockpit.py") --host $HostAddress --port $Port --local
+$ServerExit = $LASTEXITCODE
+if ($ProbeJob) {
+    Remove-Job -Job $ProbeJob -Force -ErrorAction SilentlyContinue
+}
+if ($ServerExit -ne 0) {
+    throw "serve_cockpit.py exited with code $ServerExit."
+}

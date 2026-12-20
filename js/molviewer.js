@@ -56,12 +56,22 @@ const TARGET_REGISTRY = {
   }
 };
 
+const NON_LIGAND_HETATMS = [
+  'HOH', 'DOD', 'WAT', 'NA', 'CL', 'MG', 'ZN', 'CA', 'K', 'SO4', 'PO4',
+  'EDO', 'GOL', 'PEG', 'ACT', 'DMS', 'TRS', 'MES', 'EPE', 'MPD', 'FMT', 'CIT'
+];
+
 const EXCLUDED_HETERO = new Set([
-  'HOH', 'WAT', 'DOD', 'MG', 'ZN', 'CA', 'CL', 'NA', 'K', 'MN', 'FE', 'BR', 'IOD',
-  'SO4', 'PO4', 'GOL', 'EDO', 'PEG', 'DMS', 'ACT', 'GDP', 'GTP', 'ATP', 'ADP', 'ACP', 'ANP'
+  ...NON_LIGAND_HETATMS,
+  'MN', 'FE', 'BR', 'IOD',
+  'GDP', 'GTP', 'ATP', 'ADP', 'ACP', 'ANP'
 ]);
 
 let viewer = null;
+let viewerCanvasEl = null;
+let viewerResizeObserver = null;
+let viewerResizeRaf = 0;
+let isContextLost = false;
 let currentTargetId = '8AZV';
 let isRotating = false;
 let isSurfaceActive = false;
@@ -256,7 +266,7 @@ function renderComplex(pdbText, target) {
   }
 
   viewer.setStyle(
-    { model: 0, hetflag: true },
+    { model: 0, hetflag: true, not: { resn: NON_LIGAND_HETATMS } },
     {
       stick: { colorscheme: 'greenCarbon', radius: 0.28 }
     }
@@ -347,7 +357,7 @@ export function focusPocket() {
   if (target && target.pocketResidues) {
     viewer.zoomTo({ resi: target.pocketResidues }, 600);
   } else {
-    viewer.zoomTo({ hetflag: true }, 600);
+    viewer.zoomTo({ hetflag: true, not: { resn: NON_LIGAND_HETATMS } }, 600);
   }
 }
 
@@ -369,6 +379,94 @@ export function resetCamera() {
 
 function getThemeCanvasColor() {
   return document.documentElement.getAttribute('data-theme') === 'light' ? '#F1F5F9' : '#05070A';
+}
+
+function loseCanvasWebGLContext(canvas) {
+  if (!canvas || typeof canvas.getContext !== 'function') return;
+  canvas.__bionemoDisposed = true;
+  for (const ctxType of ['webgl', 'webgl2', 'experimental-webgl']) {
+    try {
+      const gl = canvas.getContext(ctxType);
+      if (gl) {
+        const ext = gl.getExtension('WEBGL_lose_context');
+        if (ext && typeof ext.loseContext === 'function') {
+          ext.loseContext();
+        }
+        break;
+      }
+    } catch (_) { /* ignore */ }
+  }
+}
+
+function disposeViewerResources() {
+  if (viewerResizeRaf) {
+    cancelAnimationFrame(viewerResizeRaf);
+    viewerResizeRaf = 0;
+  }
+  if (viewerResizeObserver) {
+    try { viewerResizeObserver.disconnect(); } catch (_) { /* ignore */ }
+    viewerResizeObserver = null;
+  }
+  if (viewer) {
+    try { viewer.spin(false); } catch (_) { /* ignore */ }
+    try { viewer.clear(); } catch (_) { /* ignore */ }
+  }
+  if (viewerCanvasEl) {
+    loseCanvasWebGLContext(viewerCanvasEl);
+    viewerCanvasEl = null;
+  }
+  if (containerEl) {
+    containerEl.querySelectorAll('canvas').forEach(loseCanvasWebGLContext);
+    containerEl.replaceChildren();
+  }
+  viewer = null;
+  surfaceObj = null;
+  isSurfaceActive = false;
+  isContextLost = false;
+}
+
+function bindViewerLifecycleListeners() {
+  if (!containerEl) return;
+  const canvas = containerEl.querySelector('canvas');
+  viewerCanvasEl = canvas || null;
+  if (canvas) {
+    canvas.addEventListener('webglcontextlost', (ev) => {
+      ev.preventDefault();
+      if (canvas.__bionemoDisposed) return;
+      isContextLost = true;
+      if (statusBadgeEl) {
+        statusBadgeEl.innerHTML = `<span class="badge-illustrative">WebGL Context Lost — Recovering</span>`;
+      }
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      if (canvas.__bionemoDisposed) return;
+      isContextLost = false;
+      const cached = pdbCache.get(currentTargetId);
+      const target = TARGET_REGISTRY[currentTargetId];
+      if (cached && target && viewer) {
+        renderComplex(cached, target);
+      }
+    });
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    if (viewerResizeObserver) {
+      try { viewerResizeObserver.disconnect(); } catch (_) { /* ignore */ }
+    }
+    viewerResizeObserver = new ResizeObserver(() => {
+      if (!viewer || isContextLost) return;
+      if (viewerResizeRaf) cancelAnimationFrame(viewerResizeRaf);
+      viewerResizeRaf = requestAnimationFrame(() => {
+        viewerResizeRaf = 0;
+        if (!viewer || isContextLost) return;
+        try {
+          viewer.resize();
+          viewer.render();
+        } catch (_) { /* ignore */ }
+      });
+    });
+    viewerResizeObserver.observe(containerEl);
+  }
 }
 
 let viewerInitialized = false;
@@ -402,12 +500,13 @@ async function init() {
   mobileGuardEl = document.getElementById('mobile-touch-guard');
   mobileExitBtn = document.getElementById('btn-mobile-exit-3d');
 
-  containerEl.replaceChildren();
+  disposeViewerResources();
   viewer = $3Dmol.createViewer(containerEl, {
     backgroundColor: getThemeCanvasColor(),
     antialias: true,
     defaultcolors: $3Dmol.rasmolElementColors
   });
+  bindViewerLifecycleListeners();
 
   window.addEventListener('bionemo:theme-changed', () => {
     if (viewer) {

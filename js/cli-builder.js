@@ -16,7 +16,7 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
     target: '7RPZ',
     poses: 5,
     admetFilter: true,
-    batchSize: 32,
+    batchSize: 16,
     outputFormat: 'json',
     mock: true
   };
@@ -128,6 +128,8 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
     btnCopy = document.getElementById('btn-copy-cli-command');
     presetBtns = Array.from(document.querySelectorAll('.cli-preset-btn'));
 
+    if (selectBatch) selectBatch.value = String(state.batchSize);
+
     // Input listeners
     if (selectEndpoint) {
       selectEndpoint.addEventListener('change', (e) => {
@@ -185,17 +187,28 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
 
     // Copy Button
     if (btnCopy) {
+      let copyOriginalNodes = null;
+      let copyTimerId = null;
       btnCopy.addEventListener('click', async () => {
         const raw = generateRawCommand();
         const ok = await copyToClipboard(raw);
         if (ok) {
-          const original = btnCopy.innerHTML;
+          if (!copyOriginalNodes) {
+            copyOriginalNodes = Array.from(btnCopy.childNodes);
+          }
+          if (copyTimerId) {
+            clearTimeout(copyTimerId);
+          }
           btnCopy.innerHTML = `
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
             <span>Command Copied!</span>
           `;
-          setTimeout(() => {
-            btnCopy.innerHTML = original;
+          copyTimerId = setTimeout(() => {
+            if (copyOriginalNodes) {
+              btnCopy.replaceChildren(...copyOriginalNodes);
+              copyOriginalNodes = null;
+            }
+            copyTimerId = null;
           }, 2000);
         }
       });

@@ -1,5 +1,5 @@
 name: bionemo-agentic-scientist
-version: "2.4.0"
+version: "2.3.0"
 title: "Autonomous BioNeMo & NIM Drug Discovery Swarm"
 description: >
   An autonomous multi-agent scientific discovery OS powered by NVIDIA BioNeMo NIMs.
@@ -8,8 +8,11 @@ description: >
   and automated Opentrons OT-2 robotics / FDA IND Section 2 briefing dossier compilation.
 
 schema_version: "v1"
-author: "NVIDIA BioNeMo Benchmark Team"
-license: "AGPL-3.0"
+author: "Aarav Jorwal (@Jorwalzzz) — Independent Developer (Not affiliated with NVIDIA)"
+license: "AGPL-3.0-only"
+package: "jorwal"
+repository: "https://github.com/Jorwalzzz/jorwal-labs"
+homepage: "https://jorwalzzz.github.io/jorwal-labs/bionemo/"
 
 # Target Microservices & Deployment Spec
 services:
@@ -52,7 +55,7 @@ pipeline:
     - id: "generative_chemist"
       agent: "Dr. Aris (Generative Chemist)"
       service: "molmim-nim"
-      steering: "cma-es"
+      steering: "pareto-scaffold-mutation"
     - id: "medchem_critic"
       agent: "Dr. Marcus (MedChem Critic)"
       rules: ["Lipinski", "Veber", "PAINS", "SAScore<=7.0", "hERG"]

@@ -2,6 +2,6 @@
   "name": "jorwal-labs",
   "compatibility_date": "2026-09-21",
   "assets": {
-    "directory": "."
+    "directory": "./_site"
   }
 }

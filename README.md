@@ -3,12 +3,12 @@
 [![CI / Pytest](https://img.shields.io/badge/pytest-100%25%20hermetic%20passed-brightgreen.svg)](tests/)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/)
 [![NVIDIA NIM](https://img.shields.io/badge/NVIDIA-BioNeMo%20NIM-76B900.svg)](https://build.nvidia.com)
-[![PyPI Version](https://img.shields.io/pypi/v/jorwal-nim.svg?color=blue)](https://pypi.org/project/jorwal-nim/)
-[![npm Version](https://img.shields.io/npm/v/jorwal-nim.svg?color=red)](https://www.npmjs.com/package/jorwal-nim)
+[![PyPI Version](https://img.shields.io/pypi/v/jorwal.svg?color=blue)](https://pypi.org/project/jorwal/)
+[![Live Cockpit](https://img.shields.io/badge/Pages-Live%20Showcase-0ea5e9.svg)](https://jorwalzzz.github.io/jorwal-labs/bionemo/)
 [![ORCID iD](https://img.shields.io/badge/ORCID-0009--0008--8922--3599-A6CE39.svg)](https://orcid.org/0009-0008-8922-3599)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 
-An open-source **NVIDIA BioNeMo & NIM Inference Benchmark Suite** and interactive 3D biocompute cockpit evaluating **ESM-2** (embeddings), **ESMFold** (3D structure prediction), **MolMIM** (generative chemistry), and **DiffDock** (molecular docking)—with **wire-overhead vs. server-compute decomposition**, **3D RDKit pose plausibility checks**, and a **100% hermetic CI/CD test harness**.
+An open-source **NVIDIA BioNeMo & NIM Inference Benchmark Suite** and interactive 3D biocompute cockpit ([`Jorwalzzz/jorwal-labs`](https://github.com/Jorwalzzz/jorwal-labs) · [Live Static Showcase](https://jorwalzzz.github.io/jorwal-labs/bionemo/)) evaluating **ESM-2** (embeddings), **ESMFold** (3D structure prediction), **MolMIM** (generative chemistry), and **DiffDock** (molecular docking)—with **wire-overhead vs. server-compute decomposition**, **3D RDKit pose plausibility checks**, and a **100% hermetic CI/CD test harness**.
 
 ---
 
@@ -70,14 +70,14 @@ The benchmark suite orchestrates a modular 5-stage bio-cheminformatics pipeline:
          │                                          │
          └───────────────────┬──────────────────────┘
                              ▼
-              [ src/metrics.py & Reporter ]
+     [ src/bionemo_benchmark/core/metrics.py & Reporter ]
                              │
          ┌───────────────────┼───────────────────┐
          ▼                   ▼                   ▼
-[ benchmark_summary.csv ] [ throughput_comparison.png ] [ latency_vs_length.png ]
+[ Local CSV Telemetry ] [ Throughput Plot ] [ Latency Scaling Plot ]
 ```
 
-1. **Protein Sequence Extraction & Verification**: Validates canonical 20 IUPAC amino acid residues across targets ranging from 76 to 850 residues.
+1. **Protein Sequence Extraction & Verification**: Validates canonical 20 IUPAC amino acid residues across targets ranging from 76 to 932 residues.
 2. **Small-Molecule Ligand Sanitization**: Uses RDKit to parse chemical graphs, verify explicit valencies, generate canonical isomeric SMILES, and extract key physicochemical properties (MW, LogP, HBD, HBA, TPSA).
 3. **NVIDIA NIM ESM-2 Embeddings**: Connects to NVIDIA NIM REST microservices (`integrate.api.nvidia.com`) with exponential backoff, rate-limit retry logic (HTTP 429), and granular latency breakdown (network overhead vs. server inference).
 4. **Local CPU Unaccelerated Baseline**: Loads Hugging Face's `facebook/esm2_t6_8M_UR50D` on single-socket host CPU to measure time-per-residue ($ms/\text{residue}$) and token throughput ($\text{tokens}/\text{sec}$).
@@ -116,33 +116,35 @@ Molecular docking via DiffDock relies on reverse diffusion stochastic differenti
 ├── run_benchmark.py            # CLI entry point supporting both live and CI/CD mock execution
 ├── serve_cockpit.py            # Interactive Web Cockpit server (FastAPI)
 ├── data/
-│   ├── pdbs/                   # Experimental crystallographic PDB targets (10 structures)
-│   └── sample_complexes.json   # Diverse protein-ligand targets (76 - 932 aa + FDA drugs)
+│   ├── pdbs/                   # Experimental crystallographic PDB targets (25 structures)
+│   └── sample_complexes.json   # 10 diverse protein-ligand targets (76 - 932 aa + FDA drugs)
 ├── scripts/
 │   ├── installers/             # Universal deployment installers (bat, ps1, sh, cs)
+│   ├── stage_public_site.py    # Allowlisted static site builder for _site/
 │   └── audit/                  # Release, viewport, and live-site audit scripts
 ├── src/
-│   ├── __init__.py             # Backward-compatibility import shim
-│   └── bionemo_benchmark/      # Domain-driven modular package
-│       ├── core/               # Baseline, NimBioClient, metrics, models, pipeline
+│   └── bionemo_benchmark/      # Domain-driven modular package (Python >=3.12)
 │       ├── agents/             # Multi-agent AI drug discovery council
-│       ├── infra/              # Sentinel, rate limiting, and message bus
-│       ├── domain/             # PDB utilities, sequence verification, OT-2 robotics
-│       └── reporting/          # IND dossier compiler, visualizer, NVIDIA showcase
+│       ├── cli/                # Serve and benchmark CLI entrypoints
+│       ├── core/               # Baseline, NimBioClient, eval_suite, metrics, models, pipeline
+│       ├── domain/             # PDB utilities, 3D interactions, pose validation, OT-2 robotics
+│       ├── infra/              # Sentinel, auth, rate limiting, and message bus
+│       ├── mcp/                # FastMCP bioinformatics server implementation
+│       ├── reporting/          # IND dossier compiler, visualizer, NVIDIA showcase
+│       └── server/             # FastAPI cockpit server, routes, and serializers
+├── tools/
+│   └── bionemo_mcp_server.py   # Portable MCP launcher shim
 ├── index.html                    # Main landing portal
 ├── cockpit.html                  # Interactive WebGL biocompute studio
-├── cockpit.css                   # Obsidian Lab dark theme styles
-├── css/                          # Modular section stylesheets
+├── cockpit.css                   # Obsidian Lab dark/light theme styles
+├── css/                          # Modular section stylesheets and design tokens
 ├── js/
 │   ├── cockpit/                  # Modular ES6 biocompute studio & 3Dmol.js visualizer
 │   ├── cli-builder.js            # Interactive CLI reproducibility generator
 │   └── frame-guard.js            # CSP-compliant frame guard & CDN fallback loader
 ├── assets/                       # Vector brand icons and logos
-├── data/
-│   ├── pdbs/                     # Experimental crystallographic PDB targets
-│   └── sample_complexes.json     # Diverse protein-ligand targets (76 - 932 aa + FDA drugs)
-├── tests/                      # 100% hermetic pytest suite
-└── results/                    # Publication charts, CSV telemetry, FDA dossiers
+├── tests/                        # 100% hermetic pytest + Node JS unit test suite
+└── results/                      # Tracked reference summary JSON, FDA IND PDF, dossiers & SOPs
 ```
 
 ---
@@ -157,7 +159,7 @@ Launch the isolated production container with zero local dependency installation
 docker compose up --build
 ```
 
-The interactive cockpit dashboard is available at **`http://localhost:8088/cockpit.html`** with automated health monitoring at `http://localhost:8088/api/health`. To use live NVIDIA NIM endpoints within the container, supply your `NVIDIA_API_KEY` via a root `.env` file or export it directly.
+The interactive cockpit dashboard is available at **`http://127.0.0.1:8000/cockpit.html`** with automated health monitoring at `http://127.0.0.1:8000/api/health`. To use live NVIDIA NIM endpoints within the container, supply your `NVIDIA_API_KEY` via a root `.env` file or export it directly.
 
 ---
 
@@ -202,7 +204,7 @@ To run the interactive Autonomous AI Drug Discovery Studio locally:
 ```bash
 python serve_cockpit.py
 ```
-Open **`http://localhost:8000`** in any browser. You can click **`🧭 10-Step Interactive Guide`** to explore the entire architecture, run live micro-benchmarks, fold sequences with ESMFold, design leads, stress-test resistance mutations, compile Opentrons OT-2 robotics code, and download FDA IND briefing dossiers.
+Open **`http://127.0.0.1:8000`** in any browser (or explore the static showcase at [`https://jorwalzzz.github.io/jorwal-labs/bionemo/`](https://jorwalzzz.github.io/jorwal-labs/bionemo/)). You can click **`10-Step Interactive Guide`** inside the cockpit to explore the architecture, fold sequences with ESMFold, design leads, stress-test resistance mutations, compile Opentrons OT-2 robotics code, and download FDA IND briefing dossiers.
 
 ### 4. Run Benchmark CLI (Zero-Configuration CI/CD Mock Mode)
 
@@ -212,7 +214,7 @@ If you do not have an active API key or are running in an automated CI/CD pipeli
 python run_benchmark.py --mock --save-plots
 ```
 
-This will run all 5 sample complexes, display the console summary table, export `results/benchmark_summary.csv`, and render the high-resolution charts in `results/`.
+This will run all 10 sample complexes, display the console summary table, write local CSV telemetry to `results/benchmark_summary.csv`, and render 300 DPI plots locally inside `results/`.
 
 ### 5. Run Benchmark CLI (Live Production NVIDIA NIM Endpoints)
 
@@ -238,15 +240,15 @@ All tests execute in isolated environments with comprehensive coverage of valid 
 
 ## Benchmark Results & Provenance
 
-This repository separates **local/cloud execution telemetry** from **H100 reference projections** so every number is auditable:
+This repository strictly separates **Measured telemetry** from **Illustrative reference projections and simulations** so every number is auditable:
 
-1. **Local CPU Baseline + NIM Telemetry (`results/benchmark_summary.csv`)**:
-   - `run_benchmark.py` measures real host CPU execution (`facebook/esm2_t6_8M_UR50D`, `cpu_is_mock=False`) across 10 crystallographic protein–ligand complexes (76–932 aa) and decomposes NIM calls into `nim_server_inference_ms` vs. `nim_network_overhead_ms`.
-   - Every row explicitly records `nim_is_mock` and `diffdock_is_mock` (`False` when live `health.api.nvidia.com` responds `200 OK`; `True` when offline `--mock` or endpoint `403`/`404` fallback is active).
-2. **H100 SXM5 vs. EPYC 7763 Reference Profile (`results/benchmark_summary.json`)**:
-   - Marked `is_reference_projection: true` (`basis: "Illustrative"` in `/api/benchmark/speedup`), modeling warm-container TensorRT FP16/FP8 H100 latencies (54.8x arithmetic / 54.1x geometric mean) without WAN overhead for UI and scaling-curve comparison.
+1. **Measured Local / CI Telemetry (`results/benchmark_summary.csv`):**
+   - `Measured` is reserved strictly for real host execution and verified live API responses recorded in `results/benchmark_summary.csv`: real host CPU baselines (`facebook/esm2_t6_8M_UR50D`, `cpu_is_mock=False`) across the 10 crystallographic protein–ligand complexes (76–932 aa) and live NVIDIA NIM telemetry (`nim_is_mock=False`, `diffdock_is_mock=False`) decomposed into `nim_server_inference_ms` vs. `nim_network_overhead_ms`.
+   - Offline `--mock` and endpoint fallback runs explicitly record `nim_is_mock=True` / `diffdock_is_mock=True` and are labeled `Illustrative`.
+2. **Illustrative H100 SXM5 vs. EPYC 7763 Reference Projection (`results/benchmark_summary.json`):**
+   - Marked `is_reference_projection: true` (`Illustrative` / `Reference Projection` across the web UI and dossiers), modeling warm-container TensorRT FP16/FP8 H100 latencies without WAN overhead: **54.1x** geometric mean speedup, **54.8x** arithmetic mean speedup, **60.6x** 5-workload suite aggregate (`313.50s` CPU / `5.170s` GPU), and **58.9x** representative single-complex screening cycle (`32.40s` CPU / `0.55s` NIM, saving **88.5 hours** per 10,000 complexes).
 
-### Sample Cloud Run Profile (Wire-Bound vs. Compute-Bound)
+### Illustrative Sample Cloud Run Profile (5-Complex Wire-Bound vs. Compute-Bound Subset)
 | Complex ID | Target Protein Name | Length | FDA Drug Ligand | MW (g/mol) | CPU Latency | CPU Throughput | NIM GPU Latency | NIM GPU Throughput | Acceleration Factor | DiffDock Top Affinity |
 |:---|:---|:---:|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | `complex_01` | Human Ubiquitin | 76 aa | Aspirin | 180.04 | 25.8 ms | 2,942 tok/s | 45.1 ms | 1,686 tok/s | **0.6x** *(wire-bound)* | -8.62 kcal/mol |
@@ -263,12 +265,12 @@ This repository separates **local/cloud execution telemetry** from **H100 refere
 
 ## Visualizations
 
-The generated artifacts are rendered at 300 DPI and stored in `results/`:
+Running `python run_benchmark.py --mock --save-plots` (or live mode with `--save-plots`) generates 300 DPI Matplotlib/Seaborn charts locally inside `results/` (gitignored local outputs):
 
-- **Throughput Comparison** (`results/throughput_comparison.png`):
-  Comparative bar chart highlighting token throughput (residues/sec) and speedup multipliers across all target complexes.
-- **Latency Scaling Curve** (`results/latency_vs_length.png`):
-  Execution latency plotted as a function of sequence length, demonstrating the divergence between quadratic CPU scaling and GPU TensorRT microservice throughput.
+- **Throughput Comparison**:
+  Comparative bar chart highlighting token throughput (residues/sec) and speedup multipliers across all 10 target complexes.
+- **Latency Scaling Curve**:
+  Execution latency plotted as a function of sequence length (76–932 aa), illustrating host CPU scaling vs. NIM microservice throughput.
 
 ---
 
@@ -288,14 +290,17 @@ Special thanks to:
 
 ## License & Trademark Ownership
 
-This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. See the [LICENSE](LICENSE) file for complete terms.
+This project is licensed under the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**. See the [LICENSE](LICENSE) file for complete terms and the canonical repository at [`https://github.com/Jorwalzzz/jorwal-labs`](https://github.com/Jorwalzzz/jorwal-labs).
 
 ### 🛡️ Why AGPLv3 Protects This Project:
 - **Prevents Proprietary Cloud Forking (SaaS Loophole Closed)**: Under standard MIT or Apache 2.0 licenses, any commercial entity could take your entire code, host it as a closed proprietary cloud platform without sharing a single line of modifications. AGPLv3 **legally obligates** anyone running modified versions over a network to release their complete source code under the same copyleft license.
 - **Enforces Reciprocal Open Science**: Ensures all downstream improvements, algorithmic enhancements, and model integrations remain openly accessible to the scientific community.
 - **Guarantees Author Attribution**: Preserves copyright and original author credit across all distributions and derivatives.
 
-### ⚖️ Trademark & Attribution Notice
+### ⚖️ Trademark & Non-Affiliation Notice
+
+> **NVIDIA Trademark & Non-Affiliation Notice:** NVIDIA, BioNeMo, NIM, TensorRT, and Hopper are trademarks and/or registered trademarks of NVIDIA Corporation in the United States and other jurisdictions. This open-source benchmark suite, web interface, and research evaluation are independently developed by Aarav Jorwal and are not sponsored, endorsed, certified, or affiliated with NVIDIA Corporation.
+
 The names **"Jorwal"**, **"Jorwalzzz"**, and associated logos are personal and project marks of **Aarav Jorwal** ([github.com/Jorwalzzz](https://github.com/Jorwalzzz)).
 
 While this repository is openly licensed under AGPLv3, the license does not grant permission to use the author's name or project branding for marketing or endorsement of derivative works without prior consent. See [TRADEMARK.md](TRADEMARK.md) for brand guidelines.

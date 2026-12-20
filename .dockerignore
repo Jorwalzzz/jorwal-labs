@@ -63,12 +63,16 @@ src/bionemo_benchmark/data/
 src/bionemo_benchmark/data/**
 .env
 .env.*
+.owner_boot_token
 data/.*
 data/*_auth.json
 data/*_ledger.json
 data/feedback_submissions.json
 data/*.db*
 data/*.sqlite*
+results/runs/
+results/benchmark_summary.csv
+results/*.png
 scratch/
 dist_npm/
 node_modules/

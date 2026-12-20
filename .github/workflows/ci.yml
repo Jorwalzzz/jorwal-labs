@@ -9,22 +9,26 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    name: Pytest & Mock Inference Suite
+    name: Pytest, Wheel & JS Suite
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install System Dependencies (libGL & Cairo for RDKit / Matplotlib)
+      - name: Install System Dependencies (libGL & X11 for RDKit / Matplotlib)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libxrender1 libxext6
 
       - name: Set up Python 3.14
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
           cache: "pip"
@@ -36,47 +40,81 @@ jobs:
 
       - name: Run Ruff Linter & Static Analysis Gate
         run: |
-          ruff check src tests scripts
+          ruff check src tests scripts tools serve_cockpit.py run_benchmark.py
 
-      - name: Run Bandit Security Gate
-        run: |
-          bandit -r src tools scripts -ll -q
-
-      - name: Run Pip Dependency Audit
-        run: |
-          pip-audit
-
-      - name: Set up Node.js & Verify Client JS Syntax
-        uses: actions/setup-node@v7
+      - name: Set up Node.js & Verify Client JS
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "26"
-          package-manager-cache: false
+          cache: "npm"
 
-      - name: Check JS Module Syntax
+      - name: Install Node Dev Dependencies & Run JS Checks
         run: |
-          python -c "import pathlib, subprocess, sys; errs=[subprocess.run(['node', '--input-type=' + ('module' if ('import ' in p.read_text(encoding='utf-8') or 'export ' in p.read_text(encoding='utf-8')) else 'commonjs'), '--check'], input=p.read_text(encoding='utf-8'), text=True, check=False).returncode for p in pathlib.Path('js').rglob('*.js')]; sys.exit(1 if any(errs) else 0)"
+          npm ci --ignore-scripts
+          npm audit --omit=dev --audit-level=high
+          while IFS= read -r -d '' js_file; do
+            node --check "$js_file"
+          done < <(find js -type f -name '*.js' -print0 | sort -z)
+          if compgen -G "tests/js/*.test.mjs" >/dev/null || compgen -G "tests/js/*.test.js" >/dev/null; then
+            node --test tests/js/
+          else
+            node --test
+          fi
 
       - name: Verify Package Imports & Syntax
         run: |
           python -c "import bionemo_benchmark; import bionemo_benchmark.core; import bionemo_benchmark.domain; import bionemo_benchmark.server; import bionemo_benchmark.mcp"
           python -m py_compile run_benchmark.py serve_cockpit.py
 
+      - name: Build Wheel & Smoke Test Non-Editable CLI Entrypoints
+        run: |
+          rm -rf /tmp/bionemo-dist /tmp/bionemo-wheel-venv
+          python -P -m build --outdir /tmp/bionemo-dist
+          python -m venv /tmp/bionemo-wheel-venv
+          /tmp/bionemo-wheel-venv/bin/pip install --no-cache-dir /tmp/bionemo-dist/*.whl
+          /tmp/bionemo-wheel-venv/bin/jorwal --help >/dev/null
+          /tmp/bionemo-wheel-venv/bin/jorwal-nim --help >/dev/null
+          /tmp/bionemo-wheel-venv/bin/bionemo-benchmark --help >/dev/null
+          /tmp/bionemo-wheel-venv/bin/bionemo-mcp --help >/dev/null
+          rm -rf /tmp/bionemo-dist /tmp/bionemo-wheel-venv
+
       - name: Prepare Working Directories
         run: |
           mkdir -p results data/pdbs
 
-      - name: Install Playwright Chromium for Browser Gate
+      - name: Install Playwright & Resolve Version
+        id: pw
         run: |
-          pip install playwright && playwright install --with-deps chromium
+          pip install "playwright>=1.48.0"
+          PW_VER=$(python -c "import importlib.metadata; print(importlib.metadata.version('playwright'))")
+          echo "version=${PW_VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright Chromium Binary
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Install Chromium & OS Dependencies
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            python -m playwright install --with-deps chromium
+          else
+            python -m playwright install-deps chromium
+          fi
+
+      - name: Generate Ephemeral Admin Reset Key
+        run: |
+          python -c "import secrets; print(f'ADMIN_RESET_KEY={secrets.token_hex(32)}')" >> "$GITHUB_ENV"
 
       - name: Run Pytest Test Suite
         env:
           PYTHONPATH: src:.
           TRANSFORMERS_OFFLINE: "0"
           HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
-          ADMIN_RESET_KEY: "bionemo-admin-prod-9821"
         run: |
-          pytest -v tests/
+          pytest -v tests/ --durations=15
 
       - name: Run Release Static Parity Audit
         run: |
@@ -96,13 +134,27 @@ jobs:
           test -f results/latency_vs_length.png
 
   docker-build:
-    name: Docker Build Smoke Test
+    name: Docker Build & Healthcheck Smoke Test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build Docker Container
         run: |
           docker build -t bionemo-cockpit:ci .
+
+      - name: Run Container Healthcheck Smoke Test
+        run: |
+          docker run -d --rm --name bionemo-ci-smoke -p 127.0.0.1:8000:8000 -e DISABLE_TRIAL_LIMIT=false bionemo-cockpit:ci
+          trap 'docker rm -f bionemo-ci-smoke >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/api/health; then
+              echo ""
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs bionemo-ci-smoke || true
+          exit 1

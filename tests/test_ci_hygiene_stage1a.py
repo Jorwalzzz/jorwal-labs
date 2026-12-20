@@ -65,7 +65,9 @@ def test_docker_compose_excludes_env_file_and_exposes_explicit_runtime_vars():
         "NIM_ALLOW_PRIVATE_HOSTS",
     ):
         assert key in compose_text, f"docker-compose.yml must pass explicit runtime var {key}"
-    assert "8088:8088" in compose_text
+    assert "127.0.0.1:8000:8000" in compose_text
+    assert "read_only: true" in compose_text
+    assert "no-new-privileges:true" in compose_text
 
 
 def test_env_example_contains_runtime_only_keys():
@@ -76,19 +78,22 @@ def test_env_example_contains_runtime_only_keys():
         assert required in env_example
 
 
-def test_dockerfile_and_blueprint_ports_aligned_to_8088():
+def test_dockerfile_and_blueprint_ports_aligned_to_8000():
     dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
-    assert "EXPOSE 8088" in dockerfile
-    assert "PORT=8088" in dockerfile
-    assert '"--port", "8088"' in dockerfile
+    assert "EXPOSE 8000" in dockerfile
+    assert "PORT=8000" in dockerfile
+    assert '"--port", "8000"' in dockerfile
 
     blueprint_compose = BioNeMoBlueprintGenerator.generate_docker_compose()
-    assert re.search(r'"8088:8088"', blueprint_compose), "Blueprint compose must expose cockpit port 8088:8088"
-    assert '"8000:8000"' not in blueprint_compose
-    assert "PORT=8088" in blueprint_compose
+    assert re.search(r'"(?:127\.0\.0\.1:)?8000:8000"', blueprint_compose), (
+        "Blueprint compose must expose cockpit port 8000:8000"
+    )
+    assert '"8088:8088"' not in blueprint_compose
+    assert "PORT=8000" in blueprint_compose
 
 
-def test_pytest_isolation_redirects_results_and_data_writes():
+def test_pytest_isolation_redirects_results_and_data_writes(monkeypatch):
+    monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "true")
     import bionemo_benchmark.infra.auth_manager as auth_manager_mod
     import bionemo_benchmark.infra.trial_limiter as trial_limiter_mod
     import bionemo_benchmark.server.routes_campaign as routes_campaign_mod
@@ -105,4 +110,5 @@ def test_pytest_isolation_redirects_results_and_data_writes():
     client = TestClient(app)
     run_res = client.post("/api/run?target=KRAS+G12D&candidates=2", headers={"X-BioNeMo-CSRF": "1"})
     assert run_res.status_code == 200
-    assert (Path(routes_campaign_mod.RESULTS_DIR) / "CANDIDATE_SELECTION_DOSSIER.md").is_file()
+    run_id = run_res.json()["run_id"]
+    assert (Path(routes_campaign_mod.RESULTS_DIR) / "runs" / run_id / "CANDIDATE_SELECTION_DOSSIER.md").is_file()

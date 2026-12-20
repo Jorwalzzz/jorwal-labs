@@ -63,6 +63,7 @@ def test_mcp_medchem_pose_validation_and_retrosynthesis_tools_with_caps() -> Non
 
 
 def test_fastapi_run_and_redock_expose_v23_fields_without_nan(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "true")
     monkeypatch.setenv("USE_MOCK", "true")
     monkeypatch.setenv("NIM_API_KEY_REQUIRED", "false")
     client = TestClient(app)

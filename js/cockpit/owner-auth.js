@@ -72,6 +72,7 @@ export async function submitOwnerLogin() {
     }
     const res = await fetch('./api/owner/login', {
       method: 'POST',
+      credentials: 'same-origin',
       headers,
       body: JSON.stringify({ owner_id: ownerId, password: password, boot_token: bootToken || null })
     });
@@ -115,6 +116,7 @@ export async function handleOwnerLogout() {
   try {
     const res = await fetch('./api/owner/logout', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'X-BioNeMo-CSRF': '1' }
     });
     if (res.ok) {
@@ -152,9 +154,10 @@ export function renderOwnerHUD(ownerId) {
 
     const logoutBtn = document.createElement('button');
     logoutBtn.type = 'button';
+    logoutBtn.setAttribute('aria-label', 'Logout Owner Session');
     logoutBtn.title = 'Logout Owner Session';
     logoutBtn.onclick = handleOwnerLogout;
-    logoutBtn.className = 'px-2 py-1 rounded-lg text-xs font-semibold text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-colors';
+    logoutBtn.className = 'px-2 py-1 rounded-lg text-xs font-semibold text-gray-400 hover:text-white surface-elevated border border-surface-border transition-colors';
     logoutBtn.textContent = '×';
     container.appendChild(logoutBtn);
 
@@ -175,8 +178,9 @@ export function renderOwnerHUD(ownerId) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'ownerAccessBtn';
+    btn.setAttribute('aria-label', 'Open Owner Access Authentication');
     btn.dataset.action = 'open-owner-modal';
-    btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 flex items-center gap-1.5 transition-all';
+    btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold text-gray-400 hover:text-white surface-elevated border border-surface-border flex items-center gap-1.5 transition-all';
     btn.textContent = 'Owner Access';
     container.appendChild(btn);
   }
@@ -194,7 +198,7 @@ export async function initOwnerAccess() {
   }
 
   try {
-    const res = await fetch('./api/owner/status');
+    const res = await fetch('./api/owner/status', { credentials: 'same-origin' });
     if (!res.ok) return;
     const data = await res.json();
     if (data.configured) {

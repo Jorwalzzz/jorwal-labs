@@ -4,7 +4,7 @@
  * 
  * Provides verified macromolecular receptor definitions, bound ligand coordinates,
  * pocket interaction residue indices, and illustrative physicochemical/ADMET profiles
- * across 16 benchmark complexes categorized into 4 therapeutic domains.
+ * across 17 benchmark complexes categorized into 4 therapeutic domains.
  *
  * Epistemic Status:
  * - Structural & Resolution Data: Empirical (RCSB PDB Primary Citations)
@@ -25,11 +25,11 @@ const TARGET_PRESETS_DATA = [
     category: 'Repo Benchmark Core',
     resolutionA: 1.30,
     ligandName: 'MRTX1133',
-    ligandCcd: '7RP',
+    ligandCcd: '6IC',
     pocketName: 'Switch-II Pocket (G12D Induced Subpocket)',
     pocketResidues: ['Asp12', 'Gly13', 'Val14', 'Glu62', 'His95', 'Tyr96', 'Gln99'],
     modality: 'Small Molecule Inhibitor (Non-Covalent)',
-    referenceSmiles: 'CC1CN(CCN1)c2nc(c3cc(c(cc3n2)F)C#N)Nc4ccc(c(c4)F)N5CCCNCC5',
+    referenceSmiles: 'C#CC1=C(C=CC2=CC(=CC(=C21)C3=NC=C4C(=C3F)N=C(N=C4N5CC6CCC(C5)N6)OCC78CCCN7CC(C8)F)O)F',
     affinity: {
       kd_nm: 0.2,
       ic50_nm: 5.0,
@@ -37,12 +37,12 @@ const TARGET_PRESETS_DATA = [
       bindingClass: 'Sub-nanomolar Non-Covalent'
     },
     admet: {
-      mw_da: 478.55,
-      logp: 3.12,
-      tpsa_a2: 92.14,
-      hbd: 3,
+      mw_da: 600.65,
+      logp: 4.71,
+      tpsa_a2: 86.64,
+      hbd: 2,
       hba: 8,
-      rotatableBonds: 4,
+      rotatableBonds: 5,
       caco2Permeability: 'Moderate',
       clearanceRisk: 'Low',
       bloodBrainBarrier: 'Non-penetrant'
@@ -58,11 +58,11 @@ const TARGET_PRESETS_DATA = [
     category: 'Repo Benchmark Core',
     resolutionA: 2.85,
     ligandName: 'Vemurafenib',
-    ligandCcd: '04I',
-    pocketName: 'Type I½ αC-Helix-Out Pocket',
+    ligandCcd: '573',
+    pocketName: 'Type I½ αC-Helix-Out Pocket (PDB 4MNE BRAF:MEK1 complex; co-crystallized 573/ACP, Vemurafenib reference)',
     pocketResidues: ['Glu501', 'Leu514', 'Ile527', 'Phe583', 'Gly593', 'Phe595', 'Glu600'],
-    modality: 'Type I 1/2 Kinase Inhibitor',
-    referenceSmiles: 'CCCS(=O)(=O)Nc1ccc(c(c1)F)C(=O)c2c[nH]c3c2cc(cn3)c4ccc(cc4)Cl',
+    modality: 'Type I 1/2 Kinase Inhibitor (Illustrative Vemurafenib Reference)',
+    referenceSmiles: 'CCCS(=O)(=O)NC1=C(F)C(=C(C=C1)C(=O)C2=CNC3=C2C=C(C=N3)C4=CC=C(Cl)C=C4)F',
     affinity: {
       kd_nm: 13.0,
       ic50_nm: 31.0,
@@ -70,12 +70,12 @@ const TARGET_PRESETS_DATA = [
       bindingClass: 'Selective Mutant Inhibitor'
     },
     admet: {
-      mw_da: 471.94,
-      logp: 5.41,
+      mw_da: 489.93,
+      logp: 5.54,
       tpsa_a2: 91.92,
       hbd: 2,
       hba: 4,
-      rotatableBonds: 5,
+      rotatableBonds: 7,
       caco2Permeability: 'High',
       clearanceRisk: 'Moderate',
       bloodBrainBarrier: 'Low'
@@ -124,11 +124,11 @@ const TARGET_PRESETS_DATA = [
     category: 'Repo Benchmark Core',
     resolutionA: 2.60,
     ligandName: 'WZ4002',
-    ligandCcd: '3IK',
+    ligandCcd: '0UN',
     pocketName: 'ATP Pocket (Met790 Steric Accommodation & Cys797 Adduct)',
     pocketResidues: ['Leu718', 'Val726', 'Lys745', 'Met790', 'Gln791', 'Met793', 'Cys797'],
     modality: 'Covalent / Irreversible EGFR Inhibitor',
-    referenceSmiles: 'C=CC(=O)Nc1cc(Nc2ncc(Cl)c(Nc3cccc(C(=O)N4CCN(C)CC4)c3)n2)c(OC)cc1',
+    referenceSmiles: 'C=CC(=O)Nc1cccc(Oc2nc(Nc3ccc(N4CCN(C)CC4)cc3OC)ncc2Cl)c1',
     affinity: {
       kd_nm: 8.0,
       ic50_nm: 12.0,
@@ -136,12 +136,12 @@ const TARGET_PRESETS_DATA = [
       bindingClass: 'Covalent Irreversible Inhibitor'
     },
     admet: {
-      mw_da: 522.01,
-      logp: 4.14,
-      tpsa_a2: 111.72,
-      hbd: 3,
+      mw_da: 494.98,
+      logp: 4.55,
+      tpsa_a2: 91.85,
+      hbd: 2,
       hba: 8,
-      rotatableBonds: 6,
+      rotatableBonds: 8,
       caco2Permeability: 'Moderate',
       clearanceRisk: 'Low',
       bloodBrainBarrier: 'Non-penetrant'
@@ -183,8 +183,41 @@ const TARGET_PRESETS_DATA = [
   },
 
   // =========================================================================
-  // CATEGORY 2: ONCOLOGY KINASES (4 TARGETS)
+  // CATEGORY 2: ONCOLOGY KINASES (5 TARGETS)
   // =========================================================================
+  {
+    id: '2ITZ',
+    pdbId: '2ITZ',
+    name: 'EGFR L858R (Gefitinib)',
+    gene: 'EGFR',
+    mutation: 'L858R',
+    category: 'Oncology Kinases',
+    resolutionA: 2.80,
+    ligandName: 'Gefitinib',
+    ligandCcd: 'IRE',
+    pocketName: 'ATP Pocket (Thr790 Gatekeeper WT & Arg858 Activation Loop)',
+    pocketResidues: ['Leu718', 'Lys745', 'Thr790', 'Met793', 'Asp855', 'Arg858'],
+    modality: 'Reversible 1st-Gen ATP-Competitive EGFR Inhibitor',
+    referenceSmiles: 'COc1cc2ncnc(Nc3ccc(F)c(Cl)c3)c2cc1OCCCN1CCOCC1',
+    affinity: {
+      kd_nm: 1.5,
+      ic50_nm: 33.0,
+      delta_g_kcal_mol: -10.4,
+      bindingClass: 'Mutant-Sensitizing Reversible TKI'
+    },
+    admet: {
+      mw_da: 446.91,
+      logp: 4.28,
+      tpsa_a2: 68.74,
+      hbd: 1,
+      hba: 7,
+      rotatableBonds: 8,
+      caco2Permeability: 'High',
+      clearanceRisk: 'Moderate (CYP3A4)',
+      bloodBrainBarrier: 'Low'
+    },
+    epistemicTag: 'Illustrative'
+  },
   {
     id: '3PP0',
     pdbId: '3PP0',
@@ -194,7 +227,7 @@ const TARGET_PRESETS_DATA = [
     category: 'Oncology Kinases',
     resolutionA: 2.25,
     ligandName: 'SYR127063',
-    ligandCcd: '032',
+    ligandCcd: '03Q',
     pocketName: 'Tyrosine Kinase Hinge & Hydrophobic Pouch',
     pocketResidues: ['Leu726', 'Val734', 'Ala751', 'Lys753', 'Met801', 'Thr862', 'Asp863'],
     modality: 'Dual EGFR/HER2 Kinase Inhibitor',
@@ -227,7 +260,7 @@ const TARGET_PRESETS_DATA = [
     category: 'Oncology Kinases',
     resolutionA: 1.90,
     ligandName: 'Lorlatinib',
-    ligandCcd: '27O',
+    ligandCcd: '5P8',
     pocketName: 'Macrocyclic Kinase Hinge Pocket (G1202R Accommodating)',
     pocketResidues: ['Leu1122', 'Val1130', 'Lys1150', 'Met1199', 'Leu1256', 'Asp1270'],
     modality: 'Macrocyclic CNS-Penetrant Type I Kinase Inhibitor',
@@ -260,7 +293,7 @@ const TARGET_PRESETS_DATA = [
     category: 'Oncology Kinases',
     resolutionA: 2.20,
     ligandName: 'Alpelisib',
-    ligandCcd: '1E8',
+    ligandCcd: '1LT',
     pocketName: 'Lipid Kinase ATP Cleft (Gln859/His855 Subpocket)',
     pocketResidues: ['Ser774', 'Trp780', 'Ile800', 'Glu849', 'Val850', 'His855', 'Gln859'],
     modality: 'Class I Alpha-Selective PI3K Inhibitor',
@@ -293,7 +326,7 @@ const TARGET_PRESETS_DATA = [
     category: 'Oncology Kinases',
     resolutionA: 1.50,
     ligandName: 'Ibrutinib',
-    ligandCcd: '0LI',
+    ligandCcd: '8E8',
     pocketName: 'BTK ATP Pocket & Cys481 Covalent Adduct Site',
     pocketResidues: ['Leu408', 'Val416', 'Ala428', 'Lys430', 'Met477', 'Cys481', 'Asp539'],
     modality: 'Irreversible Covalent Kinase Inhibitor',
@@ -330,7 +363,7 @@ const TARGET_PRESETS_DATA = [
     category: 'Cell Cycle & PPI',
     resolutionA: 2.15,
     ligandName: 'Palbociclib',
-    ligandCcd: '707',
+    ligandCcd: 'LQQ',
     pocketName: 'CDK4/6 Catalytic Cleft (ATP Competitive Hinge Interface)',
     pocketResidues: ['Ile19', 'Val77', 'Lys43', 'Phe93', 'His100', 'Val101', 'Asp163'],
     modality: 'Selective CDK4/6 Dual Inhibitor',
@@ -363,7 +396,7 @@ const TARGET_PRESETS_DATA = [
     category: 'Cell Cycle & PPI',
     resolutionA: 1.62,
     ligandName: 'Venetoclax',
-    ligandCcd: 'M89',
+    ligandCcd: 'LBM',
     pocketName: 'BH3-Mimetic Hydrophobic Groove (P2/P4 Hot-spots)',
     pocketResidues: ['Phe104', 'Arg107', 'Tyr108', 'Phe112', 'Val148', 'Glu152', 'Phe153'],
     modality: 'Protein-Protein Interaction (PPI) Disruptor / BH3 Mimetic (bRo5)',
@@ -396,11 +429,11 @@ const TARGET_PRESETS_DATA = [
     category: 'Cell Cycle & PPI',
     resolutionA: 2.20,
     ligandName: 'Olaparib',
-    ligandCcd: 'AZD',
+    ligandCcd: '09L',
     pocketName: 'NAD+ Catalytic Pocket (Nicotinamide-Mimicking Site)',
     pocketResidues: ['His862', 'Gly863', 'Ser864', 'Arg878', 'Tyr896', 'Phe897', 'Glu988'],
     modality: 'Catalytic PARP Inhibitor & Allosteric Trapping Agent',
-    referenceSmiles: 'O=C1Nc2ccccc2C(=O)N1Cc3cc(F)ccc3C(=O)N4CCN(C(=O)C5CC5)CC4',
+    referenceSmiles: 'O=C(c1cc(Cc2n[nH]c(=O)c3ccccc23)ccc1F)N1CCN(C(=O)C2CC2)CC1',
     affinity: {
       kd_nm: 5.0,
       ic50_nm: 5.0,
@@ -408,9 +441,9 @@ const TARGET_PRESETS_DATA = [
       bindingClass: 'Synthetic Lethality Inhibitor'
     },
     admet: {
-      mw_da: 450.47,
-      logp: 1.57,
-      tpsa_a2: 95.48,
+      mw_da: 434.47,
+      logp: 2.35,
+      tpsa_a2: 86.37,
       hbd: 1,
       hba: 4,
       rotatableBonds: 4,
@@ -429,7 +462,7 @@ const TARGET_PRESETS_DATA = [
     category: 'Cell Cycle & PPI',
     resolutionA: 1.70,
     ligandName: 'BMS-202',
-    ligandCcd: '6U0',
+    ligandCcd: '6GX',
     pocketName: 'Induced Hydrophobic Tunnel at PD-L1 Homodimer Interface',
     pocketResidues: ['Ile54', 'Tyr56', 'Met115', 'Ala121', 'Asp122', 'Tyr123', 'Lys124'],
     modality: 'Small Molecule Immune Checkpoint / Dimerization Inducer',
@@ -532,7 +565,7 @@ const TARGET_PRESETS_DATA = [
     category: 'Infectious Disease',
     resolutionA: 1.62,
     ligandName: 'Pyrrolidine Carboxamide',
-    ligandCcd: '33F',
+    ligandCcd: '641',
     pocketName: 'NADH-Binding / Substrate Fatty Acyl Subpocket',
     pocketResidues: ['Gly96', 'Phe149', 'Tyr158', 'Met161', 'Met199', 'Leu207', 'Ile215'],
     modality: 'Direct Non-Covalent InhA Inhibitor (Bypasses KatG Activation)',
@@ -591,7 +624,7 @@ export const TARGET_PRESETS = Object.freeze({
   byId: BY_ID,
 
   /**
-   * Return array of all 16 PDB identifiers
+   * Return array of all preset PDB identifiers
    * @returns {string[]}
    */
   getPdbIds() {

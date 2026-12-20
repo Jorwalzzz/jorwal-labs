@@ -14,9 +14,11 @@ const BASE_SERIES = {
     sascore: 4.85,
     mw: 378.50,
     clogp: 3.85,
+    hbd: 0,
+    hba: 3,
     ro5Violations: 0,
     activeVector: 'Asp12, Gln61, Tyr96',
-    reconciledNote: 'MRTX1133 Core Fragment (378.5 Da vs 600.64 Da Full Clinical)'
+    reconciledNote: 'MRTX1133 Core Fragment (378.5 Da vs 600.65 Da Full Clinical)'
   },
   lead_02: {
     id: 'NIM-LEAD-01-03',
@@ -28,6 +30,8 @@ const BASE_SERIES = {
     sascore: 7.74,
     mw: 531.51,
     clogp: 5.55,
+    hbd: 1,
+    hba: 5,
     ro5Violations: 2,
     activeVector: 'Asp12, Tyr96, Gln61',
     reconciledNote: 'Multi-Objective Pareto Optimal Screening Hit'
@@ -42,6 +46,8 @@ const BASE_SERIES = {
     sascore: 7.20,
     mw: 547.97,
     clogp: 5.80,
+    hbd: 1,
+    hba: 5,
     ro5Violations: 2,
     activeVector: 'Asp12 Salt Bridge + Gln61 H-Bond',
     reconciledNote: 'Evolved Bioisosteric Scaffold'
@@ -60,6 +66,8 @@ const TARGET_OVERRIDES = {
     sascore: 5.40,
     mw: 519.56,
     clogp: 4.92,
+    hbd: 2,
+    hba: 7,
     ro5Violations: 1,
     activeVector: 'Glu501, Phe595, Glu600',
     reconciledNote: '4MNE BRAF V600E Reference Analog (519.6 Da)'
@@ -74,6 +82,8 @@ const TARGET_OVERRIDES = {
     sascore: 6.15,
     mw: 680.80,
     clogp: 2.65,
+    hbd: 4,
+    hba: 7,
     ro5Violations: 1,
     activeVector: 'His41, Cys145, His163',
     reconciledNote: '7BQY Mpro Peptidomimetic Inhibitor Core'
@@ -102,6 +112,16 @@ function animateValue(element, start, end, durationMs, decimals, suffix = '') {
   if (!element) return;
   const prevRaf = activeAnimations.get(element);
   if (prevRaf) cancelAnimationFrame(prevRaf);
+
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReducedMotion || durationMs <= 0 || typeof requestAnimationFrame !== 'function') {
+    element.textContent = `${end.toFixed(decimals)}${suffix}`;
+    activeAnimations.delete(element);
+    return;
+  }
 
   const safeStart = Number.isFinite(start) ? start : end;
   const startTime = performance.now();
@@ -163,6 +183,8 @@ function updateDiscoveryMetrics() {
   let mmgbsa = base.mmgbsa;
   let mw = base.mw;
   let clogp = base.clogp;
+  let hbd = Number.isFinite(base.hbd) ? base.hbd : 0;
+  let hba = Number.isFinite(base.hba) ? base.hba : 0;
   let qed = base.qed;
   let sascore = base.sascore;
   let smiles = base.smiles;
@@ -195,12 +217,13 @@ function updateDiscoveryMetrics() {
     dG -= 0.12;
     mmgbsa -= 0.28;
     clogp -= 0.35;
+    hba += 1;
     qed = Math.min(0.85, qed + 0.03);
     smiles = appendSmilesSubstituent(smiles, 'pyridine');
   }
 
-  // Recompute Lipinski violation count coherently from modified MW & cLogP
-  ro5 = (mw > 500 ? 1 : 0) + (clogp > 5 ? 1 : 0);
+  // Recompute Lipinski Ro5 violation count across all 4 criteria (MW <= 500, cLogP <= 5, HBD <= 5, HBA <= 10)
+  ro5 = (mw > 500 ? 1 : 0) + (clogp > 5 ? 1 : 0) + (hbd > 5 ? 1 : 0) + (hba > 10 ? 1 : 0);
 
   if (smilesDisplayEl) smilesDisplayEl.textContent = smiles;
   if (metricVectorEl) metricVectorEl.textContent = base.activeVector;
@@ -276,24 +299,35 @@ function init() {
   setSeries('lead_02');
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', init);
-} else {
-  init();
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 }
 
-window.addEventListener('bionemo:target-changed', (e) => {
-  const target = e.detail;
-  if (!target) return;
-  currentTargetId = target.id || '8AZV';
-  updateDiscoveryMetrics();
-  if (metricVectorEl && Array.isArray(target.pocketResidueNames)) {
-    metricVectorEl.textContent = target.pocketResidueNames.join(', ');
-  }
-});
+if (typeof window !== 'undefined') {
+  window.addEventListener('bionemo:target-changed', (e) => {
+    const target = e.detail;
+    if (!target) return;
+    currentTargetId = target.id || '8AZV';
+    activeModifiers.clear();
+    modifierChipBtns.forEach(btn => {
+      btn.classList.remove('active');
+      if (btn.hasAttribute('aria-pressed')) {
+        btn.setAttribute('aria-pressed', 'false');
+      }
+    });
+    updateDiscoveryMetrics();
+    if (metricVectorEl && Array.isArray(target.pocketResidueNames)) {
+      metricVectorEl.textContent = target.pocketResidueNames.join(', ');
+    }
+  });
 
-window.BioNeMoStudio = {
-  setSeries,
-  toggleModifier,
-  getSeriesData: () => getBaseSeries()
-};
+  window.BioNeMoStudio = {
+    setSeries,
+    toggleModifier,
+    getSeriesData: () => getBaseSeries()
+  };
+}

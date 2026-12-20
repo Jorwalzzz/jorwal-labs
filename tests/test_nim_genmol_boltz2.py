@@ -84,7 +84,12 @@ def test_nvcf_202_async_polling_and_batch_diffdock_parsing(monkeypatch) -> None:
         "ligand_positions": [["pose1_sdf", "pose2_sdf"]],
     }
     monkeypatch.setattr(client.session, "request", lambda **_kw: diffdock_200)
-    dd = client.dock_complex("MTEYKLVVVGAGGVGKSALTIQLIQ", "CCO", num_poses=2)
+    dd = client.dock_complex(
+        "MTEYKLVVVGAGGVGKSALTIQLIQ",
+        "CCO",
+        protein_pdb="ATOM      1  CA  GLY A   1       0.000   0.000   0.000  1.00 20.00           C\nEND\n",
+        num_poses=2,
+    )
     assert dd.is_mock is False
     assert dd.num_poses == 2
     assert dd.poses[0].confidence_score == -0.25

@@ -1,6 +1,6 @@
 /**
- * API communication, SSE streaming client, hardware fingerprinting,
- * anti-bypass authentication, and synchronized IST daily quota enforcement.
+ * API communication, SSE streaming client, session authentication,
+ * and synchronized IST daily quota enforcement.
  */
 
 import { isStaticHost, probeBackendHealth, state, TARGETS } from './state.js';
@@ -9,36 +9,43 @@ import { renderLeads, pushRunHistory, renderRunHistoryStrip, setAgent, resetAgen
 import { renderPareto } from './charts.js';
 import { openAuthModal, openQuotaModal } from './modals.js';
 
-// --- Block 9 ---
-// ─── Client Hardware & Canvas Fingerprinting (Anti-Bypass) ───────────────────
+let _cachedClientFp = null;
+
 export function getClientFingerprint() {
+  if (_cachedClientFp) return _cachedClientFp;
+  const screenTag = typeof screen !== 'undefined' ? `${screen.width}x${screen.height}` : '0x0';
+  const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4;
+  if (isStaticHost || typeof document === 'undefined' || typeof window === 'undefined') {
+    _cachedClientFp = `static_${screenTag}_${cores}`;
+    return _cachedClientFp;
+  }
   try {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
-    ctx.textBaseline = "top";
-    ctx.font = "14px 'Arial'";
-    ctx.textBaseline = "alphabetic";
-    ctx.fillStyle = "#f60";
-    ctx.fillRect(125,1,62,20);
-    ctx.fillStyle = "#069";
-    ctx.fillText("AgenticBioNeMo:Trial:AntiBypass", 2, 15);
-    ctx.fillStyle = "rgba(102, 204, 0, 0.7)";
-    ctx.fillText("AgenticBioNeMo:Trial:AntiBypass", 4, 17);
-    const b64 = canvas.toDataURL();
     let hash = 0;
-    for (let i = 0; i < b64.length; i++) {
-      hash = ((hash << 5) - hash) + b64.charCodeAt(i);
-      hash |= 0;
+    if (ctx) {
+      ctx.textBaseline = 'top';
+      ctx.font = "14px 'Arial'";
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#f60';
+      ctx.fillRect(125, 1, 62, 20);
+      ctx.fillStyle = '#069';
+      ctx.fillText('AgenticBioNeMo:Trial:AntiBypass', 2, 15);
+      ctx.fillStyle = 'rgba(102, 204, 0, 0.7)';
+      ctx.fillText('AgenticBioNeMo:Trial:AntiBypass', 4, 17);
+      const b64 = canvas.toDataURL();
+      for (let i = 0; i < b64.length; i++) {
+        hash = ((hash << 5) - hash) + b64.charCodeAt(i);
+        hash |= 0;
+      }
     }
-    const gl = document.createElement('canvas').getContext('webgl');
-    const debugInfo = gl ? gl.getExtension('WEBGL_debug_renderer_info') : null;
-    const renderer = debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : 'no-gl';
-    return Math.abs(hash).toString(16) + '_' + btoa(renderer).slice(0, 16) + '_' + screen.width + 'x' + screen.height;
+    _cachedClientFp = `${Math.abs(hash).toString(16)}_${screenTag}_${cores}`;
+    return _cachedClientFp;
   } catch (e) {
-    return 'fp_' + screen.width + 'x' + screen.height + '_' + (navigator.hardwareConcurrency || 4);
+    _cachedClientFp = `fp_${screenTag}_${cores}`;
+    return _cachedClientFp;
   }
 }
-const CLIENT_FP = getClientFingerprint();
 
 let trialState = { allowed: true, runs_used: 0, runs_remaining: 5, max_runs: 5, is_locked: false };
 
@@ -154,10 +161,14 @@ export function validateEmailDetailed(email) {
     };
   }
 
-  const isAcademic = ['.edu', '.ac.uk', '.edu.cn', '.ac.in', '.res.in', '.org'].some(suf => domainLower.endsWith(suf));
+  const ACADEMIC_SUFFIXES = ['.edu', '.ac.uk', '.edu.cn', '.ac.in', '.res.in'];
+  const isAcademic = ACADEMIC_SUFFIXES.some(suf => domainLower.endsWith(suf));
+  const isOrg = !isAcademic && domainLower.endsWith('.org');
   return {
     valid: true,
-    message: isAcademic ? '✓ Verified academic/institutional domain' : '✓ Valid email address format',
+    message: isAcademic
+      ? '✓ Academic/institutional email format'
+      : (isOrg ? '✓ Valid organization (.org) email format' : '✓ Valid email address format'),
     type: isAcademic ? 'academic' : 'standard'
   };
 }
@@ -178,9 +189,12 @@ export function handleEmailInputValidation(inputEl, feedbackId) {
   feedbackEl.classList.remove('hidden');
 
   if (result.type === 'typo' && result.suggestion) {
-    inputEl.style.borderColor = '#f59e0b';
+    inputEl.style.borderColor = 'var(--color-amber-warn)';
     const wrap = document.createElement('div');
-    wrap.className = 'p-2 rounded bg-amber-950/40 border border-amber-500/40 text-amber-300 flex items-center justify-between';
+    wrap.className = 'p-2 rounded border flex items-center justify-between';
+    wrap.style.background = 'var(--color-amber-warn-tint)';
+    wrap.style.borderColor = 'var(--color-amber-warn-border)';
+    wrap.style.color = 'var(--color-amber-warn)';
 
     const msgSpan = document.createElement('span');
     msgSpan.textContent = `Notice: ${result.message}`;
@@ -188,16 +202,22 @@ export function handleEmailInputValidation(inputEl, feedbackId) {
 
     const fixBtn = document.createElement('button');
     fixBtn.type = 'button';
-    fixBtn.className = 'ml-2 px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-white font-bold border border-amber-500/40 text-[10px]';
+    fixBtn.className = 'ml-2 px-2 py-0.5 rounded font-bold border text-[11px]';
+    fixBtn.style.background = 'var(--color-surface)';
+    fixBtn.style.borderColor = 'var(--color-amber-warn-border)';
+    fixBtn.style.color = 'var(--color-ink-primary)';
     fixBtn.textContent = 'Click to Fix';
     fixBtn.addEventListener('click', () => fixEmailTypo(inputEl.id, result.suggestion, feedbackId));
     wrap.appendChild(fixBtn);
 
     feedbackEl.replaceChildren(wrap);
   } else if (!result.valid) {
-    inputEl.style.borderColor = '#ef4444';
+    inputEl.style.borderColor = 'var(--color-crimson-fail)';
     const wrap = document.createElement('div');
-    wrap.className = 'p-1.5 rounded bg-red-950/40 border border-red-500/40 text-red-300 flex items-center gap-1.5';
+    wrap.className = 'p-1.5 rounded border flex items-center gap-1.5';
+    wrap.style.background = 'var(--color-crimson-fail-tint)';
+    wrap.style.borderColor = 'rgba(220, 38, 38, 0.4)';
+    wrap.style.color = 'var(--color-crimson-fail)';
 
     const iconSpan = document.createElement('span');
     iconSpan.textContent = '×';
@@ -209,12 +229,18 @@ export function handleEmailInputValidation(inputEl, feedbackId) {
 
     feedbackEl.replaceChildren(wrap);
   } else {
-    inputEl.style.borderColor = '#10b981';
-    const pillClass = result.type === 'academic'
-      ? 'bg-cyan-950/40 border-cyan-500/40 text-cyan-300'
-      : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300';
+    inputEl.style.borderColor = 'var(--color-signal-green)';
     const wrap = document.createElement('div');
-    wrap.className = `p-1.5 rounded border ${pillClass} flex items-center gap-1.5`;
+    wrap.className = 'p-1.5 rounded border flex items-center gap-1.5';
+    if (result.type === 'academic') {
+      wrap.style.background = 'var(--color-cold-cyan-tint)';
+      wrap.style.borderColor = 'var(--color-cold-cyan-border)';
+      wrap.style.color = 'var(--color-cold-cyan)';
+    } else {
+      wrap.style.background = 'var(--color-signal-green-tint)';
+      wrap.style.borderColor = 'var(--color-signal-green-border)';
+      wrap.style.color = 'var(--color-signal-green)';
+    }
 
     const msgSpan = document.createElement('span');
     msgSpan.textContent = result.message;
@@ -235,67 +261,96 @@ export function fixEmailTypo(inputId, correctedEmail, feedbackId) {
 import { escapeHtml } from '../shared/dom-utils.js';
 export { escapeHtml };
 
-export async function hashPasswordSHA256(password) {
-  try {
-    if (window.crypto && window.crypto.subtle) {
-      const data = new TextEncoder().encode(password);
-      const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
-      return Array.from(new Uint8Array(hashBuffer))
-        .map(b => b.toString(16).padStart(2, '0'))
-        .join('');
-    }
-  } catch (e) {
-    console.warn('SubtleCrypto unavailable:', e);
+function bytesToHex(bytes) {
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex) {
+  const clean = String(hex || '');
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
   }
-  let hash = 0;
-  for (let i = 0; i < password.length; i++) {
-    const char = password.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash |= 0;
+  return out;
+}
+
+function constantTimeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
-  return `fallback_${Math.abs(hash)}`;
+  return diff === 0;
+}
+
+async function deriveStaticPasswordHash(password, saltHex) {
+  if (typeof window === 'undefined' || !window.crypto?.subtle || !window.crypto?.getRandomValues) {
+    throw new Error('WebCrypto is required for local account credentials.');
+  }
+  const saltBytes = saltHex ? hexToBytes(saltHex) : window.crypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await window.crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(String(password ?? '')),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits']
+  );
+  const bits = await window.crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
+    keyMaterial,
+    256
+  );
+  return {
+    saltHex: bytesToHex(saltBytes),
+    hashHex: bytesToHex(new Uint8Array(bits))
+  };
 }
 
 export class ClientAuthManager {
   constructor() {
     this.user = null;
-    this.token = null;
     this.pendingAction = null;
     this.isStaticHost = isStaticHost;
   }
 
   async init() {
-    try {
-      const stored = localStorage.getItem('bionemo_auth_session');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed && parsed.user) {
-          this.user = parsed.user;
-          this.token = parsed.token;
-        }
-      }
-    } catch (e) {
-      console.warn('Failed to parse cached auth session:', e);
-    }
-
     const backendUp = await probeBackendHealth();
     this.isStaticHost = !backendUp;
-    if (backendUp && this.token) {
+
+    if (backendUp) {
       try {
-        const headers = this.token ? { 'Authorization': `Bearer ${this.token}` } : {};
-        const res = await fetch('./api/auth/me', { headers });
+        const res = await fetch('./api/auth/me', { credentials: 'same-origin' });
         if (res.ok) {
           const data = await res.json();
-          if (data.authenticated && data.user) {
+          if (data && data.authenticated && data.user) {
             this.user = data.user;
-          } else if (!data.authenticated && this.token) {
+            try {
+              localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
+            } catch (_) {}
+          } else {
             this.user = null;
-            this.token = null;
-            localStorage.removeItem('bionemo_auth_session');
+            try { localStorage.removeItem('bionemo_auth_session'); } catch (_) {}
           }
+        } else {
+          this.user = null;
+          try { localStorage.removeItem('bionemo_auth_session'); } catch (_) {}
         }
       } catch (err) {
-        console.warn('Backend auth endpoint unreachable; using local session:', err);
+        console.warn('Backend auth session check failed; failing closed:', err);
+        this.user = null;
+        try { localStorage.removeItem('bionemo_auth_session'); } catch (_) {}
+      }
+    } else {
+      try {
+        const stored = localStorage.getItem('bionemo_auth_session');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed && parsed.user && parsed.user.email) {
+            this.user = parsed.user;
+          }
+        }
+      } catch (e) {
+        console.warn('Failed to parse cached static session:', e);
       }
     }
 
@@ -377,7 +432,7 @@ export class ClientAuthManager {
 
   async login(email, password) {
     email = (email || '').trim().toLowerCase();
-    password = (password || '').trim();
+    password = String(password ?? '');
 
     const backendUp = await probeBackendHealth();
     this.isStaticHost = !backendUp;
@@ -386,6 +441,7 @@ export class ClientAuthManager {
         const hpVal = document.getElementById('authLoginHp')?.value || '';
         const res = await fetch('./api/auth/login', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' },
           body: JSON.stringify({
             email,
@@ -395,18 +451,22 @@ export class ClientAuthManager {
           })
         });
         if (res.ok) {
-          const data = await res.json();
+          const data = await res.json().catch(() => null);
+          if (!data || !data.user) {
+            return { success: false, message: 'Invalid response from authentication server.' };
+          }
           this.user = data.user;
-          this.token = data.token;
-          localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user, token: this.token }));
+          try {
+            localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
+          } catch (_) {}
           this.renderHUD();
           return { success: true, user: this.user };
-        } else {
-          const errData = await res.json().catch(() => ({}));
-          return { success: false, message: errData.message || 'Invalid email or password.' };
         }
+        const errData = await res.json().catch(() => ({}));
+        return { success: false, message: errData.message || 'Invalid email or password.' };
       } catch (err) {
-        console.warn('Backend login error, attempting local validation:', err);
+        console.warn('Backend login error (failing closed):', err);
+        return { success: false, message: 'Authentication server error. Please try again.' };
       }
     }
 
@@ -414,18 +474,11 @@ export class ClientAuthManager {
       const usersRaw = localStorage.getItem('bionemo_registered_users');
       const users = usersRaw ? JSON.parse(usersRaw) : {};
       const u = users[email];
-      if (u) {
-        const pwdHash = await hashPasswordSHA256(password);
-        const matches = u.password_hash ? (u.password_hash === pwdHash) : (u.password === password);
-        if (matches) {
-          if (u.password && !u.password_hash) {
-            u.password_hash = pwdHash;
-            delete u.password;
-            try { localStorage.setItem('bionemo_registered_users', JSON.stringify(users)); } catch (e) {}
-          }
+      if (u && u.password_salt && u.password_pbkdf2) {
+        const { hashHex } = await deriveStaticPasswordHash(password, u.password_salt);
+        if (constantTimeEqual(u.password_pbkdf2, hashHex)) {
           this.user = { id: u.id, email: u.email, full_name: u.full_name, organization: u.organization };
-          this.token = `static_tok_${u.id}_${Date.now()}`;
-          localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user, token: this.token }));
+          localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
           this.renderHUD();
           return { success: true, user: this.user };
         }
@@ -444,18 +497,26 @@ export class ClientAuthManager {
       try {
         const res = await fetch('./api/auth/demo-login', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'X-BioNeMo-CSRF': '1' }
         });
         if (res.ok) {
-          const data = await res.json();
+          const data = await res.json().catch(() => null);
+          if (!data || !data.user) {
+            return { success: false, message: 'Invalid response from demo authentication server.' };
+          }
           this.user = data.user;
-          this.token = data.token;
-          localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user, token: this.token }));
+          try {
+            localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
+          } catch (_) {}
           this.renderHUD();
           return { success: true, user: this.user };
         }
+        const errData = await res.json().catch(() => ({}));
+        return { success: false, message: errData.message || 'Demo authentication rejected by server.' };
       } catch (e) {
-        console.warn('Backend demo-login failed, falling back to client demo session:', e);
+        console.warn('Backend demo-login error (failing closed):', e);
+        return { success: false, message: 'Backend demo sign-in unavailable.' };
       }
     }
 
@@ -465,8 +526,9 @@ export class ClientAuthManager {
       full_name: 'BioNeMo Peer Evaluator',
       organization: 'Global Bio-Computational Initiative'
     };
-    this.token = `eval_token_${Date.now()}`;
-    localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user, token: this.token }));
+    try {
+      localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
+    } catch (_) {}
     this.renderHUD();
     return { success: true, user: this.user };
   }
@@ -475,7 +537,7 @@ export class ClientAuthManager {
     fullName = (fullName || 'Researcher').trim();
     organization = (organization || 'Independent').trim();
     email = (email || '').trim().toLowerCase();
-    password = (password || '').trim();
+    password = String(password ?? '');
 
     if (!email || !email.includes('@')) {
       return { success: false, message: 'Valid email address required.' };
@@ -491,6 +553,7 @@ export class ClientAuthManager {
         const hpVal = document.getElementById('authRegHp')?.value || '';
         const res = await fetch('./api/auth/register', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' },
           body: JSON.stringify({
             full_name: fullName,
@@ -502,18 +565,22 @@ export class ClientAuthManager {
           })
         });
         if (res.ok) {
-          const data = await res.json();
+          const data = await res.json().catch(() => null);
+          if (!data || !data.user) {
+            return { success: false, message: 'Invalid response from registration server.' };
+          }
           this.user = data.user;
-          this.token = data.token;
-          localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user, token: this.token }));
+          try {
+            localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
+          } catch (_) {}
           this.renderHUD();
           return { success: true, user: this.user };
-        } else {
-          const errData = await res.json().catch(() => ({}));
-          return { success: false, message: errData.message || 'Registration failed.' };
         }
+        const errData = await res.json().catch(() => ({}));
+        return { success: false, message: errData.message || 'Registration failed.' };
       } catch (err) {
-        console.warn('Backend register error, saving to client store:', err);
+        console.warn('Backend register error (failing closed):', err);
+        return { success: false, message: 'Registration server error. Please try again.' };
       }
     }
 
@@ -524,24 +591,24 @@ export class ClientAuthManager {
         return { success: false, message: 'An account with this email already exists. Please sign in.' };
       }
       const newId = `usr_${Math.random().toString(36).substring(2, 10)}`;
-      const pwdHash = await hashPasswordSHA256(password);
+      const { saltHex, hashHex } = await deriveStaticPasswordHash(password);
       users[email] = {
         id: newId,
         email,
         full_name: fullName,
         organization,
-        password_hash: pwdHash,
+        password_salt: saltHex,
+        password_pbkdf2: hashHex,
         created_at: Math.floor(Date.now() / 1000)
       };
       localStorage.setItem('bionemo_registered_users', JSON.stringify(users));
 
       this.user = { id: newId, email, full_name: fullName, organization };
-      this.token = `static_tok_${newId}_${Date.now()}`;
-      localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user, token: this.token }));
+      localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
       this.renderHUD();
       return { success: true, user: this.user };
     } catch (e) {
-      return { success: false, message: 'Failed to save account locally.' };
+      return { success: false, message: 'Failed to save account locally (WebCrypto/storage required). Use 1-Click Evaluator Demo Sign In.' };
     }
   }
 
@@ -549,14 +616,13 @@ export class ClientAuthManager {
     if (state.isBackendAvailable) {
       fetch('./api/auth/logout', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
-          'X-BioNeMo-CSRF': '1',
-          ...(this.token ? { Authorization: `Bearer ${this.token}` } : {})
+          'X-BioNeMo-CSRF': '1'
         }
       }).catch(() => {});
     }
     this.user = null;
-    this.token = null;
     try {
       localStorage.removeItem('bionemo_auth_session');
     } catch (e) {}
@@ -575,10 +641,10 @@ export class ClientAuthManager {
       }
       try {
         const headers = { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' };
-        if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
         const hpVal = document.getElementById('feedbackHp')?.value || '';
         const res = await fetch('./api/feedback', {
           method: 'POST',
+          credentials: 'same-origin',
           headers,
           body: JSON.stringify({
             ...payload,
@@ -685,30 +751,30 @@ export class ClientAuthManager {
 
     if (!this.user) {
       container.innerHTML = `
-        <button type="button" id="authBtn" data-action="open-auth-modal" class="px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-500/40 flex items-center gap-1.5 transition-colors">
+        <button type="button" id="authBtn" data-action="open-auth-modal" class="btn-cta btn-emerald px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors">
           <span>Sign In</span>
-          <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-black/40 border border-white/20">5 Runs/Day</span>
+          <span class="text-[11px] font-mono px-1.5 py-0.5 rounded border" style="background: var(--color-surface); color: var(--color-ink-primary); border-color: var(--border-hairline);">5 Runs/Day</span>
         </button>
       `;
     } else {
       const shortEmail = this.user.email.length > 20 ? this.user.email.substring(0, 18) + '...' : this.user.email;
-      const pillColor = quota.runs_remaining > 0 ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-red-500/15 text-red-300 border-red-500/40';
+      const pillClass = quota.runs_remaining > 0 ? 'badge-measured' : 'badge-red';
 
       container.innerHTML = `
         <div class="flex items-center gap-2">
-          <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs font-mono text-gray-300">
+          <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg cockpit-subcard text-xs font-mono">
             <span title="${escapeHtml(this.user.email)}">${escapeHtml(shortEmail)}</span>
           </div>
 
-          <div class="flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-mono font-bold ${pillColor}" title="Synchronized refresh at 3:00 PM IST">
+          <div class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-bold ${pillClass}" title="Synchronized refresh at 3:00 PM IST">
             <span>Runs ${quota.runs_remaining}/${quota.max_runs}</span>
           </div>
 
-          <div id="hudCountdownText" class="hidden md:inline-flex text-[11px] font-mono text-amber-300/90 px-2 py-1 rounded bg-amber-500/10 border border-amber-500/20" title="Universal synchronized reset at 3:00 PM IST (09:30 UTC)">
+          <div id="hudCountdownText" class="hidden md:inline-flex text-[11px] font-mono px-2 py-1 rounded border" style="background: var(--color-amber-warn-tint); border-color: var(--color-amber-warn-border); color: var(--color-amber-warn);" title="Universal synchronized reset at 3:00 PM IST (09:30 UTC)">
             ${quota.countdown} (3:00 PM IST)
           </div>
 
-          <button type="button" data-action="logout" aria-label="Sign Out" title="Sign Out" class="px-2 py-1 rounded-lg text-xs font-semibold text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-colors">
+          <button type="button" data-action="logout" aria-label="Sign Out" title="Sign Out" class="px-2 py-1 rounded-lg text-xs font-semibold btn-ghost transition-colors">
             &times;
           </button>
         </div>
@@ -732,23 +798,29 @@ export class ClientAuthManager {
     const runLabel = document.getElementById('runLabel');
     if (runBtn && !state.isRunning) {
       if (window.isOwner === true) {
-        runBtn.className = 'btn-cta w-full text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4';
+        runBtn.className = 'btn-cta w-full font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4';
         runBtn.dataset.action = 'run-discovery';
-        if (runLabel) runLabel.innerHTML = 'Run Autonomous Discovery <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Owner Mode</span>';
+        if (runLabel) runLabel.innerHTML = 'Run Autonomous Discovery <span class="text-[11px] font-mono px-1.5 py-0.5 rounded border" style="background: var(--color-surface); color: var(--color-signal-green); border-color: var(--color-signal-green-border);">Owner Mode</span>';
       } else if (!backendUp) {
-        runBtn.className = 'btn-cta w-full text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4';
+        runBtn.className = 'btn-cta w-full font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4';
         runBtn.dataset.action = 'run-discovery';
         if (runLabel) runLabel.textContent = 'Run Autonomous Discovery';
       } else if (!this.user) {
         runBtn.dataset.action = 'open-auth-modal';
         runBtn.dataset.arg = 'Sign-In Required: Please sign in or register to launch autonomous discovery (5 free runs/day).';
-        runBtn.className = 'w-full text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4 bg-amber-600 hover:bg-amber-500 border border-amber-500/40 cursor-pointer transition-colors';
-        if (runLabel) runLabel.innerHTML = 'Sign In to Run Discovery <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/40 border border-white/20">5 Runs/Day Free</span>';
+        runBtn.className = 'w-full font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4 border cursor-pointer transition-colors';
+        runBtn.style.background = 'var(--color-amber-warn)';
+        runBtn.style.borderColor = 'var(--color-amber-warn-border)';
+        runBtn.style.color = '#ffffff';
+        if (runLabel) runLabel.innerHTML = 'Sign In to Run Discovery <span class="text-[11px] font-mono px-1.5 py-0.5 rounded border" style="background: var(--color-surface); color: var(--color-ink-primary); border-color: var(--border-hairline);">5 Runs/Day Free</span>';
       } else {
-        runBtn.className = 'btn-cta w-full text-white font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4';
+        runBtn.style.removeProperty('background');
+        runBtn.style.removeProperty('border-color');
+        runBtn.style.removeProperty('color');
+        runBtn.className = 'btn-cta w-full font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4';
         if (quota.runs_remaining <= 0) {
           runBtn.dataset.action = 'open-quota-modal';
-          if (runLabel) runLabel.innerHTML = `Daily Quota Exhausted <span class="text-[10px] font-mono">(${quota.countdown})</span>`;
+          if (runLabel) runLabel.innerHTML = `Daily Quota Exhausted <span class="text-[11px] font-mono">(${quota.countdown})</span>`;
         } else {
           runBtn.dataset.action = 'run-discovery';
           if (runLabel) runLabel.textContent = 'Run Autonomous Discovery';
@@ -775,7 +847,8 @@ export async function resetTrialQuota() {
     if (!(await probeBackendHealth())) return;
     const res = await fetch('./api/reset-trial', {
       method: 'POST',
-      headers: { 'X-Client-Fingerprint': CLIENT_FP, 'X-BioNeMo-CSRF': '1' }
+      credentials: 'same-origin',
+      headers: { 'X-Client-Fingerprint': getClientFingerprint(), 'X-BioNeMo-CSRF': '1' }
     });
     if (res.ok) {
       showToast('Demo quota reset. Ready to run discovery.');
@@ -784,12 +857,6 @@ export async function resetTrialQuota() {
   } catch (e) {
     console.error('Reset error:', e);
   }
-}
-
-const _QK = '_bnq_' + CLIENT_FP;
-export function _qSig(n) { let h = 7; const s = n + '|' + CLIENT_FP + '|bnq'; for (let i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
-export function staticQuota(consume) {
-  return { allowed: true, runs_used: 0, runs_remaining: 9999, max_runs: 9999, is_locked: false };
 }
 
 export async function fetchTrialStatus() {
@@ -908,18 +975,17 @@ export async function runDiscovery() {
 
   try {
     let backendData = null;
+    let hasBackendResponse = false;
     if (backendUp) {
       const headers = {
         'Content-Type': 'application/json',
-        'X-Client-Fingerprint': CLIENT_FP,
+        'X-Client-Fingerprint': getClientFingerprint(),
         'X-BioNeMo-CSRF': '1'
       };
-      if (clientAuth.token) {
-        headers['Authorization'] = `Bearer ${clientAuth.token}`;
-      }
 
       const res = await fetch('./api/stream', {
         method: 'POST',
+        credentials: 'same-origin',
         headers,
         body: JSON.stringify({ target, candidates }),
         signal: abortController.signal
@@ -955,36 +1021,55 @@ export async function runDiscovery() {
         let buffer = '';
         let stepCount = 0;
 
+        const processSseFrame = (frame) => {
+          const dataLines = frame
+            .split(/\r?\n/)
+            .filter(l => l.startsWith('data:'))
+            .map(l => l.slice(5).trim());
+          if (dataLines.length === 0) return;
+
+          const payloadStr = dataLines.join('\n');
+          if (!payloadStr || payloadStr === '[DONE]') return;
+
+          let evt;
+          try {
+            evt = JSON.parse(payloadStr);
+          } catch (parseErr) {
+            console.warn('Skipping malformed SSE JSON frame:', parseErr);
+            return;
+          }
+          if (!evt || typeof evt !== 'object') return;
+
+          if (evt.event === 'stream_ready') {
+            document.getElementById('progressBar').style.width = '12%';
+          } else if (evt.event === 'council_message') {
+            stepCount += 1;
+            streamedDialogues.push(evt);
+            document.getElementById('progressBar').style.width = `${Math.min(88, 15 + stepCount * 10)}%`;
+            logEntry('', evt.persona_name || 'Council Agent', evt.intent || 'UPDATE', escapeHtml(evt.content || ''), info.color || '#76b900');
+          } else if (evt.event === 'campaign_error') {
+            throw new Error(evt.message || 'Campaign execution failed');
+          } else if (evt.event === 'campaign_complete') {
+            backendData = evt;
+          }
+        };
+
         while (true) {
           const { value, done } = await reader.read();
-          if (done) break;
+          if (done) {
+            buffer += decoder.decode();
+            break;
+          }
           buffer += decoder.decode(value, { stream: true });
           const frames = buffer.split(/\r?\n\r?\n/);
           buffer = frames.pop() || '';
-
           for (const frame of frames) {
-            const dataLines = frame
-              .split(/\r?\n/)
-              .filter(l => l.startsWith('data:'))
-              .map(l => l.slice(5).trim());
-            if (dataLines.length === 0) continue;
-
-            const payloadStr = dataLines.join('\n');
-            if (!payloadStr || payloadStr === '[DONE]') continue;
-
-            const evt = JSON.parse(payloadStr);
-            if (evt.event === 'stream_ready') {
-              document.getElementById('progressBar').style.width = '12%';
-            } else if (evt.event === 'council_message') {
-              stepCount += 1;
-              streamedDialogues.push(evt);
-              document.getElementById('progressBar').style.width = `${Math.min(88, 15 + stepCount * 10)}%`;
-              logEntry('', evt.persona_name || 'Council Agent', evt.intent || 'UPDATE', escapeHtml(evt.content || ''), info.color || '#76b900');
-            } else if (evt.event === 'campaign_error') {
-              throw new Error(evt.message || 'Campaign execution failed');
-            } else if (evt.event === 'campaign_complete') {
-              backendData = evt;
-            }
+            processSseFrame(frame);
+          }
+        }
+        if (buffer.trim()) {
+          for (const frame of buffer.split(/\r?\n\r?\n/)) {
+            if (frame.trim()) processSseFrame(frame);
           }
         }
       } else {
@@ -992,16 +1077,17 @@ export async function runDiscovery() {
       }
 
       if (backendData) {
+        hasBackendResponse = true;
         if (clientAuth.isLoggedIn() && !isOwnerSession) {
           clientAuth.consumeRun();
         }
         if (backendData.trial_status) {
           updateTrialUI(backendData.trial_status);
         }
-        if (backendData.leads && backendData.leads.length > 0) {
+        if (Array.isArray(backendData.leads)) {
           state.currentLeads = backendData.leads.map(l => ({
             ...l,
-            affinity: l.binding_affinity !== undefined ? l.binding_affinity : (l.affinity || -8.5),
+            affinity: l.binding_affinity !== undefined ? l.binding_affinity : (l.affinity ?? null),
             verdict: l.admet_verdict || l.verdict || 'PASS',
             pareto: l.is_pareto !== undefined ? l.is_pareto : (l.pareto || false)
           }));
@@ -1012,15 +1098,11 @@ export async function runDiscovery() {
         }
       }
     }
-    if (!backendData) {
-      const q = staticQuota(1);
-      updateTrialUI(q);
-    }
 
   // 1. Resolve active leads from backend, or curated static preset (ZERO fabricated metrics for unseen targets)
   let activeProvenance = null;
   let customStaticBlocked = false;
-  if (!state.currentLeads || state.currentLeads.length === 0) {
+  if (!hasBackendResponse) {
     const matchedPreset = TARGET_PRESETS && (
       TARGET_PRESETS.getTarget(info.pdb) ||
       TARGET_PRESETS.all.find(t => t.pdbId === info.pdb || t.name === info.name)
@@ -1053,7 +1135,11 @@ export async function runDiscovery() {
     const sarAffOffsets = [0, 0.34, 0.72, -0.18, 1.05, 0.56, 1.48, 0.89, 1.92, 1.35];
     const sarQedOffsets = [0.02, 0.058, 0.085, -0.042, 0.031, -0.075, -0.125, -0.018, -0.195, -0.092];
     const simLeads = [];
-    const count = Math.min(Math.max(candidates, 1), 10);
+    const requestedCandidates = Number.isFinite(candidates) ? candidates : 10;
+    const count = Math.min(Math.max(requestedCandidates, 1), 10);
+    if (requestedCandidates > 10) {
+      showToast('Offline static demo caps simulation at 10 candidates (start local backend for up to 20).');
+    }
     for (let idx = 0; idx < count; idx++) {
       const numStr = String(idx + 1).padStart(2, '0');
       const leadId = `${ligandClean}-SIM-${numStr}`;
@@ -1141,6 +1227,9 @@ export async function runDiscovery() {
     }
     state.currentLeads = simLeads;
 
+    const capSuffix = requestedCandidates > 10
+      ? ` Static demo capped at 10 simulated candidates (requested ${requestedCandidates}; run local backend for up to 20).`
+      : '';
     activeProvenance = {
       mode: 'OFFLINE_DEMO',
       provenance: 'SIMULATED',
@@ -1149,13 +1238,13 @@ export async function runDiscovery() {
       target_name: info.name,
       contact_residues: baseResidues.slice(0, 3),
       timestamp_utc: new Date().toISOString(),
-      notice: 'Executed in client simulation mode. Zero hardcoded KRAS leads leaked.'
+      notice: `Executed in offline client simulation mode (Illustrative).${capSuffix}`
     };
     }
   } else {
     activeProvenance = backendData?.provenance || {
-      mode: 'LIVE_NVIDIA_NIM',
-      provenance: 'LIVE_NVIDIA_NIM',
+      mode: 'HEURISTIC_SIMULATION',
+      provenance: 'SIMULATED',
       backend_host: window.location.hostname || '127.0.0.1',
       timestamp_utc: new Date().toISOString()
     };
@@ -1200,7 +1289,7 @@ export async function runDiscovery() {
   const passedCount = leads.filter(l => l.verdict === 'PASS' || l.admet_verdict === 'PASS').length;
   const flaggedCount = leads.length - passedCount;
   const paretoCount = leads.filter(l => l.pareto || l.is_pareto).length;
-  const topLead = leads[0] || { id: 'NIM-LEAD-01', affinity: -9.5, qed: 0.75, mw: 450, sascore: 2.5 };
+  const topLead = leads[0] || { id: 'NONE', affinity: null, qed: null, mw: null, sascore: null };
 
   const simRetroPlan = {
     num_steps: 2,
@@ -1293,10 +1382,18 @@ export async function runDiscovery() {
 
   if (streamedDialogues.length > 0) {
     setAgent('scout', 'done', `Resolved → ${info.pdb}`);
-    setAgent('chemist', 'done', `${runResult.screenedCount} molecules synthesized`);
+    setAgent('chemist', 'done', `${runResult.screenedCount} molecules generated`);
     setAgent('admet', 'done', `${runResult.passedCount} PASS, ${runResult.flaggedCount} FLAGGED`);
-    setAgent('docking', 'done', `Top: ${runResult.topLead.affinity} kcal/mol`);
+    setAgent('docking', 'done', typeof runResult.topLead?.affinity === 'number' ? `Top: ${runResult.topLead.affinity} kcal/mol` : 'Complete');
     setAgent('pi', 'done', `${runResult.paretoCount} Pareto leads`);
+    setProgress(100);
+  } else if (hasBackendResponse && leads.length === 0) {
+    setAgent('scout', 'done', `Resolved → ${info.pdb}`);
+    setAgent('chemist', 'done', '0 candidates retained');
+    setAgent('admet', 'done', '0 PASS, 0 FLAGGED');
+    setAgent('docking', 'done', 'No poses ranked');
+    setAgent('pi', 'done', '0 Pareto leads');
+    logEntry('', 'Discovery Router', 'EMPTY_RESULT', 'Backend returned 0 candidates for this query/filter.', '#f59e0b');
     setProgress(100);
   } else {
     setAgent('scout', 'running', 'Resolving target...');
@@ -1307,36 +1404,36 @@ export async function runDiscovery() {
 
     setAgent('chemist', 'running', 'Generating scaffolds...');
     await sleep(300);
-    logEntry('', 'Generative Chemist', 'MOLMIM_LATENT_EXPLORATION', `MolMIM latent-space CMA-ES exploration seeded from reference ligand. Generating ${runResult.screenedCount} derivatives.`, '#a855f7');
-    setAgent('chemist', 'done', `${runResult.screenedCount} molecules synthesized`);
+    logEntry('', 'Generative Chemist', 'SIMULATED_ANALOG_SERIES', `Illustrative client analog series seeded from reference ligand. Generating ${runResult.screenedCount} simulated derivatives.`, '#a855f7');
+    setAgent('chemist', 'done', `${runResult.screenedCount} simulated leads`);
     setProgress(40);
 
     setAgent('admet', 'running', 'Screening ADMET...');
     await sleep(250);
-    logEntry('', 'ADMET Critic', 'MEDCHEM_EVALUATION', `RDKit filtration complete: ${runResult.passedCount} PASS + ${runResult.flaggedCount} FLAGGED across Lipinski Ro5, Veber criteria, and PAINS alerts.`, '#f59e0b');
+    logEntry('', 'ADMET Critic', 'MEDCHEM_EVALUATION', `Illustrative ADMET summary complete: ${runResult.passedCount} PASS + ${runResult.flaggedCount} FLAGGED across Lipinski Ro5, Veber criteria, and alert checks.`, '#f59e0b');
     setAgent('admet', 'done', `${runResult.passedCount} PASS, ${runResult.flaggedCount} FLAGGED`);
     setProgress(60);
 
-    setAgent('docking', 'running', 'DiffDock simulating...');
+    setAgent('docking', 'running', 'Simulating poses...');
     await sleep(300);
     const contacts = (info.pocketResidues && info.pocketResidues.length > 0)
       ? escapeHtml(info.pocketResidues.slice(0, 3).join(', '))
       : 'Active site interaction residues';
-    logEntry('', 'DiffDock Agent', 'DIFFDOCK_DOCKING_SIMULATION', `Conformer generation & diffusion pose sampling for ${runResult.dockedCount} leads into <strong style="color:${info.color}">${safeTargetDisplay}</strong> (${safePdbDisplay}). Top lead: <strong style="color:var(--nvidia-green)">${escapeHtml(runResult.topLead.id)}</strong> ΔG = <strong style="color:var(--nvidia-green)">${runResult.topLead.affinity} kcal/mol</strong>. Contacts: ${contacts}.`, '#00f1fd');
-    setAgent('docking', 'done', `Top: ${runResult.topLead.affinity} kcal/mol`);
+    logEntry('', 'DiffDock Agent', 'ILLUSTRATIVE_DOCKING_DEMO', `Simulated conformer preview for ${runResult.dockedCount} leads into <strong style="color:${info.color}">${safeTargetDisplay}</strong> (${safePdbDisplay}). Top lead: <strong style="color:var(--nvidia-green)">${escapeHtml(runResult.topLead.id)}</strong> ΔG = <strong style="color:var(--nvidia-green)">${runResult.topLead.affinity ?? '—'} kcal/mol</strong> (Illustrative). Contacts: ${contacts}.`, '#00f1fd');
+    setAgent('docking', 'done', `Top: ${runResult.topLead.affinity ?? '—'} kcal/mol`);
     setProgress(80);
 
     setAgent('pi', 'running', 'Arbitrating Pareto...');
     await sleep(250);
-    logEntry('', 'Principal Investigator', 'PARETO_ARBITRATION', `Multi-objective Pareto frontier computed across ${runResult.dockedCount} leads. Identified <strong style="color:var(--nvidia-green)">${runResult.paretoCount} strictly non-dominated</strong> candidates. Top nomination: <strong style="color:var(--nvidia-green)">${escapeHtml(runResult.topLead.id)}</strong> (ΔG=${runResult.topLead.affinity}, QED=${runResult.topLead.qed}).`, '#76b900');
+    logEntry('', 'Principal Investigator', 'PARETO_ARBITRATION', `Multi-objective Pareto frontier computed across ${runResult.dockedCount} simulated leads. Identified <strong style="color:var(--nvidia-green)">${runResult.paretoCount} strictly non-dominated</strong> candidates. Top nomination: <strong style="color:var(--nvidia-green)">${escapeHtml(runResult.topLead.id)}</strong> (ΔG=${runResult.topLead.affinity ?? '—'}, QED=${runResult.topLead.qed ?? '—'}).`, '#76b900');
     setAgent('pi', 'done', `${runResult.paretoCount} Pareto leads`);
     setProgress(100);
   }
 
   const kpiAff = document.getElementById('kpiAffinity');
-  if (kpiAff) kpiAff.textContent = typeof runResult.topLead.affinity === 'number' ? runResult.topLead.affinity.toFixed(2) : runResult.topLead.affinity;
+  if (kpiAff) kpiAff.textContent = typeof runResult.topLead?.affinity === 'number' ? runResult.topLead.affinity.toFixed(2) : '—';
   const kpiQed = document.getElementById('kpiQed');
-  if (kpiQed) kpiQed.textContent = typeof runResult.topLead.qed === 'number' ? runResult.topLead.qed.toFixed(3) : runResult.topLead.qed;
+  if (kpiQed) kpiQed.textContent = typeof runResult.topLead?.qed === 'number' ? runResult.topLead.qed.toFixed(3) : '—';
   const kpiSc = document.getElementById('kpiScreened');
   if (kpiSc) kpiSc.textContent = runResult.screenedCount;
   const kpiPar = document.getElementById('kpiPareto');
@@ -1355,7 +1452,10 @@ export async function runDiscovery() {
     console.error('Autonomous Discovery Execution Error:', err);
     const streamDotErr = document.getElementById('streamDot');
     if (streamDotErr) streamDotErr.style.background = '#ef4444';
-    document.getElementById('leadsContainer').innerHTML = `<div class="p-4 rounded-xl bg-red-950/30 border border-red-500/30 text-xs text-red-300 text-center">Discovery execution failed: ${escapeHtml(err.message || 'Server error')}. Click Retry to run again.</div>`;
+    const leadsContainerEl = document.getElementById('leadsContainer');
+    if (leadsContainerEl) {
+      leadsContainerEl.innerHTML = `<div class="p-4 rounded-xl border text-xs text-center" style="background: var(--color-crimson-fail-tint); border-color: rgba(220, 38, 38, 0.4); color: var(--color-crimson-fail);">Discovery execution failed: ${escapeHtml(err.message || 'Server error')}. Click Retry to run again.</div>`;
+    }
     showToast(`Discovery error: ${err.message || 'Execution failed'}`);
   } finally {
     state.isRunning = false;

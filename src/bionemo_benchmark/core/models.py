@@ -53,8 +53,8 @@ class MoleculeCandidate:
     herg_liability: bool = False  # Cardiac ion channel risk heuristic
     admet_verdict: str = "PENDING"  # "PASS", "FLAGGED", "REJECT"
     admet_notes: list[str] = field(default_factory=list)
-    binding_affinity: float = 0.0  # kcal/mol (negative is favorable)
-    diffdock_confidence: float = 0.0  # 0.0 to 1.0
+    binding_affinity: float = 0.0  # Estimated ΔG (kcal/mol; negative is favorable)
+    diffdock_confidence: float = 0.0  # DiffDock SE(3) pose confidence logit (RMSD < 2 Å log-odds; typically ~ -3.0 to +2.0)
     contact_residues: list[str] = field(default_factory=list)
     pose_sdf: str = ""
     poses: list[dict[str, Any]] = field(default_factory=list)
@@ -155,3 +155,9 @@ class ResistanceScan:
     delta_recovery: float  # kcal/mol recovered
     nim_calls_made: int  # Count of NIM invocations
     structural_mechanism: str = ""  # Mechanistic rationale for resistance & escape
+    provenance: str = "SIMULATED"  # "LIVE", "HYBRID", or "SIMULATED"
+    embedding_delta_metric: float | None = None  # WT-vs-mutant ESM-2 cosine distance
+    embedding_l2_delta: float | None = None  # WT-vs-mutant mean-pooled L2 norm difference
+    nim_request_id: str | None = None  # Genuine upstream NIM request ID (never forged)
+    scoring_method: str = "deterministic_fallback"
+    is_illustrative: bool = True
