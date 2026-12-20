@@ -129,13 +129,17 @@
     currentKey = key;
     const workload = WORKLOADS[key];
 
-    // Update pill states
+    // Update pill states and ARIA selection
     pillBtns.forEach((btn) => {
       const btnKey = btn.getAttribute('data-workload');
-      if (btnKey === key) {
-        btn.classList.add('active');
-      } else {
-        btn.classList.remove('active');
+      const isSelected = btnKey === key;
+      btn.classList.toggle('active', isSelected);
+      btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      btn.setAttribute('tabindex', isSelected ? '0' : '-1');
+      if (isSelected && btn.id) {
+        const panelId = btn.getAttribute('aria-controls');
+        const panelEl = panelId ? document.getElementById(panelId) : null;
+        if (panelEl) panelEl.setAttribute('aria-labelledby', btn.id);
       }
     });
 

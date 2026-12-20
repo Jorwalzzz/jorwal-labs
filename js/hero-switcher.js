@@ -47,6 +47,11 @@ export function bindFlipTabIndicator(tablistEl, indicatorEl, opts = {}) {
       t.setAttribute('aria-selected', isSelected ? 'true' : 'false');
       t.setAttribute('tabindex', isSelected ? '0' : '-1');
       t.classList.toggle(activeClass, isSelected);
+      if (isSelected && t.id) {
+        const panelId = t.getAttribute('aria-controls');
+        const panelEl = panelId ? document.getElementById(panelId) : null;
+        if (panelEl) panelEl.setAttribute('aria-labelledby', t.id);
+      }
     });
     syncIndicator();
     if (moveFocus) tab.focus();

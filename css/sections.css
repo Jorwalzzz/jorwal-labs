@@ -7,17 +7,32 @@
 /* ==========================================================================
    Shared Editorial & Section Styles
    ========================================================================== */
+/* Full-bleed band wrapper allows inverted inkroom/forest polarity edge-to-edge */
+.band-wrap {
+  width: 100%;
+  background: var(--color-canvas);
+}
+
+.band-wrap > .stage-section {
+  border-bottom: none;
+}
+
 .stage-section {
   position: relative;
-  padding: clamp(3.5rem, 6vw, 5rem) 1.5rem;
-  max-width: 1180px;
+  padding: clamp(3.75rem, 6vw, 5.25rem) var(--space-gutter);
+  max-width: 1320px;
   margin: 0 auto;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.band-paper {
+  background: var(--color-canvas);
   border-bottom: 1px solid var(--border-hairline);
 }
 
 @media (max-width: 768px) {
   .stage-section {
-    padding: 3.5rem 1rem;
+    padding: 3.25rem 1rem;
   }
 }
 
@@ -62,19 +77,30 @@
 
 .section-title {
   font-family: var(--font-display);
-  font-size: clamp(1.75rem, 3.5vw, 2.5rem);
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  font-size: clamp(1.85rem, 3.2vw, 2.65rem);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.022em;
   color: var(--color-ink-primary);
-  margin-bottom: 1rem;
+  margin-bottom: 0.85rem;
+  font-optical-sizing: auto;
+}
+
+.section-meta-tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  color: var(--color-ink-muted);
+  margin-bottom: 0.65rem;
+  text-transform: uppercase;
 }
 
 .section-narrative {
   font-family: var(--font-body);
-  font-size: 0.95rem;
-  line-height: 1.6;
-  color: var(--color-ink-muted);
+  font-size: 0.96875rem;
+  line-height: 1.62;
+  color: var(--color-ink-secondary);
   margin-bottom: 1.75rem;
 }
 
@@ -871,10 +897,76 @@
 
 .calc-kpi-value {
   font-family: var(--font-display);
-  font-size: 1.75rem;
-  font-weight: 700;
+  font-size: clamp(2rem, 3vw, 2.65rem);
+  font-weight: 500;
   color: var(--color-ink-primary);
   font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+.band-forest .calc-control-select {
+  background: var(--color-surface-sunken);
+  color: var(--band-forest-fg);
+  border-color: var(--border-hairline-bright);
+}
+
+.band-forest .calc-control-select option {
+  background: var(--color-surface-sunken);
+  color: var(--band-forest-fg);
+}
+
+.band-forest .calc-chip-btn {
+  background: var(--color-surface-sunken);
+  color: var(--band-forest-secondary);
+  border-color: var(--border-hairline-bright);
+}
+
+.band-forest .calc-chip-btn.active {
+  background: var(--color-signal-green-tint);
+  color: var(--band-forest-fg);
+  border-color: var(--band-forest-accent);
+}
+
+.band-forest .calc-kpi-card {
+  background: var(--color-surface-sunken);
+  border-color: var(--band-forest-border);
+  border-radius: 2px;
+}
+
+.band-forest .calc-card {
+  background: var(--band-forest-surface);
+  border-color: var(--band-forest-border);
+  border-radius: 2px;
+}
+
+.band-inkroom .race-stage-card {
+  background: var(--band-ink-surface);
+  border-color: var(--band-ink-border);
+  border-radius: 2px;
+}
+
+.band-inkroom .workload-pill-btn {
+  background: transparent;
+  color: var(--band-ink-secondary);
+  border-color: var(--band-ink-border);
+}
+
+.band-inkroom .workload-pill-btn.active,
+.band-inkroom .workload-pill-btn[aria-selected="true"] {
+  background: transparent;
+  color: var(--band-ink-fg);
+  border-color: var(--band-ink-green);
+}
+
+.band-inkroom .btn-race-action {
+  background: var(--band-ink-elevated);
+  color: var(--band-ink-fg);
+  border-color: var(--border-hairline-bright);
+}
+
+.band-inkroom .btn-race-action:hover {
+  border-color: var(--band-ink-green);
+  color: var(--band-ink-green);
 }
 
 .calc-kpi-value.highlight-green {

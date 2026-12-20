@@ -9,7 +9,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin"/>
   <script src="./js/frame-guard.js?v=20261219a"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>NVIDIA BioNeMo &amp; NIM Inference Benchmark | Discovery Studio</title>
+  <title>Jorwal Labs | BioNeMo &amp; NIM Inference Benchmark</title>
   <meta name="author" content="Aarav Jorwal (@Jorwalzzz)"/>
   <link rel="author" href="https://github.com/Jorwalzzz"/>
   <meta name="description" content="Benchmark comparing NVIDIA BioNeMo NIM reference profiles (H100 SXM5) against pinned 16-core AMD EPYC 7763 CPU baselines across five structural biology workloads."/>
@@ -29,20 +29,20 @@
   <link rel="canonical" href="https://jorwalzzz.github.io/jorwal-labs/bionemo/"/>
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg"/>
 
-  <!-- Preconnect & Font Stylesheets (Non-Blocking) -->
+  <!-- Preconnect & Font Stylesheets (Editorial Serif + Utilitarian Sans + Selective Mono) -->
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Instrument+Sans:wght@500;600;700&display=swap"/>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"/>
 
   <!-- Pre-Paint Theme Initializer (Synchronous Classic Script, Zero FOUC) -->
-  <script src="./js/theme-init.js?v=20261219a"></script>
+  <script src="./js/theme-init.js?v=20261220v5"></script>
 
   <!-- Design System Stylesheets -->
-  <link rel="stylesheet" href="./css/tokens.css?v=20261219a"/>
-  <link rel="stylesheet" href="./css/base.css?v=20261219a"/>
-  <link rel="stylesheet" href="./css/sections.css?v=20261219a"/>
-  <link rel="stylesheet" href="./css/pose-lab.css?v=20261219a"/>
-  <link rel="stylesheet" href="./css/pipeline-cli.css?v=20261219a"/>
+  <link rel="stylesheet" href="./css/tokens.css?v=20261220v5"/>
+  <link rel="stylesheet" href="./css/base.css?v=20261220v5"/>
+  <link rel="stylesheet" href="./css/sections.css?v=20261220v5"/>
+  <link rel="stylesheet" href="./css/pose-lab.css?v=20261220v5"/>
+  <link rel="stylesheet" href="./css/pipeline-cli.css?v=20261220v5"/>
 
   <!-- Theme Toggle & Copy Helpers -->
   <script src="./js/theme.js?v=20261219a" defer></script>
@@ -50,14 +50,14 @@
   <script src="./vendor/3Dmol-min.js" integrity="sha384-NM1C3ZcjJAUuea4z5P0F1LXCE0n/gamcTJqFiwNDn4QYgPMSRAcbKj2mWZZYt43t" crossorigin="anonymous" data-fallback-src="https://3Dmol.org/build/3Dmol-min.js" defer></script>
   <!-- Telemetry Hydrator, Race Controller, Dumbbell Matrix, and Calculator -->
   <script src="./js/data-hydrator.js?v=20261219a" defer></script>
-  <script src="./js/race-scroll.js?v=20261219a" defer></script>
-  <script type="module" src="./js/charts.js?v=20261219a"></script>
-  <script type="module" src="./js/hero-switcher.js?v=20261219a"></script>
+  <script src="./js/race-scroll.js?v=20261220v5" defer></script>
+  <script type="module" src="./js/charts.js?v=20261220v5"></script>
+  <script type="module" src="./js/hero-switcher.js?v=20261220v5"></script>
   <script src="./js/calculator.js?v=20261219a" defer></script>
   <!-- 3D Pose Lab, Discovery Studio, and Lead Evaluator -->
-  <script type="module" src="./js/molviewer.js?v=20261219a"></script>
+  <script type="module" src="./js/molviewer.js?v=20261220v5"></script>
   <script type="module" src="./js/studio.js?v=20261219a"></script>
-  <script type="module" src="./js/lead-evaluator.js?v=20261219a"></script>
+  <script type="module" src="./js/lead-evaluator.js?v=20261220v5"></script>
   <!-- Pipeline Flow Diagram & Two-Pane CLI Builder -->
   <script type="module" src="./js/pipeline.js?v=20261219a"></script>
   <script type="module" src="./js/cli-builder.js?v=20261219a"></script>
@@ -71,24 +71,17 @@
   <!-- Header navigation -->
   <header class="nav-wrapper">
     <nav class="pill-nav" aria-label="Main Navigation">
-      <!-- Brand Wordmark -->
+      <!-- Brand Wordmark (Editorial Serif) -->
       <a href="./index.html" class="nav-brand" title="Jorwal Labs — Independent BioNeMo Research Benchmark">
-        <svg class="nav-brand-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/>
-        </svg>
         <span class="nav-brand-title">Jorwal <span>Labs</span></span>
       </a>
 
-      <!-- Section Anchors -->
+      <!-- Minimal 4-Anchor Segmented Bar -->
       <ul class="nav-links">
-        <li><a href="#race" class="nav-link">Race</a></li>
         <li><a href="#benchmarks" class="nav-link">Benchmarks</a></li>
-        <li><a href="#calculator" class="nav-link">Scale</a></li>
         <li><a href="#pose-lab" class="nav-link">Pose Lab</a></li>
-        <li><a href="#lead-eval" class="nav-link">Lead Eval</a></li>
         <li><a href="#pipeline" class="nav-link">Pipeline</a></li>
-        <li><a href="#cli" class="nav-link">CLI</a></li>
-        <li><a href="#ot2" class="nav-link">OT-2</a></li>
+        <li><a href="#ot2" class="nav-link">Protocol</a></li>
       </ul>
 
       <!-- Action Cluster -->
@@ -106,10 +99,12 @@
           <span>v2.3.0</span>
         </a>
 
-      <!-- Launch Cockpit Action Button -->
+        <!-- Launch Cockpit Split-Arrow Button -->
         <a href="./cockpit.html" class="btn-nav-cockpit" title="Open BioNeMo Agentic Cockpit Studio">
-          <svg class="w-3.5 h-3.5" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
           <span>Cockpit</span>
+          <span class="btn-split-arrow" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6"/></svg>
+          </span>
         </a>
       </div>
 
@@ -121,41 +116,68 @@
     <nav class="mobile-section-strip" aria-label="Section Quick Links">
       <a href="#race" class="nav-link">Latency</a>
       <a href="#benchmarks" class="nav-link">Benchmarks</a>
-      <a href="#calculator" class="nav-link">Scale</a>
       <a href="#pose-lab" class="nav-link">Pose Lab</a>
       <a href="#lead-eval" class="nav-link">Lead Eval</a>
       <a href="#pipeline" class="nav-link">Pipeline</a>
-      <a href="#cli" class="nav-link">CLI</a>
-      <a href="#ot2" class="nav-link">OT-2</a>
+      <a href="#ot2" class="nav-link">Protocol</a>
     </nav>
   </header>
 
-  <!-- Hero benchmark overview -->
+  <!-- Asymmetric Specimen-Plate Hero -->
   <section id="hero" class="hero-stage">
     <div class="hero-stage-stack">
-      <div class="hero-header-block">
-        <h1 class="hero-headline">
-          GPU-Accelerated Biomolecular Inference Benchmark.
-        </h1>
+      <div class="hero-plate-frame">
+        <span class="specimen-corner specimen-corner--tl" aria-hidden="true"></span>
+        <span class="specimen-corner specimen-corner--tr" aria-hidden="true"></span>
+        <span class="specimen-corner specimen-corner--bl" aria-hidden="true"></span>
+        <span class="specimen-corner specimen-corner--br" aria-hidden="true"></span>
 
-        <p class="hero-subhead">
-          Reference H100 SXM5 NIM vs. 16-core EPYC 7763 runtime comparison and atomic RMSD parity across five structural biology models.
-        </p>
+        <div class="hero-split-grid">
+          <div class="hero-header-block">
+            <div class="hero-meta-line">
+              <span>BioNeMo NIM Benchmark</span>
+              <span aria-hidden="true">&middot;</span>
+              <span>v2.3.0</span>
+              <span aria-hidden="true">&middot;</span>
+              <span class="nowrap-unit">n=5 Reference Profile</span>
+            </div>
 
-        <div class="hero-actions">
-          <a href="./cockpit.html" class="btn-hero-primary">
-            <svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-            <span>Launch Discovery Cockpit</span>
-          </a>
-          <button type="button" class="hero-terminal-pill" data-action="copy-hero-terminal" title="Click to copy repository clone command" aria-label="Terminal command: git clone repository">
-            <span class="text-ink-muted">$</span>
-            <span class="hero-terminal-cmd">git clone https://github.com/Jorwalzzz/jorwal-labs.git</span>
-            <svg class="hero-terminal-copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-          </button>
+            <h1 class="hero-headline">GPU-Accelerated Biomolecular Inference Benchmark</h1>
+
+            <p class="hero-subhead">
+              Reference H100 SXM5 NIM vs. 16-core EPYC 7763 runtimes and atomic RMSD parity across five structural biology workloads.
+            </p>
+
+            <div class="hero-actions">
+              <a href="./cockpit.html" class="btn-hero-primary">
+                <span>Launch Discovery Cockpit</span>
+                <span class="btn-split-arrow" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6"/></svg>
+                </span>
+              </a>
+              <button type="button" class="hero-terminal-pill" data-action="copy-hero-terminal" title="Click to copy repository clone command" aria-label="Terminal command: git clone repository">
+                <span class="text-ink-muted">$</span>
+                <span class="hero-terminal-cmd">git clone https://github.com/Jorwalzzz/jorwal-labs.git</span>
+                <svg class="hero-terminal-copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Zero-WebGL Volumetric Molecular Specimen Plate -->
+          <figure class="hero-specimen-figure">
+            <div class="hero-specimen-media">
+              <img src="./assets/img/hero_specimen_light.webp" alt="Translucent volumetric protein kinase model with small-molecule ligand in the binding pocket and discrete voxel lattice coordinates" width="1152" height="864" class="specimen-img specimen-img-light" decoding="async"/>
+              <img src="./assets/img/hero_specimen_dark.webp" alt="Translucent smoked-quartz volumetric protein kinase model with small-molecule ligand in the binding pocket and discrete voxel lattice coordinates" width="1152" height="864" class="specimen-img specimen-img-dark" decoding="async"/>
+            </div>
+            <figcaption class="hero-specimen-caption">
+              <span>Illustrative protein-ligand density render</span>
+              <span class="nowrap-unit">Kinase pocket &middot; Zero-WebGL plate</span>
+            </figcaption>
+          </figure>
         </div>
       </div>
 
-      <!-- Full-Width Zero-WebGL Telemetry Instrument Stage -->
+      <!-- Peeking Zero-WebGL Telemetry Instrument Bar -->
       <aside class="hero-instrument-card hero-instrument-wide" aria-label="Reference Benchmark Telemetry Summary">
         <div class="hero-switcher-tabs flip-tablist" id="heroSwitcherTabs" role="tablist" aria-label="Headline benchmark metric">
           <span class="flip-pill-indicator" id="heroSwitcherIndicator" aria-hidden="true"></span>
@@ -172,10 +194,10 @@
 
         <div class="hero-mini-chart" aria-label="NIM versus CPU latency comparison">
           <svg class="hero-mini-svg" width="320" height="56" viewBox="0 0 320 56" role="img" aria-label="NIM vs CPU latency proportion bars">
-            <rect x="0" y="6" width="320" height="10" rx="5" class="hero-mini-track"/>
-            <rect id="heroMiniNimBar" x="0" y="6" width="320" height="10" rx="5" class="hero-mini-bar-nim" style="transform: scaleX(0.025);"/>
-            <rect x="0" y="34" width="320" height="10" rx="5" class="hero-mini-track"/>
-            <rect id="heroMiniCpuBar" x="0" y="34" width="320" height="10" rx="5" class="hero-mini-bar-cpu" style="transform: scaleX(1);"/>
+            <rect x="0" y="6" width="320" height="10" rx="2" class="hero-mini-track"/>
+            <rect id="heroMiniNimBar" x="0" y="6" width="320" height="10" rx="2" class="hero-mini-bar-nim" style="transform: scaleX(0.025);"/>
+            <rect x="0" y="34" width="320" height="10" rx="2" class="hero-mini-track"/>
+            <rect id="heroMiniCpuBar" x="0" y="34" width="320" height="10" rx="2" class="hero-mini-bar-cpu" style="transform: scaleX(1);"/>
           </svg>
           <div class="hero-mini-legend tabular-nums">
             <span id="heroMiniNimText" class="hero-mini-nim-text">NIM 0.55s</span>
@@ -186,26 +208,38 @@
         <div class="hero-telemetry-strip">
           <div class="hero-telemetry-cell">
             <span class="hero-telemetry-key">Accelerator</span>
-            <span id="heroHardwareVal" class="hero-telemetry-val">H100 SXM5 · FP16/FP8</span>
+            <span id="heroHardwareVal" class="hero-telemetry-val nowrap-unit">H100 SXM5 &middot; FP16/FP8</span>
           </div>
           <div class="hero-telemetry-cell">
             <span class="hero-telemetry-key">Output Parity</span>
-            <span id="heroParityVal" class="hero-telemetry-val">Cα RMSD 0.38–0.51 Å</span>
+            <span id="heroParityVal" class="hero-telemetry-val nowrap-unit">C&alpha; RMSD 0.38&ndash;0.51 &Aring;</span>
           </div>
         </div>
 
         <div class="hero-instrument-provenance">
           <span class="badge-illustrative">Illustrative Reference</span>
-          <span>Aggregate 0.55s NIM vs. 32.40s CPU (58.9× cycle reduction · 54.1× geomean)</span>
-          <span>·</span>
+          <span>Aggregate 0.55s NIM vs. 32.40s CPU (58.9&times; cycle reduction &middot; 54.1&times; geomean)</span>
+          <span aria-hidden="true">&middot;</span>
           <code>results/benchmark_summary.json</code>
         </div>
       </aside>
     </div>
+
+    <!-- Static 5-Model Specimen Coordinate Index Strip (Zero idle animation) -->
+    <div class="specimen-strip" aria-label="Benchmarked structural complexes">
+      <div class="specimen-strip-inner">
+        <a href="#benchmarks" class="specimen-cell"><span class="specimen-cell-id">1UBQ &middot; ESM-2</span><span class="specimen-cell-speedup">40.0&times;</span></a>
+        <a href="#benchmarks" class="specimen-cell"><span class="specimen-cell-id">1DHF &middot; ESMFold</span><span class="specimen-cell-speedup">58.5&times;</span></a>
+        <a href="#benchmarks" class="specimen-cell"><span class="specimen-cell-id">2HYY &middot; DiffDock</span><span class="specimen-cell-speedup">59.5&times;</span></a>
+        <a href="#benchmarks" class="specimen-cell"><span class="specimen-cell-id">1M17 &middot; MolMIM</span><span class="specimen-cell-speedup">52.9&times;</span></a>
+        <a href="#benchmarks" class="specimen-cell"><span class="specimen-cell-id">7BV2 &middot; OpenFold</span><span class="specimen-cell-speedup">62.9&times;</span></a>
+      </div>
+    </div>
   </section>
 
   <main id="main-content">
-    <!-- Runtime latency race -->
+    <!-- Band: Warm Inkroom Contrast (Runtime latency race) -->
+    <div class="band-wrap band-inkroom">
     <section id="race" class="stage-section">
       <div class="section-grid-12">
         <!-- Editorial Left Column -->
@@ -221,16 +255,17 @@
           </div>
           <div id="race-pills" class="workload-pills-wrap flip-tablist" role="tablist" aria-label="Target workload race selector">
             <span class="flip-pill-indicator" id="racePillsIndicator" aria-hidden="true"></span>
-            <button type="button" role="tab" aria-selected="true" aria-controls="race-arena-panel" tabindex="0" class="workload-pill-btn active" data-workload="diffdock" title="DiffDock on BCR-ABL1 Kinase (2HYY)">DiffDock (2HYY)</button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="esmfold" title="ESMFold on DHFR (1DHF)">ESMFold (1DHF)</button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="esm2" title="ESM-2 650M on Ubiquitin (1UBQ)">ESM-2 (1UBQ)</button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="molmim" title="MolMIM 70M on EGFR (1M17)">MolMIM (1M17)</button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="openfold" title="OpenFold on SARS-CoV-2 RdRp (7BV2)">OpenFold (7BV2)</button>
+            <button type="button" id="race-tab-diffdock" role="tab" aria-selected="true" aria-controls="race-arena-panel" tabindex="0" class="workload-pill-btn active" data-workload="diffdock" title="DiffDock on BCR-ABL1 Kinase (2HYY)">DiffDock (2HYY)</button>
+            <button type="button" id="race-tab-esmfold" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="esmfold" title="ESMFold on DHFR (1DHF)">ESMFold (1DHF)</button>
+            <button type="button" id="race-tab-esm2" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="esm2" title="ESM-2 650M on Ubiquitin (1UBQ)">ESM-2 (1UBQ)</button>
+            <button type="button" id="race-tab-molmim" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="molmim" title="MolMIM 70M on EGFR (1M17)">MolMIM (1M17)</button>
+            <button type="button" id="race-tab-openfold" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="openfold" title="OpenFold on SARS-CoV-2 RdRp (7BV2)">OpenFold (7BV2)</button>
           </div>
 
-          <div class="text-ink-secondary" style="font-size:0.875rem;line-height:1.55;margin-top:1rem;">
-            Both pipelines evaluated on identical canonical sequences and SMILES structures. Output structures verified for atomic C&alpha; RMSD parity (&le; 0.51 &Aring;).
-          </div>
+        <div class="text-ink-secondary" style="font-size:0.875rem;line-height:1.55;margin-top:1rem;">
+          <span class="badge-illustrative" style="margin-bottom:0.5rem;">Illustrative Reference</span>
+          <div>Both pipelines evaluated on identical canonical sequences and SMILES structures. Output structures verified for atomic <span class="nowrap-unit">C&alpha; RMSD &le; 0.51 &Aring;</span>.</div>
+        </div>
         </div>
 
         <!-- Right Content Column: Race Arena -->
@@ -300,10 +335,12 @@
         </div>
       </div>
     </section>
+    </div>
 
-    <!-- Benchmark matrix and dumbbell plot -->
+    <!-- Band: Archival Paper (Benchmark matrix and dumbbell plot) -->
     <section id="benchmarks" class="stage-section">
       <div class="section-header-block">
+        <span class="section-meta-tag">n=5 &middot; Warm container &middot; Illustrative profile</span>
         <h2 class="section-title">Microservice Benchmark Matrix</h2>
         <p class="section-narrative text-narrative-narrow">
           Latencies span two orders of magnitude, from 80 ms ESM-2 embeddings to 185 s OpenFold CPU runs. Each entry in <code>results/benchmark_summary.json</code> reports the warm-container reference mean over n=5 iterations (cold start excluded; illustrative projection).
@@ -312,8 +349,8 @@
         <!-- Collapsible Methodology Strip -->
         <details class="methodology-collapse">
           <summary class="methodology-summary">
-            <span>METHODOLOGY &amp; HARDWARE CALIBRATION SPECIFICATION</span>
-            <span class="text-mono-accent">[ Click to expand / collapse ]</span>
+            <span>Methodology &amp; Hardware Calibration Specification</span>
+            <span class="text-mono-accent">Show breakdown</span>
           </summary>
           <div class="methodology-body">
             <div>
@@ -340,7 +377,7 @@
               Execution Latency on Logarithmic Scale (0.05s to 200s)
             </h3>
             <span class="text-mono-meta">
-              Connecting gradient line illustrates the runtime compression ratio per modality
+              Logarithmic axis spanning 0.05s to 200s across five model families
             </span>
           </div>
           <div class="chart-legend">
@@ -432,7 +469,8 @@
       </div>
     </section>
 
-    <!-- Campaign scale calculator -->
+    <!-- Band: Deep Field Forest Accent (Campaign scale calculator) -->
+    <div class="band-wrap band-forest">
     <section id="calculator" class="stage-section">
       <div class="section-header-block">
         <div class="flex-row-gap-sm" style="margin-bottom:0.5rem;">
@@ -524,19 +562,26 @@
         </div>
       </div>
     </section>
+    </div>
 
-    <!-- 3D molecular pose lab -->
-    <section id="pose-lab" class="stage-section" style="padding-bottom: 3rem;">
+    <!-- Band: Warm Inkroom Contrast (3D molecular pose lab) -->
+    <div class="band-wrap band-inkroom">
+    <section id="pose-lab" class="stage-section" style="padding-bottom: 3.5rem;">
       <div class="section-header-block" style="margin-bottom: 1.5rem;">
+        <span class="section-meta-tag">RCSB PDB &middot; 8AZV &middot; 4MNE &middot; 7BQY</span>
         <h2 class="section-title">Structural Pose Inspection</h2>
         <p class="section-narrative text-narrative-narrow" style="margin-bottom:0.75rem;">
-          Inspect crystallographic pockets (RCSB PDB 8AZV, 4MNE, 7BQY) alongside DiffDock ligand conformers and solvent-accessible surfaces. WebGL initializes lazily on scroll or button interaction to keep initial load lightweight.
+          Inspect crystallographic pockets alongside DiffDock ligand conformers and solvent-accessible surfaces. WebGL initializes lazily on scroll or button interaction to keep initial load lightweight.
         </p>
       </div>
 
       <!-- Near-Full-Bleed 3D Stage Container -->
       <div class="pose-lab-container">
         <div class="pose-lab-stage">
+          <span class="specimen-corner specimen-corner--tl" aria-hidden="true"></span>
+          <span class="specimen-corner specimen-corner--tr" aria-hidden="true"></span>
+          <span class="specimen-corner specimen-corner--bl" aria-hidden="true"></span>
+          <span class="specimen-corner specimen-corner--br" aria-hidden="true"></span>
           <!-- Theme-Aware Static Molecular Schematic (Eliminates Blank-Black Frame Before WebGL) -->
           <div id="pose-static-schematic" class="pose-static-schematic" aria-hidden="true">
             <svg viewBox="0 0 240 160" width="220" height="146" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -706,8 +751,9 @@
         </div>
       </div>
     </section>
+    </div>
 
-    <!-- Lead candidate evaluator and Pareto scatter -->
+    <!-- Band: Archival Paper (Lead candidate evaluator and Pareto scatter) -->
     <section id="lead-eval" class="stage-section">
       <div class="section-header-block">
         <h2 class="section-title">ADMET Auditor &amp; Pareto Frontier</h2>
@@ -765,40 +811,37 @@
               <h3 class="font-display font-bold text-ink-primary" style="font-size:1rem;">
                 Pareto Frontier (&Delta;G vs. QED)
               </h3>
-              <span class="text-mono-accent">
-                ★ Non-Dominated
-              </span>
+                <span class="text-mono-accent nowrap-unit" aria-label="Non-dominated Pareto optimal">
+                  &#9679; Non-Dominated
+                </span>
             </div>
             <div id="pareto-scatter-container">
               <!-- Rendered by lead-evaluator.js -->
             </div>
-            <div class="text-mono-meta" style="margin-top:0.75rem;line-height:1.4;">
-              Point size reflects Synthetic Accessibility (SAScore). Highlighted green points denote non-dominated Pareto leads; dashed curve connects multiple frontier points when present.
-            </div>
+              <div class="text-mono-meta" style="margin-top:0.75rem;line-height:1.45;">
+                Point size reflects Synthetic Accessibility (SAScore). Filled forest circles mark non-dominated Pareto leads; hollow circles mark dominated candidates.
+              </div>
           </div>
         </div>
       </div>
 
-      <!-- Full-Width Drag-and-Drop CSV / JSON Loader -->
+      <!-- Quiet Inline CSV / JSON Compare Bar -->
       <div id="lead-dropzone" class="lead-dropzone">
         <label for="lead-file-input" class="sr-only">Upload custom benchmark or candidate file</label>
         <input id="lead-file-input" type="file" accept=".csv,.json" class="dropzone-input-file" aria-label="Upload custom benchmark or candidate file"/>
-        <div class="flex-col-gap-sm" style="align-items:center;pointer-events:none;">
-          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--color-signal-green);" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-          <div class="font-display font-bold text-ink-primary" style="font-size:1.125rem;">
-            Drop Custom Screening CSV or JSON Here
+        <div style="display:flex;align-items:center;gap:0.75rem;pointer-events:none;min-width:0;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--color-signal-green);flex-shrink:0;" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0 0l-4-4m4 4l4-4"/></svg>
+          <div>
+            <div class="text-ink-primary" style="font-family:var(--font-display);font-size:1.05rem;font-weight:500;">Compare custom screening CSV or JSON</div>
+            <p class="text-ink-muted" style="font-size:0.82rem;margin:0;">Parsed locally via FileReader without server upload to recompute the Pareto frontier.</p>
           </div>
-          <p class="text-ink-muted" style="font-size:0.875rem;max-width:520px;">
-            Parse custom candidate batches 100% in-browser via FileReader. Immediately re-computes the Pareto frontier and updates table metrics without server upload.
-          </p>
         </div>
-        <div style="margin-top:1.25rem;">
+        <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
           <button type="button" id="btn-load-sample-batch" class="btn-race-action" style="position:relative;z-index:10;pointer-events:auto;" title="Load complete 4-lead sample batch">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-            <span>Load Sample Multi-Candidate Batch</span>
+            <span>Load Sample Batch</span>
           </button>
+          <div id="lead-dropzone-status" role="status" aria-live="polite" class="hidden text-mono-meta"></div>
         </div>
-        <div id="lead-dropzone-status" role="status" aria-live="polite" class="hidden text-mono-meta" style="margin-top:0.75rem;"></div>
       </div>
     </section>
 
@@ -1046,39 +1089,27 @@
         </p>
       </div>
 
-      <!-- Deliverables Strip -->
+      <!-- Deliverables Horizontal Hairline Index List -->
       <div class="deliverables-grid">
         <a href="https://github.com/Jorwalzzz/jorwal-labs/blob/main/blueprint.yaml" target="_blank" rel="noopener noreferrer" class="deliverable-card" title="View DGX Cloud and Docker Compose Deployment Spec">
-          <div class="flex-between">
-            <span class="badge-illustrative">DGX SPEC</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
-          </div>
+          <span class="badge-illustrative">DGX Spec</span>
           <div class="deliverable-title">blueprint.yaml Specification</div>
-          <div class="deliverable-desc">
-            Declarative container deployment spec for multi-GPU DGX Cloud clusters, NVIDIA NIM microservice endpoints, and resource allocations.
-          </div>
+          <div class="deliverable-desc">Declarative container deployment spec for multi-GPU DGX Cloud clusters, NVIDIA NIM microservice endpoints, and resource allocations.</div>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
         </a>
 
         <a href="./data/screened_candidates_summary.csv" download class="deliverable-card" title="Download Screened Candidates CSV">
-          <div class="flex-between">
-            <span class="badge-illustrative">CSV DATASET</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-          </div>
+          <span class="badge-illustrative">CSV Dataset</span>
           <div class="deliverable-title">Candidate Selection Dossier</div>
-          <div class="deliverable-desc">
-            Tabular matrix of screened KRAS G12D series with canonical SMILES, DiffDock scores, MM-GBSA rescores, QED, and ADMET flags.
-          </div>
+          <div class="deliverable-desc">Tabular matrix of screened KRAS G12D series with canonical SMILES, DiffDock scores, MM-GBSA rescores, QED, and ADMET flags.</div>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
         </a>
 
         <a href="./results/benchmark_summary.json" download class="deliverable-card" title="Download Benchmark Summary JSON">
-          <div class="flex-between">
-            <span class="badge-illustrative">REFERENCE JSON</span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-          </div>
+          <span class="badge-illustrative">Reference JSON</span>
           <div class="deliverable-title">Reference Benchmark Summary</div>
-          <div class="deliverable-desc">
-            Reference JSON capturing per-model mean latency, model specs, and speedup ratios across all 5 benchmark workloads.
-          </div>
+          <div class="deliverable-desc">Reference JSON capturing per-model mean latency, model specs, and speedup ratios across all 5 benchmark workloads.</div>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
         </a>
       </div>
 
@@ -1260,8 +1291,8 @@ def run(protocol: protocol_api.ProtocolContext):
       <!-- Top Brand Strip -->
       <div class="footer-top-brand">
         <div>
-          <div class="footer-display-title">BioNeMo NIM Benchmark</div>
-          <p class="text-ink-muted" style="font-size:0.9rem;max-width:540px;line-height:1.6;margin-top:0.5rem;">
+          <div class="footer-display-title">Jorwal Labs &middot; BioNeMo NIM Benchmark</div>
+          <p style="font-family:var(--font-sans);color:var(--band-ink-muted);font-size:0.9rem;max-width:540px;line-height:1.6;margin-top:0.5rem;">
             Open-source computational biology benchmark suite comparing NVIDIA BioNeMo inference microservices against pinned multi-core CPU baselines.
           </p>
         </div>
@@ -1271,7 +1302,7 @@ def run(protocol: protocol_api.ProtocolContext):
             <span class="text-ink-muted">$</span>
             <span>git clone https://github.com/Jorwalzzz/jorwal-labs.git</span>
           </div>
-          <div class="flex-row-gap-sm">
+          <div class="footer-badges-row">
             <span class="badge-measured">AGPL-3.0-only</span>
             <span class="badge-measured">100% HERMETIC TESTS</span>
             <span class="badge-measured">RELEASE v2.3.0</span>

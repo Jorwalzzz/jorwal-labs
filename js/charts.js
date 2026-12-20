@@ -122,9 +122,9 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
           <circle cx="${xGpu.toFixed(1)}" cy="${y}" r="6" class="dumbbell-point-gpu" />
           <text x="${xGpu.toFixed(1)}" y="${y + 20}" font-family="var(--font-mono)" font-size="10" fill="var(--color-signal-green)" text-anchor="middle">${safeGpuFmt}s</text>
 
-          <!-- CPU Node (Ember Diamond for non-color shape differentiation) -->
+          <!-- CPU Node (Burnt Sienna Diamond for non-color shape differentiation) -->
           <polygon points="${xCpu.toFixed(1)},${y - 6} ${(xCpu + 6).toFixed(1)},${y} ${xCpu.toFixed(1)},${y + 6} ${(xCpu - 6).toFixed(1)},${y}" class="dumbbell-point-cpu" />
-          <text x="${xCpu.toFixed(1)}" y="${y + 20}" font-family="var(--font-mono)" font-size="10" fill="#FF8A4C" text-anchor="middle">${safeCpuFmt}s</text>
+          <text x="${xCpu.toFixed(1)}" y="${y + 20}" font-family="var(--font-mono)" font-size="10" fill="var(--color-ember-cpu)" text-anchor="middle">${safeCpuFmt}s</text>
 
           <!-- Right Speedup Badge -->
           <text x="${svgWidth - 20}" y="${y + 4}" class="dumbbell-speedup-text">${safeSpeedupFmt}x</text>
@@ -186,7 +186,7 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
       </div>
       <div style="display:flex;justify-content:space-between;gap:1rem;margin-bottom:0.25rem;font-family:var(--font-mono);">
         <span style="color:var(--color-signal-green);">H100 SXM5: <strong>${escapeHtml(item.gpu_latency_s)}s</strong></span>
-        <span style="color:#FF8A4C;">EPYC 7763: <strong>${escapeHtml(item.cpu_latency_s)}s</strong></span>
+        <span style="color:var(--color-ember-cpu);">EPYC 7763: <strong>${escapeHtml(item.cpu_latency_s)}s</strong></span>
       </div>
       <div style="font-family:var(--font-mono);font-size:0.75rem;color:var(--color-signal-green);font-weight:700;margin-bottom:0.4rem;">
         Acceleration: ${escapeHtml(item.speedup_multiplier)}x
@@ -277,7 +277,7 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
             <div style="font-size:0.75rem;color:var(--color-ink-muted);font-family:var(--font-mono);">${escapeHtml(b.uniprot_id)} (${escapeHtml(b.input_spec)})</div>
           </td>
           <td style="font-size:0.8rem;color:var(--color-ink-secondary);">${escapeHtml(b.task_type)}</td>
-          <td class="matrix-td-mono" style="color:#FF8A4C;font-weight:600;">${safeCpu}s</td>
+          <td class="matrix-td-mono" style="color:var(--color-ember-cpu);font-weight:600;">${safeCpu}s</td>
           <td class="matrix-td-mono" style="color:var(--color-signal-green);font-weight:600;">${safeGpu}s</td>
           <td class="matrix-td-mono">
             <span class="badge-measured" style="font-weight:700;">${safeSpeedup}x</span>
