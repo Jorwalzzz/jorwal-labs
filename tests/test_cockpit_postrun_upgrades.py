@@ -85,7 +85,8 @@ def test_cockpit_postrun_state_csv_pose_history_and_keyboard(
         )
         assert page.evaluate("window.state.selectedLeadId") == "LEAD-B"
 
-        # Re-dock lead #2 and verify selection stays on LEAD-B, delta strip appears, and JSON has no _baseline
+        # Re-dock lead #2 in Chem Lab tab and verify selection stays on LEAD-B, delta strip appears, and JSON has no _baseline
+        page.locator("#studioTabChemlab").click()
         page.locator("#workbenchSmilesInput").fill("Fc1ccc(NC(=O)C)cc1")
         page.locator('[data-action="trigger-redock"]').click()
         page.wait_for_selector('[data-action="revert-lead"]')
@@ -98,11 +99,12 @@ def test_cockpit_postrun_state_csv_pose_history_and_keyboard(
         assert page.evaluate("window.state.currentSelectedLead.affinity") == -8.6
         assert page.locator('[data-action="revert-lead"]').count() == 0
 
-        # 3. In-place pose switching (Pose 1 -> Pose 2) preserves #dossierPanel identity
-        page.evaluate("window.__dossierNode = document.getElementById('dossierPanel').firstElementChild;")
+        # 3. In-place pose switching (Pose 1 -> Pose 2) preserves #structureDossierPanel identity
+        page.locator("#studioTabStructure").click()
+        page.evaluate("window.__dossierNode = document.getElementById('structureDossierPanel').firstElementChild;")
         page.locator('[data-action="select-docked-pose"][data-arg="1"]').click()
         same_node = page.evaluate(
-            "window.__dossierNode === document.getElementById('dossierPanel').firstElementChild"
+            "window.__dossierNode === document.getElementById('structureDossierPanel').firstElementChild"
         )
         assert same_node is True
         assert "TYR96" in page.locator("#contactsContainer").inner_text()
@@ -118,7 +120,8 @@ def test_cockpit_postrun_state_csv_pose_history_and_keyboard(
         page.keyboard.press("1")
         assert page.evaluate("window.state.selectedPoseIndex") == 0
 
-        # ArrowDown inside #leadsContainer advances focus/selection
+        # ArrowDown inside #leadsContainer on Discovery tab advances focus/selection
+        page.locator("#studioTabDiscovery").click()
         page.locator("#leadsContainer .lead-card").first.focus()
         page.keyboard.press("ArrowDown")
         assert page.evaluate("window.state.selectedLeadId") == "LEAD-B"
@@ -141,11 +144,14 @@ def test_cockpit_postrun_state_csv_pose_history_and_keyboard(
             }"""
         )
         assert page.locator("#runHistoryStrip button").count() == 3
+        page.locator("#studioTabChemlab").click()
         assert page.locator("#workbenchSmilesInput").input_value() == "CC(=O)Nc1ccc(F)cc1"
+        page.locator("#studioTabDiscovery").click()
         page.locator('#runHistoryStrip button[data-arg="run-1"]').click()
         assert page.evaluate("window.state.runId") == "run-1"
 
-        # 6. Static exports trigger downloads with zero 404s
+        # 6. Static exports on Benchmarks & Exports tab trigger downloads with zero 404s
+        page.locator("#studioTabBenchmarks").click()
         with page.expect_download() as dl_csv:
             page.locator('[data-action="export-leads-csv"]').click()
         assert dl_csv.value.suggested_filename.endswith("_leads.csv")

@@ -42,9 +42,9 @@
   --color-code-pre: light-dark(#065F46, #6EE7B7);
 
   /* Scientific Precision Hairline Borders */
-  --border-hairline: light-dark(#CBD5E1, #232833);
-  --border-hairline-bright: light-dark(#94A3B8, #333A48);
-  --border-hairline-glow: light-dark(rgba(6, 95, 70, 0.35), rgba(52, 211, 153, 0.35));
+  --border-hairline: light-dark(#E2E8F0, #232833);
+  --border-hairline-bright: light-dark(#CBD5E1, #333A48);
+  --border-hairline-glow: light-dark(rgba(6, 95, 70, 0.30), rgba(52, 211, 153, 0.30));
 
   /* High-Contrast Inks (WCAG 2.2 AA >= 4.5:1 across all surface pairings) */
   --color-ink-primary: light-dark(#0F172A, #F1F5F9);
@@ -106,8 +106,8 @@
 
   /* Crisp Hairline Elevation (Zero Neon Glow) */
   --shadow-rim: none;
-  --shadow-surface: light-dark(0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(0, 0, 0, 0.32));
-  --shadow-elevated: light-dark(0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.4));
+  --shadow-surface: light-dark(0 1px 2px rgba(15, 23, 42, 0.03), 0 1px 3px rgba(0, 0, 0, 0.28));
+  --shadow-elevated: light-dark(0 1px 3px rgba(15, 23, 42, 0.05), 0 2px 6px rgba(0, 0, 0, 0.36));
   --shadow-glass-nav: none;
   --shadow-flash: none;
 

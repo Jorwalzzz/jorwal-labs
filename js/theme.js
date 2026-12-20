@@ -18,10 +18,62 @@
         localStorage.getItem('theme');
     } catch (_) {}
     if (saved === 'dark' || saved === 'light') return saved;
+    const defaultTheme = htmlEl.getAttribute('data-default-theme');
+    if (defaultTheme === 'light' || defaultTheme === 'dark') return defaultTheme;
     return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   }
 
+  let themeTransitionSeq = 0;
+  let activeViewTransition = null;
+
+  function applyThemeAnimated(nextTheme) {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (activeViewTransition) {
+      try { activeViewTransition.skipTransition?.(); } catch (_) {}
+      activeViewTransition = null;
+      htmlEl.classList.remove('theme-transitioning');
+      applyTheme(nextTheme);
+      return;
+    }
+    if (!reduced && typeof document.startViewTransition === 'function') {
+      const seq = ++themeTransitionSeq;
+      htmlEl.classList.add('theme-transitioning');
+      try {
+        // Apply immediately inside the callback; keep synchronous state consistent for rapid clicks
+        const vt = document.startViewTransition(() => applyTheme(nextTheme));
+        activeViewTransition = vt;
+        if (vt && vt.finished && typeof vt.finished.finally === 'function') {
+          vt.finished
+            .catch(() => {})
+            .finally(() => {
+              if (seq === themeTransitionSeq) {
+                activeViewTransition = null;
+                htmlEl.classList.remove('theme-transitioning');
+              }
+            });
+        } else {
+          setTimeout(() => {
+            if (seq === themeTransitionSeq) {
+              activeViewTransition = null;
+              htmlEl.classList.remove('theme-transitioning');
+            }
+          }, 320);
+        }
+        return;
+      } catch (_) {
+        if (seq === themeTransitionSeq) {
+          activeViewTransition = null;
+          htmlEl.classList.remove('theme-transitioning');
+        }
+      }
+    }
+    applyTheme(nextTheme);
+  }
+
+  let pendingTheme = null;
+
   function applyTheme(theme) {
+    pendingTheme = null;
     const isLight = theme === 'light';
     if (isLight) {
       htmlEl.setAttribute('data-theme', 'light');
@@ -71,8 +123,10 @@
     if (toggleBtn && !toggleBtn.dataset.themeBound) {
       toggleBtn.dataset.themeBound = 'true';
       toggleBtn.addEventListener('click', () => {
-        const now = htmlEl.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-        applyTheme(now === 'dark' ? 'light' : 'dark');
+        const now = pendingTheme || (htmlEl.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
+        const next = now === 'dark' ? 'light' : 'dark';
+        pendingTheme = next;
+        applyThemeAnimated(next);
       });
     }
 

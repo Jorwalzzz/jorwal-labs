@@ -5,9 +5,8 @@
 
 import { state, probeBackendHealth, TARGETS } from './state.js';
 import { clientAuth, validateEmailDetailed, handleEmailInputValidation, runDiscovery } from './api.js';
-import { showToast, closeRawReceiptModal } from './ui-controls.js';
+import { showToast, closeRawReceiptModal, switchStudioTab } from './ui-controls.js';
 import { buildExportContext, buildStaticOt2Script } from './exports.js';
-import { runLiveBenchmark } from './charts.js';
 import { close3DModalDirect, triggerRedockFromWorkbench } from './viewer3d.js';
 import { closeOwnerModal } from './owner-auth.js';
 import { openModalDialog, closeModalDialog } from '../shared/dom-utils.js';
@@ -337,21 +336,7 @@ export function closeModalOnBackdrop(e) {
 }
 
 export async function openBenchmarkModal() {
-  const modal = document.getElementById('benchmarkModal');
-  if (modal) {
-    openModalDialog(modal);
-  }
-  await runLiveBenchmark();
-}
-
-export function closeBenchmarkModal(e) {
-  if (e.target && e.target.id === 'benchmarkModal') {
-    closeBenchmarkModalDirect();
-  }
-}
-
-export function closeBenchmarkModalDirect() {
-  closeModalDialog(document.getElementById('benchmarkModal'));
+  switchStudioTab('benchmarks');
 }
 
 export function openRobotModal() {

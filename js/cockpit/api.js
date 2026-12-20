@@ -751,10 +751,7 @@ export class ClientAuthManager {
 
     if (!this.user) {
       container.innerHTML = `
-        <button type="button" id="authBtn" data-action="open-auth-modal" class="btn-cta btn-emerald px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors">
-          <span>Sign In</span>
-          <span class="text-[11px] font-mono px-1.5 py-0.5 rounded border" style="background: var(--color-surface); color: var(--color-ink-primary); border-color: var(--border-hairline);">5 Runs/Day</span>
-        </button>
+        <button type="button" id="authBtn" data-action="open-auth-modal" class="btn-secondary px-2.5 py-1 text-xs whitespace-nowrap" title="Sign in for 5 free local runs/day">Sign in</button>
       `;
     } else {
       const shortEmail = this.user.email.length > 20 ? this.user.email.substring(0, 18) + '...' : this.user.email;
@@ -798,29 +795,29 @@ export class ClientAuthManager {
     const runLabel = document.getElementById('runLabel');
     if (runBtn && !state.isRunning) {
       if (window.isOwner === true) {
-        runBtn.className = 'btn-cta w-full font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4';
+        runBtn.className = 'btn-cta w-full py-2.5 px-4 text-[13px] flex items-center justify-center gap-2';
         runBtn.dataset.action = 'run-discovery';
-        if (runLabel) runLabel.innerHTML = 'Run Autonomous Discovery <span class="text-[11px] font-mono px-1.5 py-0.5 rounded border" style="background: var(--color-surface); color: var(--color-signal-green); border-color: var(--color-signal-green-border);">Owner Mode</span>';
+        if (runLabel) runLabel.textContent = 'Run Autonomous Discovery (Owner)';
       } else if (!backendUp) {
-        runBtn.className = 'btn-cta w-full font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4';
+        runBtn.className = 'btn-cta w-full py-2.5 px-4 text-[13px] flex items-center justify-center gap-2';
         runBtn.dataset.action = 'run-discovery';
         if (runLabel) runLabel.textContent = 'Run Autonomous Discovery';
       } else if (!this.user) {
         runBtn.dataset.action = 'open-auth-modal';
         runBtn.dataset.arg = 'Sign-In Required: Please sign in or register to launch autonomous discovery (5 free runs/day).';
-        runBtn.className = 'w-full font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4 border cursor-pointer transition-colors';
-        runBtn.style.background = 'var(--color-amber-warn)';
-        runBtn.style.borderColor = 'var(--color-amber-warn-border)';
-        runBtn.style.color = '#ffffff';
-        if (runLabel) runLabel.innerHTML = 'Sign In to Run Discovery <span class="text-[11px] font-mono px-1.5 py-0.5 rounded border" style="background: var(--color-surface); color: var(--color-ink-primary); border-color: var(--border-hairline);">5 Runs/Day Free</span>';
+        runBtn.className = 'btn-secondary w-full py-2.5 px-4 text-[13px] flex items-center justify-center gap-2';
+        runBtn.style.removeProperty('background');
+        runBtn.style.removeProperty('border-color');
+        runBtn.style.removeProperty('color');
+        if (runLabel) runLabel.textContent = 'Sign in to run discovery (5 free/day)';
       } else {
         runBtn.style.removeProperty('background');
         runBtn.style.removeProperty('border-color');
         runBtn.style.removeProperty('color');
-        runBtn.className = 'btn-cta w-full font-bold py-3 rounded-xl text-sm flex items-center justify-center gap-2 mb-4';
+        runBtn.className = 'btn-cta w-full py-2.5 px-4 text-[13px] flex items-center justify-center gap-2';
         if (quota.runs_remaining <= 0) {
           runBtn.dataset.action = 'open-quota-modal';
-          if (runLabel) runLabel.innerHTML = `Daily Quota Exhausted <span class="text-[11px] font-mono">(${quota.countdown})</span>`;
+          if (runLabel) runLabel.textContent = `Daily quota exhausted (${quota.countdown})`;
         } else {
           runBtn.dataset.action = 'run-discovery';
           if (runLabel) runLabel.textContent = 'Run Autonomous Discovery';
@@ -1343,6 +1340,7 @@ export async function runDiscovery() {
     topLead: topLead,
     retrosynthesis: backendData?.retrosynthesis || simRetroPlan,
     provenance: activeProvenance,
+    council_provenance: backendData?.council_provenance || null,
     timestamp: new Date().toISOString()
   };
   state.activeRunResult = runResult;
@@ -1362,21 +1360,50 @@ export async function runDiscovery() {
       const isVeto = d.intent === 'VETO';
       const isClear = d.intent === 'CLEARANCE';
       const isConsensus = d.intent === 'CONSENSUS';
-      const badgeColor = isVeto ? '#ef4444' : isClear ? '#10b981' : isConsensus ? '#f59e0b' : '#0284c7';
+      const badgeColor = isVeto ? 'var(--color-crimson-fail)' : isClear ? 'var(--color-signal-green)' : isConsensus ? 'var(--color-amber-warn)' : 'var(--color-ink-muted)';
       const entry = document.createElement('div');
-      entry.className = 'p-2.5 rounded-lg cockpit-subcard text-xs';
-      entry.style.borderLeft = `2px solid ${badgeColor}`;
+      entry.className = 'timeline-row text-xs';
       entry.innerHTML = `
-        <div class="flex items-center justify-between mb-1">
-          <div class="flex items-center gap-1.5 font-semibold">
-            <span class="text-xs">${escapeHtml(d.persona || 'Council Agent')}</span>
-            <span class="text-xs font-mono" style="color:${badgeColor};">${escapeHtml(d.intent)}</span>
+        <div class="flex items-baseline justify-between gap-2 mb-0.5">
+          <div class="flex items-baseline gap-2 min-w-0">
+            <span class="font-medium text-ink-primary">${escapeHtml(d.persona || 'Agent')}</span>
+            <span class="font-mono text-[11px]" style="color:${badgeColor};">${escapeHtml(d.intent)}</span>
           </div>
-          <span class="text-xs text-gray-500 font-mono">${escapeHtml(d.time || '')}</span>
+          <span class="text-[11px] text-ink-muted font-mono shrink-0">${escapeHtml(d.time || '')}</span>
         </div>
-        <div class="font-sans leading-relaxed text-xs">${escapeHtml(d.content)}</div>
+        <div class="leading-relaxed text-ink-secondary">${escapeHtml(d.content)}</div>
       `;
       document.getElementById('agentLog').appendChild(entry);
+    }
+  }
+
+  const telemetryDetails = document.getElementById('councilTelemetryDetails');
+  const telemetryBody = document.getElementById('councilTelemetryBody');
+  if (telemetryDetails && telemetryBody) {
+    const cp = backendData?.council_provenance || null;
+    if (cp && typeof cp === 'object') {
+      telemetryDetails.classList.remove('hidden');
+      const rows = [
+        `Mode: ${cp.mode || 'UNKNOWN'}`,
+        `Live turns: ${cp.live_turns ?? 0}`,
+        `Unverified turns: ${cp.unverified_turns ?? 0}`,
+        `Fallback turns: ${cp.fallback_turns ?? 0}`
+      ];
+      if (cp.model) rows.push(`Model: ${cp.model}`);
+      const turnSources = Array.isArray(backendData?.council_dialogues)
+        ? Array.from(new Set(backendData.council_dialogues.map(d => d.reasoning_source).filter(Boolean)))
+        : [];
+      if (turnSources.length > 0) rows.push(`Reasoning sources: ${turnSources.join(', ')}`);
+      telemetryBody.textContent = '';
+      rows.forEach((line) => {
+        const div = document.createElement('div');
+        div.textContent = line;
+        telemetryBody.appendChild(div);
+      });
+    } else {
+      telemetryDetails.classList.add('hidden');
+      telemetryDetails.open = false;
+      telemetryBody.textContent = '';
     }
   }
 
@@ -1397,35 +1424,35 @@ export async function runDiscovery() {
     setProgress(100);
   } else {
     setAgent('scout', 'running', 'Resolving target...');
-    await sleep(250);
-    logEntry('', 'Target Scout', 'BIOLOGICAL_PROFILING', `Resolved <strong style="color:${info.color}">${safeTargetDisplay}</strong> → PDB:${safePdbDisplay}. Pocket: ${safePocketDisplay}. Annotating ${info.mutant !== '—' ? 'oncogenic mutation ' + escapeHtml(info.mutant) : 'pathogenic variant'}.`, info.color);
+    await sleep(220);
+    logEntry('', 'Target profiler', 'Target lookup', `Resolved <strong>${safeTargetDisplay}</strong> → PDB:${safePdbDisplay}. Pocket: ${safePocketDisplay}. Variant: ${info.mutant !== '—' ? escapeHtml(info.mutant) : 'none annotated'}.`, 'var(--color-ink-primary)');
     setAgent('scout', 'done', `Resolved → ${info.pdb}`);
     setProgress(20);
 
-    setAgent('chemist', 'running', 'Generating scaffolds...');
-    await sleep(300);
-    logEntry('', 'Generative Chemist', 'SIMULATED_ANALOG_SERIES', `Illustrative client analog series seeded from reference ligand. Generating ${runResult.screenedCount} simulated derivatives.`, '#a855f7');
+    setAgent('chemist', 'running', 'Generating analogs...');
+    await sleep(240);
+    logEntry('', 'Analog generator', 'Simulated analogs', `Illustrative client analog series seeded from reference ligand. Generated ${runResult.screenedCount} simulated derivatives.`, 'var(--color-ink-primary)');
     setAgent('chemist', 'done', `${runResult.screenedCount} simulated leads`);
     setProgress(40);
 
     setAgent('admet', 'running', 'Screening ADMET...');
-    await sleep(250);
-    logEntry('', 'ADMET Critic', 'MEDCHEM_EVALUATION', `Illustrative ADMET summary complete: ${runResult.passedCount} PASS + ${runResult.flaggedCount} FLAGGED across Lipinski Ro5, Veber criteria, and alert checks.`, '#f59e0b');
+    await sleep(220);
+    logEntry('', 'ADMET screen', 'MedChem checks', `Illustrative ADMET summary: ${runResult.passedCount} PASS + ${runResult.flaggedCount} FLAGGED across Lipinski Ro5, Veber criteria, and alert checks.`, 'var(--color-amber-warn)');
     setAgent('admet', 'done', `${runResult.passedCount} PASS, ${runResult.flaggedCount} FLAGGED`);
     setProgress(60);
 
     setAgent('docking', 'running', 'Simulating poses...');
-    await sleep(300);
+    await sleep(240);
     const contacts = (info.pocketResidues && info.pocketResidues.length > 0)
       ? escapeHtml(info.pocketResidues.slice(0, 3).join(', '))
       : 'Active site interaction residues';
-    logEntry('', 'DiffDock Agent', 'ILLUSTRATIVE_DOCKING_DEMO', `Simulated conformer preview for ${runResult.dockedCount} leads into <strong style="color:${info.color}">${safeTargetDisplay}</strong> (${safePdbDisplay}). Top lead: <strong style="color:var(--nvidia-green)">${escapeHtml(runResult.topLead.id)}</strong> ΔG = <strong style="color:var(--nvidia-green)">${runResult.topLead.affinity ?? '—'} kcal/mol</strong> (Illustrative). Contacts: ${contacts}.`, '#00f1fd');
+    logEntry('', 'Pose docking', 'Illustrative docking', `Simulated conformer preview for ${runResult.dockedCount} leads into <strong>${safeTargetDisplay}</strong> (${safePdbDisplay}). Top lead: <strong>${escapeHtml(runResult.topLead.id)}</strong> ΔG = <strong>${runResult.topLead.affinity ?? '—'} kcal/mol</strong>. Contacts: ${contacts}.`, 'var(--color-amber-warn)');
     setAgent('docking', 'done', `Top: ${runResult.topLead.affinity ?? '—'} kcal/mol`);
     setProgress(80);
 
-    setAgent('pi', 'running', 'Arbitrating Pareto...');
-    await sleep(250);
-    logEntry('', 'Principal Investigator', 'PARETO_ARBITRATION', `Multi-objective Pareto frontier computed across ${runResult.dockedCount} simulated leads. Identified <strong style="color:var(--nvidia-green)">${runResult.paretoCount} strictly non-dominated</strong> candidates. Top nomination: <strong style="color:var(--nvidia-green)">${escapeHtml(runResult.topLead.id)}</strong> (ΔG=${runResult.topLead.affinity ?? '—'}, QED=${runResult.topLead.qed ?? '—'}).`, '#76b900');
+    setAgent('pi', 'running', 'Ranking Pareto...');
+    await sleep(220);
+    logEntry('', 'Pareto ranker', 'Pareto ranking', `Multi-objective frontier computed across ${runResult.dockedCount} simulated leads. Identified <strong>${runResult.paretoCount} non-dominated</strong> candidates. Top nomination: <strong>${escapeHtml(runResult.topLead.id)}</strong> (ΔG=${runResult.topLead.affinity ?? '—'}, QED=${runResult.topLead.qed ?? '—'}).`, 'var(--color-signal-green)');
     setAgent('pi', 'done', `${runResult.paretoCount} Pareto leads`);
     setProgress(100);
   }

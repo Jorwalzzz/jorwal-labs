@@ -143,9 +143,13 @@ def _read_active_theme(page: Page) -> str:
 
 
 def verify_real_theme_toggle_and_settle(page: Page, expected_theme: ThemeMode) -> bool:
-    """Verify prefers-color-scheme baseline and real `#themeToggleBtn` / `#theme-toggle` click toggling."""
+    """Verify initial theme (honoring data-default-theme) and real #themeToggleBtn toggling."""
+    default_attr = str(
+        page.evaluate("() => document.documentElement.getAttribute('data-default-theme') || ''")
+    )
+    expected_initial = default_attr if default_attr in ("light", "dark") else expected_theme
     initial = _read_active_theme(page)
-    if initial != expected_theme:
+    if initial != expected_initial:
         return False
 
     toggle_sel = "#themeToggleBtn" if page.locator("#themeToggleBtn").count() > 0 else "#theme-toggle"
@@ -153,20 +157,27 @@ def verify_real_theme_toggle_and_settle(page: Page, expected_theme: ThemeMode) -
     if toggle_loc.count() == 0:
         return False
 
-    # Click once -> must flip to opposite theme
+    # Click once -> must flip to opposite theme (allow 280ms View Transition cross-fade)
     toggle_loc.first.click()
-    page.wait_for_timeout(120)
+    page.wait_for_timeout(420)
     flipped = _read_active_theme(page)
-    expected_opposite = "light" if expected_theme == "dark" else "dark"
+    expected_opposite = "light" if expected_initial == "dark" else "dark"
     if flipped != expected_opposite:
         return False
 
-    # Click again -> must return to expected_theme
+    # Click again -> must return to expected_initial
     toggle_loc.first.click()
-    page.wait_for_timeout(120)
+    page.wait_for_timeout(420)
     restored = _read_active_theme(page)
-    if restored != expected_theme:
+    if restored != expected_initial:
         return False
+
+    # Ensure the audited screenshot & WCAG contrast check runs in `expected_theme`
+    if _read_active_theme(page) != expected_theme:
+        toggle_loc.first.click()
+        page.wait_for_timeout(420)
+        if _read_active_theme(page) != expected_theme:
+            return False
 
     # Scroll through page to trigger IntersectionObserver reveals and allow CSS transitions to settle
     page.evaluate(

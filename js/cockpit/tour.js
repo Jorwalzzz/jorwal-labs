@@ -3,80 +3,61 @@
  */
 
 import { state } from './state.js';
-import { showToast, updateTargetInfo, selectLead } from './ui-controls.js';
-import { open3DModal } from './viewer3d.js';
+import { showToast, updateTargetInfo, selectLead, switchStudioTab } from './ui-controls.js';
 import { runDiscovery } from './api.js';
-import { generateRobotProtocol } from './exports.js';
 import { openModalDialog, closeModalDialog } from '../shared/dom-utils.js';
 
 export const TOUR_STEPS = [
   {
     step: 1,
-    title: '1/5: Select Target Complex',
-    techBadge: 'Presets / RCSB / ESMFold',
-    whatIs: 'Choose one of 16 curated benchmark complexes, fetch a crystal structure by 4-char RCSB PDB ID, or supply a FASTA sequence for ESMFold.',
-    whatToDo: 'Click "Run Step" to load KRAS G12D (7RPZ) and inspect its Switch-II pocket coordinates.',
+    title: '1/4: Discovery — pick a target & screen',
+    techBadge: 'Discovery',
+    whatIs: 'Filter 17 benchmark complexes by category, fetch a custom RCSB PDB ID, or fold a FASTA sequence, then run screening.',
+    whatToDo: 'Click "Run step" to load KRAS G12D (7RPZ) and execute screening on the Discovery tab.',
     action: () => {
+      switchStudioTab('discovery');
       const select = document.getElementById('targetSelect');
       if (select) {
         select.value = '7RPZ';
         updateTargetInfo();
       }
-      showToast('Loaded KRAS G12D (PDB: 7RPZ).');
-    }
-  },
-  {
-    step: 2,
-    title: '2/5: Run Discovery Pipeline',
-    techBadge: 'Council & ADMET',
-    whatIs: 'Executes target profiling, scaffold generation, RDKit PAINS/BRENK/BOILED-Egg screening, and docking, updating all 4 KPI tiles.',
-    whatToDo: 'Click "Run Step" to execute the pipeline and populate candidate leads.',
-    action: () => {
       runDiscovery();
     }
   },
   {
-    step: 3,
-    title: '3/5: Inspect 3D Pose & Contacts',
-    techBadge: '3Dmol.js & Plausibility',
-    whatIs: 'Switch between docked poses, verify bond/clash/planarity/ΔE_strain checks, and click H-bond, salt-bridge, or π-stacking contact chips.',
-    whatToDo: 'Click "Run Step" to select the top candidate and open the expanded 3D pocket inspector.',
+    step: 2,
+    title: '2/4: Structure & Dossier — inspect 3D poses',
+    techBadge: 'Structure & Dossier',
+    whatIs: 'Inspect the slate-silver receptor and emerald docked pose with Cartoon, Sticks, or Surface views, PNG export, and smooth-focus binding contacts.',
+    whatToDo: 'Click "Run step" to open the top lead in the Structure & Dossier tab.',
     action: () => {
       if (state.currentLeads && state.currentLeads.length > 0) {
         selectLead(0);
       }
-      open3DModal();
+      switchStudioTab('structure');
+    }
+  },
+  {
+    step: 3,
+    title: '3/4: Chem Lab & Synthesis — edit & stress-test',
+    techBadge: 'Chem Lab & Synthesis',
+    whatIs: 'Edit SMILES scaffolds on a full-width input, re-dock analogs, inspect the flat BRICS synthesis tree, export OT-2 scripts, or run resistance checks.',
+    whatToDo: 'Click "Run step" to open Chem Lab & Synthesis and focus the SMILES editor.',
+    action: () => {
+      switchStudioTab('chemlab');
+      const input = document.getElementById('workbenchSmilesInput');
+      if (input) input.focus();
+      else showToast('Run step 1 first to load a lead into Chem Lab.');
     }
   },
   {
     step: 4,
-    title: '4/5: Chemical Workbench Re-Dock',
-    techBadge: 'RDKit Bioisosteres',
-    whatIs: 'Edit SMILES or apply single-click substitutions (+F, +Me, pyridine swap) to recompute QED, SAScore, and ΔG.',
-    whatToDo: 'Click "Run Step" to focus the Chemical Workbench SMILES editor.',
+    title: '4/4: Benchmarks & Exports — compare & download',
+    techBadge: 'Benchmarks & Exports',
+    whatIs: 'Review H100 vs. Host CPU illustrative reference profiles and export Markdown dossiers, sanitized CSV tables, SDF poses, SMILES, or raw JSON.',
+    whatToDo: 'Click "Run step" to open the Benchmarks & Exports tab.',
     action: () => {
-      let input = document.getElementById('workbenchSmilesInput');
-      if (!input && state.currentLeads && state.currentLeads.length > 0) {
-        selectLead(0);
-        input = document.getElementById('workbenchSmilesInput');
-      }
-      const wb = document.getElementById('workbenchCard') || input;
-      if (wb) wb.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (input) {
-        input.focus();
-      } else {
-        showToast('Run Step 2 (Discovery Pipeline) first to mount the Chemical Workbench.');
-      }
-    }
-  },
-  {
-    step: 5,
-    title: '5/5: Export Protocol & Dossier',
-    techBadge: 'OT-2 & PDF Dossier',
-    whatIs: 'Inspect the depth-3 binary BRICS synthesis tree and export Opentrons OT-2 liquid-handling scripts or ReportLab IND briefings.',
-    whatToDo: 'Click "Run Step" to preview the executable Opentrons OT-2 synthesis protocol.',
-    action: () => {
-      generateRobotProtocol();
+      switchStudioTab('benchmarks');
     }
   }
 ];
