@@ -48,7 +48,6 @@ Thumbs.db
 # Build & Staged Site Artifacts
 _site/
 node_modules/
-package-lock.json
 *.egg-info/
 dist/
 build/

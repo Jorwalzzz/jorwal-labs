@@ -41,7 +41,7 @@ jobs:
         id: pw
         run: |
           python -m pip install --upgrade pip
-          pip install "playwright>=1.48.0"
+          pip install "playwright>=1.48.0" "ruff>=0.4.0" "bandit>=1.7.5"
           PW_VER=$(python -c "import importlib.metadata; print(importlib.metadata.version('playwright'))")
           echo "version=${PW_VER}" >> "$GITHUB_OUTPUT"
 
