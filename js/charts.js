@@ -122,8 +122,8 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
           <circle cx="${xGpu.toFixed(1)}" cy="${y}" r="6" class="dumbbell-point-gpu" />
           <text x="${xGpu.toFixed(1)}" y="${y + 20}" font-family="var(--font-mono)" font-size="10" fill="var(--color-signal-green)" text-anchor="middle">${safeGpuFmt}s</text>
 
-          <!-- CPU Node (Burnt Sienna Diamond for non-color shape differentiation) -->
-          <polygon points="${xCpu.toFixed(1)},${y - 6} ${(xCpu + 6).toFixed(1)},${y} ${xCpu.toFixed(1)},${y + 6} ${(xCpu - 6).toFixed(1)},${y}" class="dumbbell-point-cpu" />
+          <!-- CPU Node (Small carbon dot; chalk in dark mode) -->
+          <circle cx="${xCpu.toFixed(1)}" cy="${y}" r="4.5" class="dumbbell-point-cpu" />
           <text x="${xCpu.toFixed(1)}" y="${y + 20}" font-family="var(--font-mono)" font-size="10" fill="var(--color-ember-cpu)" text-anchor="middle">${safeCpuFmt}s</text>
 
           <!-- Right Speedup Badge -->

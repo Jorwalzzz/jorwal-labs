@@ -239,7 +239,7 @@
 }
 
 .swatch-cpu {
-  background: var(--color-ember-cpu);
+  background: var(--color-ink-primary);
 }
 
 .swatch-gpu {
@@ -555,7 +555,7 @@
 }
 
 .dumbbell-point-cpu {
-  fill: var(--color-ember-cpu);
+  fill: var(--color-ink-primary);
   cursor: pointer;
 }
 
