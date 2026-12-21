@@ -39,7 +39,7 @@
 
   <!-- Design System Stylesheets -->
   <link rel="stylesheet" href="./css/tokens.css?v=20261221a"/>
-  <link rel="stylesheet" href="./css/base.css?v=20261220v5"/>
+  <link rel="stylesheet" href="./css/base.css?v=20261221q"/>
   <link rel="stylesheet" href="./css/sections.css?v=20261221a"/>
   <link rel="stylesheet" href="./css/pose-lab.css?v=20261220v5"/>
   <link rel="stylesheet" href="./css/pipeline-cli.css?v=20261220v5"/>
@@ -55,6 +55,7 @@
   <script src="./js/race-scroll.js?v=20261220v5" defer></script>
   <script type="module" src="./js/charts.js?v=20261221a"></script>
   <script type="module" src="./js/hero-switcher.js?v=20261220v5"></script>
+  <script type="module" src="./js/hero-plate.js?v=20261221q"></script>
   <script src="./js/calculator.js?v=20261219a" defer></script>
   <!-- 3D Pose Lab, Discovery Studio, and Lead Evaluator -->
   <script type="module" src="./js/molviewer.js?v=20261220v5"></script>
@@ -167,15 +168,46 @@
             </div>
           </div>
 
-          <!-- Zero-WebGL Volumetric Molecular Specimen Plate -->
-          <figure class="hero-specimen-figure">
-            <div class="hero-specimen-media">
-              <img src="./assets/img/hero_specimen_light.webp" alt="Translucent volumetric protein kinase model with small-molecule ligand in the binding pocket and discrete voxel lattice coordinates" width="1152" height="864" class="specimen-img specimen-img-light" decoding="async"/>
-              <img src="./assets/img/hero_specimen_dark.webp" alt="Translucent smoked-quartz volumetric protein kinase model with small-molecule ligand in the binding pocket and discrete voxel lattice coordinates" width="1152" height="864" class="specimen-img specimen-img-dark" decoding="async"/>
+          <!-- Zero-WebGL Real Crystallographic Specimen Plate (PDB 2HYY:A) -->
+          <figure id="heroSpecimenFigure" class="hero-specimen-figure">
+            <div class="hero-plate-meta-bar" aria-hidden="true">
+              <span>FIG. 01 &middot; PDB 2HYY:A</span>
+              <span class="nowrap-unit">2.40 &Aring; X-Ray &middot; ABL1 + Imatinib (STI)</span>
             </div>
+
+            <div id="heroSpecimenMedia" class="hero-specimen-media" data-plate-mode="ribbon" data-show-pins="false">
+              <div class="specimen-tilt-plane">
+                <!-- Default Layer: Smooth Crystallographic Ribbon Fold -->
+                <div class="specimen-layer specimen-layer--ribbon">
+                  <img src="./assets/img/hero_2hyy_ribbon_light.webp" alt="Crystallographic ribbon structure of human ABL1 kinase domain (PDB 2HYY chain A) with co-crystallized Imatinib ligand and hydrogen bonds in the ATP binding cleft" width="1200" height="900" class="specimen-img specimen-img-light" decoding="async"/>
+                  <img src="./assets/img/hero_2hyy_ribbon_dark.webp" alt="Crystallographic ribbon structure of human ABL1 kinase domain (PDB 2HYY chain A) with co-crystallized Imatinib ligand and hydrogen bonds in the ATP binding cleft" width="1200" height="900" class="specimen-img specimen-img-dark" decoding="async"/>
+                </div>
+
+                <!-- Alternate Layer: Goodsell Ambient-Occluded Pocket Cutaway (circular iris wipe) -->
+                <div class="specimen-layer specimen-layer--surface">
+                  <img src="./assets/img/hero_2hyy_surface_light.webp" alt="Ambient-occluded molecular surface cutaway of human ABL1 kinase domain (PDB 2HYY chain A) exposing Imatinib bound deep inside the ATP cleft" width="1200" height="900" class="specimen-img specimen-img-light" loading="lazy" decoding="async"/>
+                  <img src="./assets/img/hero_2hyy_surface_dark.webp" alt="Ambient-occluded molecular surface cutaway of human ABL1 kinase domain (PDB 2HYY chain A) exposing Imatinib bound deep inside the ATP cleft" width="1200" height="900" class="specimen-img specimen-img-dark" loading="lazy" decoding="async"/>
+                </div>
+
+                <!-- Exact Camera-Projected H-Bond Callout Vector Layer -->
+                <svg id="heroPlateSvg" class="plate-callout-svg" width="1200" height="900" viewBox="0 0 100 75" preserveAspectRatio="none" aria-hidden="true"></svg>
+                <div id="heroPlatePins" class="plate-pins-layer" aria-label="Crystal hydrogen-bond contacts"></div>
+              </div>
+
+              <!-- Real Calibrated 10 Angstrom Scale Bar -->
+              <div class="plate-scale-bar" aria-hidden="true">
+                <span id="heroScaleBar" class="plate-scale-rule"></span>
+                <span class="plate-scale-label tabular-nums">10 &Aring;</span>
+              </div>
+            </div>
+
             <figcaption class="hero-specimen-caption">
-              <span>Illustrative protein-ligand density render</span>
-              <span class="nowrap-unit">Kinase pocket &middot; Zero-WebGL plate</span>
+              <div class="plate-controls" role="group" aria-label="Specimen plate representation">
+                <button type="button" class="plate-mode-btn is-active" data-mode="ribbon" aria-pressed="true">Ribbon Fold</button>
+                <button type="button" class="plate-mode-btn" data-mode="surface" aria-pressed="false">Pocket Cutaway</button>
+                <button type="button" id="heroPinsToggle" class="plate-pins-toggle" aria-pressed="false">H-Bonds (5)</button>
+              </div>
+              <span id="heroPlateReadout" class="plate-readout tabular-nums" aria-live="polite">2HYY:A &middot; 37 heavy atoms</span>
             </figcaption>
           </figure>
         </div>
