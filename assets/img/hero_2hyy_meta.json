@@ -1,0 +1,78 @@
+{
+  "pdb_id": "2HYY",
+  "chain": "A",
+  "title": "Human ABL1 Kinase Domain + Imatinib (STI571)",
+  "resolution_a": 2.4,
+  "residues": 263,
+  "ligand_resname": "STI",
+  "ligand_heavy_atoms": 37,
+  "ligand_center": {
+    "x_pct": 49.29,
+    "y_pct": 43.15
+  },
+  "px_per_angstrom": 12.967,
+  "scale_bar_10a_pct": 10.81,
+  "anchors": [
+    {
+      "id": "met318",
+      "label": "MET318",
+      "role": "Hinge H-bond",
+      "prot_atom": "N",
+      "lig_atom": "N3",
+      "distance_a": 2.94,
+      "x_pct": 40.54,
+      "y_pct": 43.34,
+      "lig_x_pct": 40.09,
+      "lig_y_pct": 43.73
+    },
+    {
+      "id": "thr315",
+      "label": "THR315",
+      "role": "Gatekeeper",
+      "prot_atom": "OG1",
+      "lig_atom": "N13",
+      "distance_a": 3.01,
+      "x_pct": 45.74,
+      "y_pct": 38.17,
+      "lig_x_pct": 45.72,
+      "lig_y_pct": 40.95
+    },
+    {
+      "id": "glu286",
+      "label": "GLU286",
+      "role": "\u03b1C-helix",
+      "prot_atom": "OE2",
+      "lig_atom": "N21",
+      "distance_a": 3.09,
+      "x_pct": 51.69,
+      "y_pct": 39.31,
+      "lig_x_pct": 50.68,
+      "lig_y_pct": 40.96
+    },
+    {
+      "id": "asp381",
+      "label": "ASP381",
+      "role": "DFG motif",
+      "prot_atom": "N",
+      "lig_atom": "O29",
+      "distance_a": 2.98,
+      "x_pct": 50.6,
+      "y_pct": 47.72,
+      "lig_x_pct": 50.28,
+      "lig_y_pct": 43.7
+    },
+    {
+      "id": "ile360",
+      "label": "ILE360",
+      "role": "Piperazine",
+      "prot_atom": "O",
+      "lig_atom": "N51",
+      "distance_a": 2.72,
+      "x_pct": 60.81,
+      "y_pct": 50.12,
+      "lig_x_pct": 59.13,
+      "lig_y_pct": 47.34
+    }
+  ],
+  "source_file": "data/pdbs/2HYY.pdb"
+}
