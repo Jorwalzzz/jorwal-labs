@@ -1,0 +1,253 @@
+/* =============================================================================
+   Jorwal Labs — Signature Header Control Transitions
+   1. Theme Toggle: Liquid Melting Wave (View Transitions API + @property cosine clip-path)
+   2. GitHub v2.3.0: Magnetic Pull + Inner Parallax + Ink Sweep + Cipher Scramble
+   3. Cockpit Launch: 3-Layer Organic SVG Liquid Wave Cross-Page Hand-Off
+   All animations honor prefers-reduced-motion: reduce and run strictly on interaction.
+   ============================================================================= */
+
+/* -----------------------------------------------------------------------------
+   1. THEME TOGGLE — 0:48 LIQUID MELTING WAVE
+   Adapts the cosine-wave clip-path polygon sweep over ::view-transition-new(root).
+   ----------------------------------------------------------------------------- */
+@property --vt-wave-t {
+  syntax: '<number>';
+  initial-value: 0;
+  inherits: true;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes vtLiquidMelt {
+    from {
+      --vt-wave-t: -0.14;
+    }
+    to {
+      --vt-wave-t: 1.14;
+    }
+  }
+
+  @keyframes vtThemeHold {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes themeIconSwap {
+    0% {
+      transform: scale(0.55) rotate(-42deg);
+      opacity: 0.35;
+    }
+    100% {
+      transform: scale(1) rotate(0deg);
+      opacity: 1;
+    }
+  }
+
+  html.theme-transitioning::view-transition-old(root),
+  html.theme-transitioning::view-transition-new(root) {
+    mix-blend-mode: normal;
+  }
+
+  html.theme-transitioning::view-transition-old(root) {
+    z-index: 1;
+    animation: vtThemeHold 900ms linear both;
+  }
+
+  /* Smooth crossfade fallback when CSS trigonometric cos() is unavailable */
+  html.theme-transitioning::view-transition-new(root) {
+    z-index: 2;
+    animation-duration: 360ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @supports (clip-path: polygon(0% calc(cos(1rad) * 10% + 50%), 100% 50%, 100% 0%, 0% 0%)) {
+    html.theme-transitioning::view-transition-new(root) {
+      --humps: 1.5;
+      --lr: calc(var(--humps) * 3.14159265);
+      animation: vtLiquidMelt 900ms cubic-bezier(0.38, 0.04, 0.24, 1) both;
+      clip-path: polygon(
+        0% -2%,
+        100% -2%,
+        100% calc(cos(calc(1.0 + var(--vt-wave-t)) * var(--lr)) * 9% + calc(100% * var(--vt-wave-t))),
+        90%  calc(cos(calc(0.9 + var(--vt-wave-t)) * var(--lr)) * 9% + calc(100% * var(--vt-wave-t))),
+        80%  calc(cos(calc(0.8 + var(--vt-wave-t)) * var(--lr)) * 9% + calc(100% * var(--vt-wave-t))),
+        70%  calc(cos(calc(0.7 + var(--vt-wave-t)) * var(--lr)) * 9% + calc(100% * var(--vt-wave-t))),
+        60%  calc(cos(calc(0.6 + var(--vt-wave-t)) * var(--lr)) * 9% + calc(100% * var(--vt-wave-t))),
+        50%  calc(cos(calc(0.5 + var(--vt-wave-t)) * var(--lr)) * 9% + calc(100% * var(--vt-wave-t))),
+        40%  calc(cos(calc(0.4 + var(--vt-wave-t)) * var(--lr)) * 9% + calc(100% * var(--vt-wave-t))),
+        30%  calc(cos(calc(0.3 + var(--vt-wave-t)) * var(--lr)) * 9% + calc(100% * var(--vt-wave-t))),
+        20%  calc(cos(calc(0.2 + var(--vt-wave-t)) * var(--lr)) * 9% + calc(100% * var(--vt-wave-t))),
+        10%  calc(cos(calc(0.1 + var(--vt-wave-t)) * var(--lr)) * 9% + calc(100% * var(--vt-wave-t))),
+        0%   calc(cos(calc(0.0 + var(--vt-wave-t)) * var(--lr)) * 9% + calc(100% * var(--vt-wave-t)))
+      );
+    }
+  }
+
+  #themeToggleIcon.is-spinning {
+    animation: themeIconSwap 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .btn-theme-toggle:active {
+    transform: scale(0.92);
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   2. GITHUB v2.3.0 LINK — MAGNETIC + PARALLAX + INK SWEEP + CIPHER SCRAMBLE
+   ----------------------------------------------------------------------------- */
+.btn-nav-github {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  will-change: transform;
+  transition:
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-nav-github::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--color-ink-primary);
+  transform: scaleY(0);
+  transform-origin: bottom center;
+  z-index: 0;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-nav-github .gh-parallax {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-nav-github .gh-scramble-label {
+  display: inline-block;
+  min-width: 6.2ch;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-nav-github.is-magnetic {
+  transition:
+    color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-nav-github.is-magnetic .gh-parallax {
+  transition: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-nav-github:hover,
+  .btn-nav-github:focus-visible {
+    color: var(--color-canvas);
+    border-color: var(--color-ink-primary);
+    background: transparent;
+  }
+
+  .btn-nav-github:hover::before,
+  .btn-nav-github:focus-visible::before {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-nav-github,
+  .btn-nav-github::before,
+  .btn-nav-github .gh-parallax {
+    transition: none;
+    transform: none !important;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   3. COCKPIT LAUNCH — 3-LAYER ORGANIC SVG LIQUID WAVE OVERLAY
+   Hidden completely when idle (display: none -> zero GPU overhead).
+   ----------------------------------------------------------------------------- */
+.portal-wave-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.portal-wave-overlay.is-active {
+  display: block;
+  pointer-events: auto;
+}
+
+.portal-wave-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.portal-wave-path--ochre {
+  fill: var(--color-amber-warn);
+}
+
+.portal-wave-path--forest {
+  fill: #193328;
+}
+
+.portal-wave-path--paper {
+  fill: var(--color-canvas);
+}
+
+.portal-wave-stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  transition:
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.portal-wave-stamp.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.portal-wave-stamp-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 3.4vw, 2.75rem);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  color: var(--color-ink-primary);
+  line-height: 1.05;
+}
+
+.portal-wave-stamp-title span {
+  font-style: italic;
+  color: var(--color-ink-muted);
+}
+
+.portal-wave-stamp-meta {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  color: var(--color-signal-green);
+  text-transform: uppercase;
+}
