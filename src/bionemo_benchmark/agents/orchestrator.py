@@ -240,7 +240,7 @@ class AgenticScientistOrchestrator:
         self._publish_council_turn(
             agent_id="scout",
             persona_name="Dr. Cynthia (Target Scout)",
-            avatar="🎯",
+            avatar="TGT",
             intent="TARGET_RESOLVED",
             fallback_content=(
                 f"Structural target '{target_profile.name}' (PDB {target_profile.pdb_id}) resolved and cleaned. "
@@ -290,7 +290,7 @@ class AgenticScientistOrchestrator:
             self._publish_council_turn(
                 agent_id="chemist",
                 persona_name="Dr. Aris (Generative Chemist)",
-                avatar="🧪",
+                avatar="GEN",
                 intent="PROPOSAL",
                 fallback_content=f"{chem_desc} Generated {len(candidates)} candidate structures around seed scaffold. Submitting to Dr. Marcus for MedChem screening.",
                 context={
@@ -328,7 +328,7 @@ class AgenticScientistOrchestrator:
                 self.bus.publish(
                     agent_id="critic",
                     persona_name="Dr. Marcus (MedChem Critic)",
-                    avatar="⚖️",
+                    avatar="MED",
                     intent="VETO",
                     content=f"VETO issued on {worst.id}: Flagged for {reasons}. Molecule is chemically unviable. Vetoing from docking pipeline.",
                     metadata={"vetoed_id": worst.id, "reasons": reasons},
@@ -337,7 +337,7 @@ class AgenticScientistOrchestrator:
             self._publish_council_turn(
                 agent_id="critic",
                 persona_name="Dr. Marcus (MedChem Critic)",
-                avatar="⚖️",
+                avatar="MED",
                 intent="CLEARANCE",
                 fallback_content=(
                     f"MedChem filtration complete: {len(cleared_leads)} CLEARED, {len(flagged_leads)} FLAGGED "
@@ -361,7 +361,7 @@ class AgenticScientistOrchestrator:
                 self.bus.publish(
                     agent_id="critic",
                     persona_name="Dr. Marcus (MedChem Critic)",
-                    avatar="⛔",
+                    avatar="STOP",
                     intent="CAMPAIGN_ABORT",
                     content="CRITICAL SAFETY STOP: All candidate molecules were strictly VETOED due to severe PAINS/toxicity alerts. Halting docking to prevent screening of toxic artifacts.",
                     metadata={"rejected_count": len(rejected_leads)},
@@ -419,7 +419,7 @@ class AgenticScientistOrchestrator:
             self._publish_council_turn(
                 agent_id="docker",
                 persona_name="Dr. Elena (Biophysicist)",
-                avatar="⚡",
+                avatar="DCK",
                 intent="DOCKING_RESULT",
                 fallback_content=f"{dock_desc} Top binder {top_docked.id if top_docked else 'N/A'} achieved {aff_label}. {contact_note}",
                 context={
@@ -460,7 +460,7 @@ class AgenticScientistOrchestrator:
                 self.bus.publish(
                     agent_id="pi",
                     persona_name="Dr. Sterling (Chief PI)",
-                    avatar="👑",
+                    avatar="PI",
                     intent="EVOLUTION_ORDER",
                     content=f"Round {current_round} concluded. Lead {top_docked.id} (ΔG = {best_aff:.2f} kcal/mol) selected as evolutionary seed for Round {current_round + 1}. Directing Dr. Aris to perform fine-grain bioisosteric mutation.",
                     metadata={
@@ -481,10 +481,10 @@ class AgenticScientistOrchestrator:
         self._publish_council_turn(
             agent_id="pi",
             persona_name="Dr. Sterling (Chief PI)",
-            avatar="👑",
+            avatar="PI",
             intent="CONSENSUS",
             fallback_content=(
-                f"Sequential rule-based arbitration complete across all 6 pipeline agents! "
+                f"Sequential rule-based arbitration complete across all 6 pipeline agents. "
                 f"Identified {pareto_count} strictly non-dominated Pareto lead(s) (binding affinity + QED + SA Score) "
                 f"across {len(top_leads)} ranked top candidate(s). "
                 f"Nominated Primary Clinical Candidate: {prime_lead.id if prime_lead else 'N/A'} "
@@ -511,7 +511,7 @@ class AgenticScientistOrchestrator:
             self._publish_council_turn(
                 agent_id="retro",
                 persona_name="Dr. Chen (Retrosynthesis Planner)",
-                avatar="🔬",
+                avatar="RET",
                 intent="RETROSYNTHESIS_SOLVED",
                 fallback_content=f"Wet-lab synthesis route constructed for {prime_lead.id}: {retro_plan.num_steps}-step organic procedure ({retro_plan.overall_feasibility}). Starting from commercially available precursors ({', '.join(retro_plan.starting_materials[:2])}).",
                 context={

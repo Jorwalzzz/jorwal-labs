@@ -95,7 +95,7 @@ class DossierReport:
 class CouncilMessage:
     agent_id: str  # "scout", "chemist", "critic", "docker", "retro", "pi", "user"
     persona_name: str  # e.g., "Dr. Marcus (MedChem Critic)"
-    avatar: str  # "⚖️", "🧪", "🎯", "⚡", "🔬", "👑", "👨‍🔬"
+    avatar: str  # Short role tag: "MED", "GEN", "TGT", "DCK", "RET", "PI", "USR"
     intent: str  # "PROPOSAL", "VETO", "COUNTER_PROPOSAL", "CLEARANCE", "DOCKING_RESULT", "CONSENSUS", "USER_DIRECTIVE"
     content: str  # Rich scientific dialogue
     metadata: dict[str, Any] = field(default_factory=dict)
