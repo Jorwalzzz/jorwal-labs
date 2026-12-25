@@ -12,22 +12,22 @@ An open-source **NVIDIA BioNeMo & NIM Inference Benchmark Suite** and interactiv
 
 ---
 
-## ✨ Features & Architecture
+## Features & Architecture
 
 This repository provides both an automated benchmark harness (CLI + CI/CD) and an interactive web cockpit (FastAPI + 3Dmol.js):
 
-1. **⚡ CPU vs. GPU Inference Benchmarking**: Measures token throughput ($\text{tokens}/\text{sec}$) and latency scaling across sequence lengths (76 to 932 amino acids), comparing host CPU execution with NVIDIA NIM GPU endpoints.
-2. **🧬 Protein Structure Prediction & Embeddings**: Uses ESM-2 for per-residue embeddings and ESMFold for generating 3D macromolecular structures from raw amino acid sequences with pLDDT confidence scores.
-3. **🧪 Molecular Docking & Generative Lead Design**: Uses DiffDock for 3D pose and binding affinity estimation, and MolMIM for exploring small-molecule chemical space.
-4. **🖥️ Interactive Web Cockpit**: Browser dashboard (FastAPI + 3Dmol.js) with live 3D molecular visualization, chemical workbench, and real-time re-docking.
-5. **📄 Candidate Dossier Generator**: Compiles structured markdown summaries and downloadable PDF briefing documents with physicochemical descriptors, ADMET screening, and binding affinity metrics.
-6. **🤖 Opentrons OT-2 Protocol Export**: Generates executable Python liquid-handling scripts (Opentrons API v2.15) and wet-lab SOP cards for automated pipetting verification.
-7. **🌱 Energy & Carbon Comparison**: Calculates estimated compute cost and power reduction when offloading heavy inference from CPU nodes to GPU microservices.
-8. **🔒 100% Hermetic Test Harness**: 100% hermetic pytest suite with zero-credit mock support (`--mock`) so anyone can test the entire pipeline locally without spending API credits.
-9. **🧭 Interactive Walkthrough**: Built-in 10-step guided tour explaining each component of the pipeline directly inside the web UI.
-10. **⚗️ MedChem, 3D Pose Plausibility & Convergent BRICS**: RDKit PAINS (A/B/C) + BRENK catalogs, runtime Ertl SA, Daina & Zoete (2016) BOILED-Egg GI/BBB classification, 3D bond/clash/SVD-planarity/ΔE_strain plausibility validation, directional 3D protein-ligand interaction profiling, recursive depth-3 binary BRICS synthesis trees, and Murcko-scaffold cluster-stratified benchmark evaluation (`RMSD <= 2.0 Å`, `EF10%`).
+1. **CPU vs. GPU Inference Benchmarking**: Measures token throughput ($\text{tokens}/\text{sec}$) and latency scaling across sequence lengths (76 to 932 amino acids), comparing host CPU execution with NVIDIA NIM GPU endpoints.
+2. **Protein Structure Prediction & Embeddings**: Uses ESM-2 for per-residue embeddings and ESMFold for generating 3D macromolecular structures from raw amino acid sequences with pLDDT confidence scores.
+3. **Molecular Docking & Generative Lead Design**: Uses DiffDock for 3D pose and binding affinity estimation, and MolMIM for exploring small-molecule chemical space.
+4. **Interactive Web Cockpit**: Browser dashboard (FastAPI + 3Dmol.js) with live 3D molecular visualization, chemical workbench, and real-time re-docking.
+5. **Candidate Dossier Generator**: Compiles structured markdown summaries and downloadable PDF briefing documents with physicochemical descriptors, ADMET screening, and binding affinity metrics.
+6. **Opentrons OT-2 Protocol Export**: Generates executable Python liquid-handling scripts (Opentrons API v2.15) and wet-lab SOP cards for automated pipetting verification.
+7. **Energy & Carbon Comparison**: Calculates estimated compute cost and power reduction when offloading heavy inference from CPU nodes to GPU microservices.
+8. **Hermetic Test Harness**: 100% hermetic pytest suite with zero-credit mock support (`--mock`) so anyone can test the entire pipeline locally without spending API credits.
+9. **Interactive Walkthrough**: Built-in 10-step guided tour explaining each component of the pipeline directly inside the web UI.
+10. **MedChem, 3D Pose Plausibility & Convergent BRICS**: RDKit PAINS (A/B/C) + BRENK catalogs, runtime Ertl SA, Daina & Zoete (2016) BOILED-Egg GI/BBB classification, 3D bond/clash/SVD-planarity/ΔE_strain plausibility validation, directional 3D protein-ligand interaction profiling, recursive depth-3 binary BRICS synthesis trees, and Murcko-scaffold cluster-stratified benchmark evaluation (`RMSD <= 2.0 Å`, `EF10%`).
 
-### 📦 Example Generated Outputs
+### Example Generated Outputs
 | Deliverable | Description | Direct Link |
 |---|---|---|
 | **FDA IND Section 2 Briefing Dossier** | Full clinical regulatory briefing document for KRAS G12D | [`results/FDA_IND_Section2_Briefing_KRAS_G12D.pdf`](results/FDA_IND_Section2_Briefing_KRAS_G12D.pdf) |
@@ -98,7 +98,7 @@ On standard CPU architectures, memory bandwidth (DRAM to L3/L2 cache) limits att
 NVIDIA NIM microservices package **TensorRT-LLM with FlashAttention-2 kernels**, tiling the query, key, and value matrices directly within GPU High-Bandwidth Memory (HBM) and on-chip Shared Memory (SRAM). This reduces memory traffic from $\mathcal{O}(L^2)$ memory trips down to $\mathcal{O}(L)$, sustaining high compute saturation even on extended 800+ residue proteins (e.g., SARS-CoV-2 RdRp).
 
 ### 2. Mixed Precision Arithmetic (FP16 / FP8 Tensor Cores)
-Host CPUs running unquantized FP32 pipelines require multiple clock cycles per multiply-accumulate (MAC) operation. NVIDIA Hopper (H100) and Ada Lovelace architectures leverage 4th-Gen Tensor Cores and the NVIDIA Transformer Engine to dynamically cast matrix multiplications to FP8/FP16 without loss of biological embedding fidelity, delivering orders-of-magnitude higher floating-point throughput.
+Host CPUs running unquantized FP32 pipelines require multiple clock cycles per multiply-accumulate (MAC) operation. NVIDIA Hopper (H100) and Ada Lovelace architectures use 4th-Gen Tensor Cores and the NVIDIA Transformer Engine to dynamically cast matrix multiplications to FP8/FP16 without loss of biological embedding fidelity, raising floating-point throughput substantially over FP32 CPU execution.
 
 ### 3. SE(3)-Equivariant Score Matching Acceleration in DiffDock
 Molecular docking via DiffDock relies on reverse diffusion stochastic differential equations (SDEs) over the continuous group $SE(3) \times SO(3)^m$. Calculating translational, rotational, and torsional score updates involves extensive graph neural network message-passing across residue and atom nodes. While CPU implementations struggle with sequential pointer chasing and cache misses, NVIDIA NIM parallelizes node interaction kernels across thousands of streaming multiprocessors (SMs), yielding sub-second pose predictions.
@@ -168,7 +168,7 @@ The interactive cockpit dashboard is available at **`http://127.0.0.1:8000/cockp
 Clone the repository and initialize the Python 3.12+ virtual environment:
 
 ```bash
-# Using uv (recommended for ultra-fast wheel resolution)
+# Using uv (recommended for fast wheel resolution)
 uv venv --python 3.12 .venv
 .venv\Scripts\activate          # On Windows
 # source .venv/bin/activate     # On Linux / macOS
@@ -199,7 +199,7 @@ NVIDIA_API_KEY=nvapi-your-key-here
 
 ### 3. Launch Interactive Web Studio Cockpit
 
-To run the interactive Autonomous AI Drug Discovery Studio locally:
+To run the interactive BioNeMo Discovery Cockpit locally:
 
 ```bash
 python serve_cockpit.py
@@ -276,7 +276,7 @@ Running `python run_benchmark.py --mock --save-plots` (or live mode with `--save
 
 ---
 
-## 🧬 Architecture & Acknowledgements
+## Architecture & Acknowledgements
 
 **Architected and engineered by [Jorwalzzz](https://github.com/Jorwalzzz).**
 
@@ -294,12 +294,12 @@ Special thanks to:
 
 This project is licensed under the **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)**. See the [LICENSE](LICENSE) file for complete terms and the canonical repository at [`https://github.com/Jorwalzzz/jorwal-labs`](https://github.com/Jorwalzzz/jorwal-labs).
 
-### 🛡️ Why AGPLv3 Protects This Project:
-- **Prevents Proprietary Cloud Forking (SaaS Loophole Closed)**: Under standard MIT or Apache 2.0 licenses, any commercial entity could take your entire code, host it as a closed proprietary cloud platform without sharing a single line of modifications. AGPLv3 **legally obligates** anyone running modified versions over a network to release their complete source code under the same copyleft license.
-- **Enforces Reciprocal Open Science**: Ensures all downstream improvements, algorithmic enhancements, and model integrations remain openly accessible to the scientific community.
-- **Guarantees Author Attribution**: Preserves copyright and original author credit across all distributions and derivatives.
+### Why AGPL-3.0-only
+- **Network copyleft**: Anyone modifying and hosting this code over a network must publish the corresponding source under the same license.
+- **Reciprocal license terms**: Downstream improvements and model integrations remain openly licensed.
+- **Author attribution**: Copyright and author credit carry forward across distributions and derivatives.
 
-### ⚖️ Trademark & Non-Affiliation Notice
+### Trademark & Non-Affiliation Notice
 
 > **NVIDIA Trademark & Non-Affiliation Notice:** NVIDIA, BioNeMo, NIM, TensorRT, and Hopper are trademarks and/or registered trademarks of NVIDIA Corporation in the United States and other jurisdictions. This open-source benchmark suite, web interface, and research evaluation are independently developed by Aarav Jorwal and are not sponsored, endorsed, certified, or affiliated with NVIDIA Corporation.
 

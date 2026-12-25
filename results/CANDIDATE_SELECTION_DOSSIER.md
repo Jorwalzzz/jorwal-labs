@@ -50,7 +50,7 @@ Using a sequential multi-agent computational workflow (RDKit cheminformatics, AD
 
 ---
 
-## 🧬 Pipeline Architecture & Acknowledgements
+## Pipeline Architecture & Acknowledgements
 - **Architected and Engineered by**: [Jorwalzzz](https://github.com/Jorwalzzz)
 - **Generative Molecular Modeling & Docking**: Accelerated via NVIDIA BioNeMo™ & NIM™ microservices (MolMIM, DiffDock, ESM-2).
 - **Cheminformatics & Structural Foundations**: Powered by RDKit, RCSB Protein Data Bank, and 3Dmol.js.

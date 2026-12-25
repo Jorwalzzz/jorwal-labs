@@ -25,7 +25,7 @@ class RetrosynthesisAgent:
     def __init__(self):
         self.agent_id = "retro"
         self.persona_name = "Dr. Chen (Retrosynthesis Planner)"
-        self.avatar = "🔬"
+        self.avatar = "RET"
 
     @staticmethod
     def _extract_brics_precursors(mol: Chem.Mol, fallback_smiles: str) -> tuple[list[dict[str, str]], list[str]]:

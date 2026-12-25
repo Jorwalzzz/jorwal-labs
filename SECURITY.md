@@ -6,8 +6,8 @@ Only active releases receive security updates, vulnerability patches, and biosec
 
 | Version | Supported | Status |
 | :--- | :---: | :--- |
-| `2.3.x` | :white_check_mark: | Active release — fully supported |
-| `< 2.3.0` | :x: | End-of-life — upgrade recommended |
+| `2.3.x` | Yes | Active release — fully supported |
+| `< 2.3.0` | No | End-of-life — upgrade recommended |
 
 ---
 
