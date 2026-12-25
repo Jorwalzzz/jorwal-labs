@@ -1,7 +1,7 @@
 /**
  * BioNeMo NIM Inference Benchmark - Sections Stylesheet
  * Module: ./css/sections.css
- * Covers: Section 01 (Race), Section 02 (Benchmark Explorer & Dumbbell Chart), Section 03 (Campaign Calculator)
+ * Covers: Benchmark Explorer & Dumbbell Chart, Shared Section Controls
  */
 
 /* ==========================================================================
@@ -104,45 +104,6 @@
   margin-bottom: 1.75rem;
 }
 
-/* ==========================================================================
-   Section 01: Pinned Scroll-Scrubbed "Time Collapsing" Race
-   ========================================================================== */
-.workload-pills-wrap {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 1.5rem;
-}
-
-.workload-pill-btn {
-  position: relative;
-  z-index: 1;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  min-height: 40px;
-  padding: 0.4rem 0.75rem;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--color-ink-muted);
-  border: 1px solid var(--border-hairline);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.workload-pill-btn:hover {
-  color: var(--color-ink-primary);
-  border-color: var(--color-ink-secondary);
-}
-
-.workload-pill-btn.active,
-.workload-pill-btn[aria-selected="true"] {
-  color: var(--color-signal-green);
-  border-color: var(--color-signal-green);
-}
-
 /* Accessible @starting-style Dumbbell Chart Tooltip (Zero Card Blur) */
 .dumbbell-tooltip {
   position: fixed;
@@ -187,50 +148,6 @@
   }
 }
 
-.race-stage-card {
-  background: var(--color-surface);
-  border: 1px solid var(--border-hairline);
-  border-radius: 14px;
-  padding: 1.75rem;
-  position: relative;
-  box-shadow: var(--shadow-surface);
-}
-
-@media (max-width: 640px) {
-  .race-stage-card {
-    padding: 1.25rem;
-  }
-}
-
-.race-track-container {
-  display: flex;
-  flex-direction: column;
-  gap: 1.75rem;
-  margin-bottom: 2rem;
-}
-
-.race-track {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-.track-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-}
-
-.track-label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 600;
-  color: var(--color-ink-primary);
-}
-
 .track-indicator-swatch {
   width: 14px;
   height: 3px;
@@ -244,152 +161,6 @@
 
 .swatch-gpu {
   background: var(--color-signal-green);
-}
-
-.track-timer {
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-ink-primary);
-}
-
-.track-lane {
-  position: relative;
-  height: 28px;
-  background: var(--color-surface-sunken);
-  border-radius: 6px;
-  border: 1px solid var(--border-hairline);
-  overflow: hidden;
-}
-
-.track-bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  width: 0%;
-  border-radius: 5px;
-  transition: width 0.05s linear;
-}
-
-.bar-cpu {
-  background: var(--color-ember-cpu);
-}
-
-.bar-gpu {
-  position: relative;
-  overflow: hidden;
-  background: var(--color-signal-green);
-}
-
-@keyframes nimSheen {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(100%); }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .bar-gpu.is-running::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.35) 50%, transparent 100%);
-    animation: nimSheen 900ms linear infinite;
-  }
-
-  body.page-hidden .bar-gpu.is-running::after {
-    animation-play-state: paused;
-  }
-}
-
-.track-finish-tag {
-  position: absolute;
-  right: 0.5rem;
-  top: 50%;
-  transform: translateY(-50%);
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 0.15rem 0.4rem;
-  border-radius: 3px;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-.track-finish-tag.active {
-  opacity: 1;
-}
-
-.tag-cpu {
-  background: var(--color-surface);
-  color: var(--color-ink-primary);
-  border: 1px solid var(--border-hairline-bright);
-}
-
-.tag-gpu {
-  background: var(--color-surface);
-  color: var(--color-signal-green);
-  border: 1px solid var(--color-signal-green-border);
-}
-
-.race-timeline-controls {
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--border-hairline);
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.scrub-track-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-.scrub-range-input {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 6px;
-  background: var(--color-surface-sunken);
-  border-radius: 3px;
-  cursor: ew-resize;
-}
-
-.scrub-range-input::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--color-signal-green);
-  cursor: grab;
-  border: 2px solid var(--color-canvas);
-  transition: transform 0.1s ease;
-}
-
-.scrub-range-input::-webkit-slider-thumb:active {
-  cursor: grabbing;
-  transform: scale(1.2);
-}
-
-.scrub-markers {
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--color-ink-muted);
-}
-
-.race-actions-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1rem;
 }
 
 .btn-race-action {
@@ -412,16 +183,6 @@
   background: var(--color-surface-elevated);
   border-color: var(--color-signal-green);
   color: var(--color-signal-green);
-}
-
-.race-speedup-badge-large {
-  font-family: var(--font-display);
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: var(--color-signal-green);
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
 }
 
 /* ==========================================================================
@@ -740,25 +501,6 @@
   border-color: var(--color-signal-green);
 }
 
-.band-inkroom .race-stage-card {
-  background: var(--band-ink-surface);
-  border-color: var(--band-ink-border);
-  border-radius: 2px;
-}
-
-.band-inkroom .workload-pill-btn {
-  background: transparent;
-  color: var(--band-ink-secondary);
-  border-color: var(--band-ink-border);
-}
-
-.band-inkroom .workload-pill-btn.active,
-.band-inkroom .workload-pill-btn[aria-selected="true"] {
-  background: transparent;
-  color: var(--band-ink-fg);
-  border-color: var(--band-ink-green);
-}
-
 .band-inkroom .btn-race-action {
   background: var(--band-ink-elevated);
   color: var(--band-ink-fg);
@@ -771,14 +513,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .track-bar,
-  .track-finish-tag,
   .dumbbell-row,
   .dumbbell-tether,
   .btn-race-action,
   .calc-chip-btn,
-  .methodology-collapse,
-  .scrub-range-input::-webkit-slider-thumb {
+  .methodology-collapse {
     transition: none;
     animation: none;
   }

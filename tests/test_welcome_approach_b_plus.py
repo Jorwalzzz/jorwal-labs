@@ -100,7 +100,7 @@ def test_welcome_approach_b_plus_parity_contrast_flip_tooltips_and_idle_gpu(
 
         # 4. Zero Card Backdrop-Filter Outside Navbar & Dual-Theme Contrast >= 4.5:1
         card_blurs = page.evaluate(
-            """() => ['.hero-instrument-card', '.dumbbell-card', '.race-stage-card'].map(sel => {
+            """() => ['.hero-instrument-card', '.dumbbell-card', '.studio-preview-card'].map(sel => {
                 const el = document.querySelector(sel);
                 return el ? getComputedStyle(el).backdropFilter : 'none';
             })"""

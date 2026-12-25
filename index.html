@@ -39,8 +39,8 @@
 
   <!-- Design System Stylesheets -->
   <link rel="stylesheet" href="./css/tokens.css?v=20261225c"/>
-  <link rel="stylesheet" href="./css/base.css?v=20261225c"/>
-  <link rel="stylesheet" href="./css/sections.css?v=20261225c"/>
+  <link rel="stylesheet" href="./css/base.css?v=20261225d"/>
+  <link rel="stylesheet" href="./css/sections.css?v=20261225d"/>
   <link rel="stylesheet" href="./css/pose-lab.css?v=20261220v5"/>
   <link rel="stylesheet" href="./css/pipeline-cli.css?v=20261225c"/>
   <link rel="stylesheet" href="./css/motion.css?v=20261221m"/>
@@ -48,9 +48,8 @@
   <!-- Theme Toggle & Copy Helpers -->
   <script src="./js/theme.js?v=20261225b" defer></script>
   <script src="./js/motion.js?v=20261221m" defer></script>
-  <!-- Telemetry Hydrator, Race Controller, and Dumbbell Chart -->
+  <!-- Telemetry Hydrator and Dumbbell Chart -->
   <script src="./js/data-hydrator.js?v=20261219a" defer></script>
-  <script src="./js/race-scroll.js?v=20261220v5" defer></script>
   <script type="module" src="./js/charts.js?v=20261225c"></script>
   <script type="module" src="./js/hero-switcher.js?v=20261220v5"></script>
   <!-- Pipeline Flow Diagram & Two-Pane CLI Builder -->
@@ -111,7 +110,6 @@
       </div>
     </nav>
     <nav class="mobile-section-strip" aria-label="Section Quick Links">
-      <a href="#race" class="nav-link">Latency</a>
       <a href="#benchmarks" class="nav-link">Benchmarks</a>
       <a href="#studio-preview" class="nav-link">Studio</a>
       <a href="#pipeline" class="nav-link">Pipeline</a>
@@ -234,105 +232,6 @@
   </section>
 
   <main id="main-content">
-    <!-- Band: Warm Inkroom Contrast (Runtime latency race) -->
-    <div class="band-wrap band-inkroom">
-    <section id="race" class="stage-section">
-      <div class="section-grid-12">
-        <!-- Editorial Left Column -->
-        <div class="section-editorial-col">
-          <h2 class="section-title">Runtime Latency Comparison</h2>
-          <p class="section-narrative">
-            Compares 16-core AMD EPYC 7763 workers pinned via <code>numactl</code> against TensorRT FP16/FP8 NIM reference timings. Scrub the timeline below to inspect when each workload finishes.
-          </p>
-
-          <!-- Workload Selector Pills -->
-          <div class="text-mono-meta" style="font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.5rem;">
-            Select Target Workload
-          </div>
-          <div id="race-pills" class="workload-pills-wrap flip-tablist" role="tablist" aria-label="Target workload race selector">
-            <span class="flip-pill-indicator" id="racePillsIndicator" aria-hidden="true"></span>
-            <button type="button" id="race-tab-diffdock" role="tab" aria-selected="true" aria-controls="race-arena-panel" tabindex="0" class="workload-pill-btn active" data-workload="diffdock" title="DiffDock on BCR-ABL1 Kinase (2HYY)">DiffDock (2HYY)</button>
-            <button type="button" id="race-tab-esmfold" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="esmfold" title="ESMFold on DHFR (1DHF)">ESMFold (1DHF)</button>
-            <button type="button" id="race-tab-esm2" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="esm2" title="ESM-2 650M on Ubiquitin (1UBQ)">ESM-2 (1UBQ)</button>
-            <button type="button" id="race-tab-molmim" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="molmim" title="MolMIM 70M on EGFR (1M17)">MolMIM (1M17)</button>
-            <button type="button" id="race-tab-openfold" role="tab" aria-selected="false" aria-controls="race-arena-panel" tabindex="-1" class="workload-pill-btn" data-workload="openfold" title="OpenFold on SARS-CoV-2 RdRp (7BV2)">OpenFold (7BV2)</button>
-          </div>
-
-        <div class="text-ink-secondary" style="font-size:0.875rem;line-height:1.55;margin-top:1rem;">
-          <span class="badge-illustrative" style="margin-bottom:0.5rem;">Illustrative Reference</span>
-          <div>Both pipelines evaluated on identical canonical sequences and SMILES structures. Output structures verified for atomic <span class="nowrap-unit">C&alpha; RMSD &le; 0.51 &Aring;</span>.</div>
-        </div>
-        </div>
-
-        <!-- Right Content Column: Race Arena -->
-        <div class="section-content-col">
-          <div id="race-arena-panel" class="race-stage-card" role="tabpanel" aria-label="Runtime latency comparison arena">
-            <!-- Dual Telemetry Tracks -->
-            <div class="race-track-container">
-              <!-- Track A: CPU Baseline -->
-              <div class="race-track">
-                <div class="track-header">
-                  <div class="track-label">
-                    <span>AMD EPYC 7763 (16 Cores Pinned)</span>
-                  </div>
-                  <span id="timer-cpu" class="track-timer">68.40s / 68.40s</span>
-                </div>
-                <div class="track-lane">
-                  <div id="bar-cpu" class="track-bar bar-cpu" style="width: 100%;"></div>
-                  <span id="tag-cpu" class="track-finish-tag tag-cpu active">FINISHED 68.40s</span>
-                </div>
-              </div>
-
-              <!-- Track B: NVIDIA NIM -->
-              <div class="race-track">
-                <div class="track-header">
-                  <div class="track-label">
-                    <span>NVIDIA H100 80GB SXM5 NIM (TensorRT)</span>
-                  </div>
-                  <span id="timer-gpu" class="track-timer" style="color:var(--color-signal-green);">1.15s / 1.15s</span>
-                </div>
-                <div class="track-lane">
-                  <div id="bar-gpu" class="track-bar bar-gpu" style="width: 100%;"></div>
-                  <span id="tag-gpu" class="track-finish-tag tag-gpu active">FLASH 1.15s (59.5x)</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Timeline Scrub Controls -->
-            <div class="race-timeline-controls">
-              <div class="scrub-track-wrap">
-                <div class="flex-between text-mono-meta">
-                  <span>TIMELINE SCRUBBER</span>
-                  <span id="h100-flash-pct" class="text-mono-accent">H100 FLASH AT 1.68%</span>
-                </div>
-                <label for="race-scrub-input" class="sr-only">Race timeline scrub control</label>
-                <input id="race-scrub-input" type="range" min="0" max="100" value="100" class="scrub-range-input" aria-label="Race timeline scrub control"/>
-                <div class="scrub-markers">
-                  <span>0.0s (Launch)</span>
-                  <span>25%</span>
-                  <span>50%</span>
-                  <span>75%</span>
-                  <span id="race-marker-end">68.4s (100%)</span>
-                </div>
-              </div>
-
-              <!-- Action Bar -->
-              <div class="race-actions-bar">
-                <button type="button" id="btn-replay-flash" class="btn-race-action" title="Replay real-time race simulation">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-                  <span>Replay Flash</span>
-                </button>
-                <div class="race-speedup-badge-large">
-                  <span id="race-speedup-multiplier">59.5x FASTER</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-    </div>
-
     <!-- Band: Archival Paper (Benchmark matrix and dumbbell plot) -->
     <section id="benchmarks" class="stage-section">
       <div class="section-header-block">
@@ -437,6 +336,7 @@
     </div>
 
     <!-- Pipeline flow and schema inspector -->
+    <div class="band-wrap band-inkroom">
     <section id="pipeline" class="stage-section">
       <div class="section-header-block">
         <h2 class="section-title">Agentic Discovery Pipeline</h2>
@@ -516,6 +416,7 @@
         </details>
       </div>
     </section>
+    </div>
 
     <!-- CLI flag builder -->
     <section id="cli" class="stage-section">
