@@ -225,7 +225,10 @@ class TestMCPAndDOMXSSRegression:
         pytest.importorskip("mcp")
         import bionemo_benchmark.mcp.server as mcp_srv
 
-        mcp_cfg = json.loads((REPO_ROOT / ".antigravity" / "mcp.json").read_text(encoding="utf-8"))
+        mcp_cfg_path = REPO_ROOT / ".antigravity" / "mcp.json"
+        if not mcp_cfg_path.exists():
+            pytest.skip(".antigravity/mcp.json is an untracked local IDE config")
+        mcp_cfg = json.loads(mcp_cfg_path.read_text(encoding="utf-8"))
         configured_tools = set(mcp_cfg["mcpServers"]["bionemo-local"]["enabledTools"])
         exported_tools = {
             name for name in dir(mcp_srv) if name.startswith("bionemo_") and callable(getattr(mcp_srv, name))

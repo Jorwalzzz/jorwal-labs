@@ -263,10 +263,11 @@ async def api_submit_feedback(request: Request) -> Response:
             )
 
         user = get_authenticated_user(request)
+        signed_token: str | None = None
         if user:
             user_id = user["id"]
         else:
-            session_id, _, _, _, _ = get_client_identifiers(request)
+            session_id, signed_token, _, _, _ = get_client_identifiers(request)
             user_id = f"session:{session_id}"
         success, fb_entry, err_msg = auth_manager.submit_feedback(
             user_id=user_id,
@@ -288,7 +289,7 @@ async def api_submit_feedback(request: Request) -> Response:
             "rating": fb_entry.get("rating"),
             "created_at": fb_entry.get("created_at"),
         }
-        return JSONResponse(
+        resp = JSONResponse(
             {
                 "success": True,
                 "message": "Thank you! Your feedback has been recorded.",
@@ -297,6 +298,9 @@ async def api_submit_feedback(request: Request) -> Response:
                 "webhook_dispatched": webhook_sent,
             }
         )
+        if signed_token is not None:
+            return with_cookie(resp, signed_token, request=request)
+        return resp
 
     return await anyio.to_thread.run_sync(_submit_feedback_sync)
 

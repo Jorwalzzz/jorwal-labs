@@ -1315,7 +1315,7 @@ class AuthManager:
         """Validate, sanitize, and persist researcher feedback in SQLite WAL."""
         profile = self.get_user_profile(user_id)
         if not profile:
-            if user_id == "anonymous":
+            if user_id == "anonymous" or user_id.startswith("session:"):
                 profile = {
                     "email": "anonymous@workstation",
                     "full_name": "Anonymous Researcher",

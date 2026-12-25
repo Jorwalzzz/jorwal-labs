@@ -3,6 +3,7 @@
 
 # Package build & metadata
 !pyproject.toml
+!uv.lock
 !README.md
 !LICENSE
 !TRADEMARK.md
