@@ -85,19 +85,16 @@ def test_cockpit_postrun_state_csv_pose_history_and_keyboard(
         )
         assert page.evaluate("window.state.selectedLeadId") == "LEAD-B"
 
-        # Re-dock lead #2 in Chem Lab tab and verify selection stays on LEAD-B, delta strip appears, and JSON has no _baseline
+        # Re-dock in static mode (no FastAPI backend) refuses to fabricate docking scores and preserves LEAD-B
         page.locator("#studioTabChemlab").click()
         page.locator("#workbenchSmilesInput").fill("Fc1ccc(NC(=O)C)cc1")
         page.locator('[data-action="trigger-redock"]').click()
-        page.wait_for_selector('[data-action="revert-lead"]')
+        page.wait_for_timeout(300)
         assert page.evaluate("window.state.selectedLeadId") == "LEAD-B"
+        assert page.evaluate("window.state.currentSelectedLead.affinity") == -8.6
+        assert "python serve_cockpit.py" in page.locator("#toast").inner_text()
         serialized = page.evaluate("JSON.stringify(window.state.currentLeads)")
         assert "_baseline" not in serialized
-
-        # Revert to original
-        page.locator('[data-action="revert-lead"]').click()
-        assert page.evaluate("window.state.currentSelectedLead.affinity") == -8.6
-        assert page.locator('[data-action="revert-lead"]').count() == 0
 
         # 3. In-place pose switching (Pose 1 -> Pose 2) preserves #structureDossierPanel identity
         page.locator("#studioTabStructure").click()

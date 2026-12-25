@@ -893,6 +893,11 @@ export async function copyOT2Code() {
 }
 
 export async function runResistanceStressTest() {
+  const backendUp = await probeBackendHealth();
+  if (!backendUp) {
+    showToast('Adaptive resistance check requires local FastAPI + NIM backend (python serve_cockpit.py).');
+    return;
+  }
   const currentTargetTab = state.currentTargetTab || 'presets';
   let target = document.getElementById('targetSelect')?.value || '7RPZ';
   if (currentTargetTab === 'esmfold') target = state.currentTargetSeq || 'ESMFold De Novo Target';

@@ -54,7 +54,7 @@
   <script type="module" src="./js/hero-switcher.js?v=20261225i"></script>
   <!-- Pipeline Flow Diagram & Two-Pane CLI Builder -->
   <script type="module" src="./js/pipeline.js?v=20261225e"></script>
-  <script type="module" src="./js/cli-builder.js?v=20261225h"></script>
+  <script type="module" src="./js/cli-builder.js?v=20261225j"></script>
 </head>
 
 <body>
@@ -75,7 +75,7 @@
         <li><a href="#benchmarks" class="nav-link">Benchmarks</a></li>
         <li><a href="#studio-preview" class="nav-link">Studio</a></li>
         <li><a href="#pipeline" class="nav-link">Pipeline</a></li>
-        <li><a href="#ot2" class="nav-link">Protocol</a></li>
+        <li><a href="#artifacts" class="nav-link">Artifacts</a></li>
       </ul>
 
       <!-- Action Cluster -->
@@ -113,7 +113,7 @@
       <a href="#benchmarks" class="nav-link">Benchmarks</a>
       <a href="#studio-preview" class="nav-link">Studio</a>
       <a href="#pipeline" class="nav-link">Pipeline</a>
-      <a href="#ot2" class="nav-link">Protocol</a>
+      <a href="#artifacts" class="nav-link">Artifacts</a>
     </nav>
   </header>
 
@@ -166,7 +166,7 @@
             </div>
             <figcaption class="hero-specimen-caption">
               <span>Illustrative protein-ligand density render</span>
-              <span class="nowrap-unit">Kinase pocket &middot; Zero-WebGL plate</span>
+              <span class="nowrap-unit">Kinase binding pocket</span>
             </figcaption>
           </figure>
         </div>
@@ -398,7 +398,7 @@
         <img src="./assets/img/cockpit_preview_dark.webp" alt="Discovery Cockpit dark-mode preview showing KRAS G12D (7RPZ) offline screening results and Pareto affinity vs QED scatter plot" width="1120" height="1225" class="studio-preview-img specimen-img-dark" loading="lazy" decoding="async"/>
         <figcaption class="hero-specimen-caption">
           <span>Discovery Cockpit static preview (KRAS G12D &middot; 7RPZ offline run)</span>
-          <span class="nowrap-unit">Zero-WebGL screenshot &middot; Live 3Dmol inside Cockpit</span>
+          <span class="nowrap-unit">Live 3Dmol inside Cockpit</span>
         </figcaption>
       </figure>
     </section>
@@ -408,7 +408,7 @@
     <div class="band-wrap band-inkroom">
     <section id="pipeline" class="stage-section">
       <div class="section-header-block">
-        <h2 class="section-title">Agentic Discovery Pipeline</h2>
+        <h2 class="section-title">Pipeline Architecture</h2>
         <p class="section-narrative text-narrative-narrow">
           Five-stage workflow wiring FASTA/SMILES sanitization, NIM inference, diffusion pose scoring, RDKit ADMET checks, and OT-2 export. Select any stage node to inspect its JSON Schema v7 input/output contract and retry bounds.
         </p>
@@ -487,131 +487,49 @@
     </section>
     </div>
 
-    <!-- CLI flag builder -->
+    <!-- Quick Start -->
     <section id="cli" class="stage-section">
       <div class="section-header-block">
-        <h2 class="section-title">CLI Flag Builder</h2>
+        <h2 class="section-title">Quick Start</h2>
         <p class="section-narrative text-narrative-narrow">
-          Interactive command builder for <code>run_benchmark.py</code>. Use <code>--mock</code> to validate output parsing and exit codes without an NVIDIA API key.
+          Run <code>run_benchmark.py</code> locally. Use <code>--mock</code> to validate output parsing and exit codes without an NVIDIA API key.
         </p>
       </div>
 
-      <!-- Two-Pane CLI Builder -->
-      <div class="cli-builder-grid">
-        <!-- Left Pane: Controls -->
-        <div class="cli-controls-pane">
-          <div class="cli-header-row">
-            <div class="font-display font-bold text-ink-primary" style="font-size:1rem;">CLI Configuration Flags</div>
-            <div class="cli-preset-group" role="group" aria-label="CLI preset configurations">
-              <button type="button" class="calc-chip-btn cli-preset-btn active" data-preset="mock" aria-pressed="true">Mock Dry-Run</button>
-              <button type="button" class="calc-chip-btn cli-preset-btn" data-preset="kras" aria-pressed="false">KRAS Screen</button>
-              <button type="button" class="calc-chip-btn cli-preset-btn" data-preset="full" aria-pressed="false">Full Suite</button>
+      <div class="cli-terminal-pane">
+        <div>
+          <div class="terminal-header" style="flex-wrap:wrap;gap:0.75rem;">
+            <div class="cli-preset-group" role="tablist" aria-label="Quick start commands">
+              <button type="button" role="tab" class="calc-chip-btn cli-preset-btn active" data-preset="mock" aria-selected="true" aria-pressed="true">Mock Dry-Run</button>
+              <button type="button" role="tab" class="calc-chip-btn cli-preset-btn" data-preset="kras" aria-selected="false" aria-pressed="false">KRAS Screen</button>
+              <button type="button" role="tab" class="calc-chip-btn cli-preset-btn" data-preset="full" aria-selected="false" aria-pressed="false">Full Suite</button>
             </div>
+            <span class="text-mono-meta">bionemo-cli v2.3.0</span>
           </div>
-
-          <!-- Endpoint Select -->
-          <div class="calc-control-group">
-            <label for="cli-endpoint" class="calc-control-label">NIM HOST ENDPOINT:</label>
-            <select id="cli-endpoint" class="calc-control-select">
-              <option value="health.api.nvidia.com" selected>health.api.nvidia.com (NVIDIA Cloud Production)</option>
-              <option value="integrate.api.nvidia.com">integrate.api.nvidia.com (NVIDIA Developer Portal)</option>
-              <option value="localhost:8000">localhost:8000 (Local Self-Hosted Docker NIM)</option>
-            </select>
-          </div>
-
-          <!-- Target Select -->
-          <div class="calc-control-group">
-            <label for="cli-target" class="calc-control-label">TARGET PDB COMPLEX:</label>
-            <select id="cli-target" class="calc-control-select">
-              <option value="7RPZ" selected>KRAS G12D (PDB: 7RPZ, Switch-II Pocket)</option>
-              <option value="4MNE">BRAF V600E (PDB: 4MNE, Kinase Domain)</option>
-              <option value="7VH8">SARS-CoV-2 Mpro (PDB: 7VH8, Catalytic Dyad)</option>
-              <option value="ALL_TARGETS">All 5 Benchmark Complexes</option>
-            </select>
-          </div>
-
-          <!-- Poses Slider -->
-          <div class="calc-control-group">
-            <div class="calc-control-label">
-              <label for="cli-poses">DIFFDOCK POSES:</label>
-              <span id="cli-poses-display" class="text-mono-accent">5 Poses</span>
-            </div>
-            <input id="cli-poses" type="range" min="1" max="20" value="5" class="calc-slider" aria-label="Number of poses slider"/>
-          </div>
-
-          <!-- Batch Size & Format -->
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
-            <div class="calc-control-group">
-              <label for="cli-batch" class="calc-control-label">BATCH SIZE:</label>
-              <select id="cli-batch" class="calc-control-select">
-                <option value="16">16 (Latency Focus)</option>
-                <option value="32" selected>32 (Balanced)</option>
-                <option value="64">64 (Max Throughput)</option>
-              </select>
-            </div>
-            <div class="calc-control-group">
-              <label for="cli-format" class="calc-control-label">OUTPUT FORMAT:</label>
-              <select id="cli-format" class="calc-control-select">
-                <option value="json" selected>JSON Summary</option>
-                <option value="csv">CSV Matrix</option>
-                <option value="pdf">PDF Dossier</option>
-                <option value="ot2">OT-2 Python Protocol</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Toggles -->
-          <div style="display:flex;gap:1.5rem;align-items:center;padding-top:0.25rem;flex-wrap:wrap;">
-            <label for="cli-admet" class="text-mono-meta text-ink-primary" style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;font-size:0.78rem;">
-              <input id="cli-admet" type="checkbox" checked style="accent-color:var(--color-signal-green);"/>
-              <span>--admet-filter</span>
-            </label>
-            <label for="cli-mock" class="text-mono-accent" style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;font-size:0.78rem;font-weight:400;">
-              <input id="cli-mock" type="checkbox" checked style="accent-color:var(--color-signal-green);"/>
-              <span>--mock (Zero-Credit Testing)</span>
-            </label>
+          <div style="margin-top:1.25rem;">
+            <pre id="cli-terminal-code" class="cli-command-code"></pre>
           </div>
         </div>
 
-        <!-- Right Pane: Terminal Output -->
-        <div class="cli-terminal-pane">
-          <div>
-            <div class="terminal-header">
-              <span class="text-mono-meta text-ink-primary" style="font-size:0.8125rem;font-weight:600;">
-                Command Output
-              </span>
-              <span class="text-mono-meta">
-                bionemo-cli v2.3.0
-              </span>
-            </div>
-            <div style="margin-top:1.25rem;">
-              <pre id="cli-terminal-code" class="cli-command-code"></pre>
-            </div>
-          </div>
-
-          <div class="flex-between" style="flex-wrap:wrap;border-top:1px solid var(--border-hairline);padding-top:1rem;">
-            <span class="text-mono-meta">
-              Standard-library CLI runner. Requires Python &ge;3.12.
-            </span>
-            <button type="button" id="btn-copy-cli-command" class="btn-race-action" title="Copy command to clipboard">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
-              <span>Copy Command</span>
-            </button>
-          </div>
+        <div class="flex-between" style="flex-wrap:wrap;border-top:1px solid var(--border-hairline);padding-top:1rem;">
+          <span class="text-mono-meta">Standard-library CLI runner. Requires Python &ge;3.12.</span>
+          <button type="button" id="btn-copy-cli-command" class="btn-race-action" title="Copy command to clipboard">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+            <span>Copy Command</span>
+          </button>
         </div>
       </div>
     </section>
 
-    <!-- Deliverables, OT-2 protocol, and implementation status -->
-    <section id="ot2" class="stage-section">
+    <!-- Artifacts & Specs -->
+    <section id="artifacts" class="stage-section">
       <div class="section-header-block">
-        <h2 class="section-title">Opentrons OT-2 Synthesis Protocol</h2>
+        <h2 class="section-title">Artifacts &amp; Specs</h2>
         <p class="section-narrative text-narrative-narrow">
-          Exports nominated lead series into an illustrative Opentrons API v2.15 serial-dilution script (shown below). Wet-lab execution requires independent chemist review and deck calibration.
+          Downloadable benchmark outputs and deployment manifests. OT-2 liquid-handling export lives inside the Discovery Cockpit under <strong>Chem Lab &amp; Synthesis</strong>.
         </p>
       </div>
 
-      <!-- Deliverables Horizontal Hairline Index List -->
       <div class="deliverables-grid">
         <a href="https://github.com/Jorwalzzz/jorwal-labs/blob/main/blueprint.yaml" target="_blank" rel="noopener noreferrer" class="deliverable-card" title="View DGX Cloud and Docker Compose Deployment Spec">
           <span class="artifact-tag">DGX Spec</span>
@@ -634,177 +552,6 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
         </a>
       </div>
-
-      <!-- OT-2 Code Viewer Card -->
-      <div class="ot2-card">
-        <div class="ot2-header-bar">
-          <div class="flex-row-gap-sm">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--color-signal-green);" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
-            <span class="text-mono-meta text-ink-primary" style="font-size:0.82rem;font-weight:700;">results/ot2_synthesis_protocol_KRAS_G12D.py</span>
-          </div>
-          <div class="flex-row-gap-sm">
-            <span class="badge-illustrative">Illustrative Synthesis Protocol</span>
-            <button type="button" id="btn-copy-ot2-code" class="btn-race-action btn-compact" title="Copy Python protocol">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
-              <span>Copy Protocol</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="ot2-body-grid">
-          <!-- Fluidics Specs Pane -->
-          <div class="ot2-specs-pane">
-            <div class="font-display text-ink-primary" style="font-size:1rem;font-weight:700;">
-              Automated Assay Parameters
-            </div>
-            <ul class="text-ink-muted" style="font-size:0.8rem;line-height:1.7;list-style:none;padding:0;">
-              <li style="display:flex;gap:0.5rem;align-items:flex-start;">
-                <span class="text-mono-accent" aria-hidden="true">&#10003;</span>
-                <span><strong>API Level:</strong> Opentrons Protocol API v2.15</span>
-              </li>
-              <li style="display:flex;gap:0.5rem;align-items:flex-start;">
-                <span class="text-mono-accent" aria-hidden="true">&#10003;</span>
-                <span><strong>Labware:</strong> Corning 96-well flat-bottom plate (360 &micro;L) in Slot 1</span>
-              </li>
-              <li style="display:flex;gap:0.5rem;align-items:flex-start;">
-                <span class="text-mono-accent" aria-hidden="true">&#10003;</span>
-                <span><strong>Reservoir:</strong> NEST 12-channel 15 mL reservoir in Slot 3</span>
-              </li>
-              <li style="display:flex;gap:0.5rem;align-items:flex-start;">
-                <span class="text-mono-accent" aria-hidden="true">&#10003;</span>
-                <span><strong>Pipette:</strong> P300 Single-Channel GEN2 on Right Mount</span>
-              </li>
-              <li style="display:flex;gap:0.5rem;align-items:flex-start;">
-                <span class="text-mono-accent" aria-hidden="true">&#10003;</span>
-                <span><strong>Fluidics Tuning:</strong> Aspiration throttled to 25 &micro;L/s for viscous DMSO solutions</span>
-              </li>
-              <li style="display:flex;gap:0.5rem;align-items:flex-start;">
-                <span class="text-mono-accent" aria-hidden="true">&#10003;</span>
-                <span><strong>Assay Geometry:</strong> 2-fold serial dilution along Row A (cols 1&ndash;12) with 3&times; 40 &micro;L mixing cycles</span>
-              </li>
-            </ul>
-
-            <div style="margin-top:auto;padding-top:1rem;border-top:1px solid var(--border-hairline);">
-              <a href="https://github.com/Jorwalzzz/jorwal-labs/blob/main/results/ot2_synthesis_protocol_KRAS_G12D.py" target="_blank" rel="noopener noreferrer" class="text-mono-accent" style="text-decoration:none;display:inline-flex;align-items:center;gap:0.4rem;font-weight:400;">
-                <span>View Raw on GitHub</span>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
-              </a>
-            </div>
-          </div>
-
-          <!-- Collapsible Code View Pane -->
-          <div class="ot2-code-pane">
-            <div class="ot2-deck-summary">
-              <div class="ot2-deck-step">
-                <strong>01 · PLATE LAYOUT</strong>
-                <span>Corning 96-Well (Slot 1) + NEST 15 mL (Slot 3)</span>
-              </div>
-              <div class="ot2-deck-step">
-                <strong>02 · PIPETTE BOUNDS</strong>
-                <span>P300 GEN2 · 25 µL/s viscous DMSO cap</span>
-              </div>
-              <div class="ot2-deck-step">
-                <strong>03 · SAFETY GATE</strong>
-                <span>Illustrative SOP - Dry-run simulation required</span>
-              </div>
-            </div>
-            <details>
-              <summary class="btn-race-action" style="display:inline-flex;align-items:center;gap:0.5rem;cursor:pointer;margin-bottom:0.75rem;">
-                <span class="toggle-label-closed">Expand OT-2 Python Script (API v2.15)</span>
-                <span class="toggle-label-open">Collapse OT-2 Python Script (API v2.15)</span>
-              </summary>
-              <pre id="ot2-protocol-code" class="ot2-code-pre"># =============================================================================
-# UNVALIDATED PROTOCOL WARNING
-# This script was auto-generated for illustrative purposes only.
-# It has NOT been reviewed or validated by a qualified chemist.
-# DO NOT use in a wet laboratory without independent expert review,
-# risk assessment, and compliance with all applicable safety regulations.
-# Expected yields and volumes are illustrative and may be incorrect.
-# =============================================================================
-"""
-Opentrons OT-2 Automated Dilution Protocol
-Target Candidate: KRAS G12D Inhibitor Assay Series
-Generated for: BioNeMo NIM Benchmark Suite
-Author: Aarav Jorwal (@Jorwalzzz)
-"""
-
-from opentrons import protocol_api
-
-metadata = {
-    'protocolName': 'KRAS G12D inhibitor serial dilution (illustrative)',
-    'author': 'Aarav Jorwal (@Jorwalzzz)',
-    'description': '2-fold serial dilution assay protocol for KRAS G12D inhibitor candidates',
-    'apiLevel': '2.15'
-}
-
-def run(protocol: protocol_api.ProtocolContext):
-    # 1. Deck labware configuration
-    plate = protocol.load_labware('corning_96_wellplate_360ul_flat', 1)
-    res = protocol.load_labware('nest_12_reservoir_15ml', 3)
-    tips = protocol.load_labware('opentrons_96_tiprack_300ul', 2)
-    p300 = protocol.load_instrument('p300_single_gen2', 'right', tip_racks=[tips])
-    p300.flow_rate.aspirate = 25   # µL/s, throttled for DMSO viscosity
-    p300.flow_rate.dispense = 25
-
-    row = plate.rows()[0]  # Row A: A1 to A12
-    # 2. Dispense diluent (50 µL) into columns 2-12
-    p300.transfer(50, res['A1'], row[1:], new_tip='once')
-    # 3. 2-fold serial dilution down Row A with mixing
-    p300.transfer(50, row[:11], row[1:12], mix_after=(3, 40), new_tip='always')
-    protocol.comment("OT-2 KRAS G12D serial dilution protocol complete.")</pre>
-            </details>
-          </div>
-        </div>
-      </div>
-
-      <!-- Implementation and deployment status -->
-      <div id="roadmap" style="margin-top:2.5rem;">
-        <h3 class="font-display font-bold text-ink-primary" style="font-size:1.125rem;margin-bottom:0.5rem;">
-          Implementation &amp; Deployment Status
-        </h3>
-        <p class="text-ink-muted" style="font-size:0.875rem;max-width:680px;margin-bottom:1.25rem;">
-          Current repository capabilities verified in CI versus planned packaging milestones.
-        </p>
-
-        <div class="matrix-table-wrap">
-          <table class="matrix-table">
-            <thead>
-              <tr>
-                <th>Component</th>
-                <th>Scope</th>
-                <th>Status</th>
-                <th>Artifact</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Static Benchmark &amp; 3D Cockpit</strong></td>
-                <td>Browser-hosted telemetry matrix, 3Dmol pocket stage, client-side Pareto evaluation, and OT-2 protocol export</td>
-                <td><span class="badge-measured">Active</span></td>
-                <td><code>index.html</code>, <code>cockpit.html</code></td>
-              </tr>
-              <tr>
-                <td><strong>Local FastAPI + NIM Server</strong></td>
-                <td>Python CLI runner, FastAPI SSE stream, SQLite trial quota, and live/mock NIM microservice clients</td>
-                <td><span class="badge-measured">Active</span></td>
-                <td><code>serve_cockpit.py</code>, <code>run_benchmark.py</code></td>
-              </tr>
-              <tr>
-                <td><strong>Container &amp; Cluster Manifests</strong></td>
-                <td>Single-container runtime image and multi-GPU NIM deployment blueprint for Docker Compose / DGX targets</td>
-                <td><span class="badge-illustrative">Blueprint Spec</span></td>
-                <td><code>Dockerfile</code>, <code>blueprint.yaml</code></td>
-              </tr>
-              <tr>
-                <td><strong>Boltz-2 &amp; MSA Search NIM Support</strong></td>
-                <td>Co-folding benchmark adapter and async batched concurrency (<code>httpx</code>) for multi-target sweeps</td>
-                <td><span class="badge-illustrative nowrap-unit">Planned (Q2 2027)</span></td>
-                <td><code>Not yet packaged</code></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
     </section>
   </main>
 
@@ -816,7 +563,7 @@ def run(protocol: protocol_api.ProtocolContext):
         <div>
           <div class="footer-display-title">Jorwal Labs &middot; BioNeMo NIM Benchmark</div>
           <p style="font-family:var(--font-sans);color:var(--band-ink-muted);font-size:0.9rem;max-width:540px;line-height:1.6;margin-top:0.5rem;">
-            Open-source computational biology benchmark suite comparing NVIDIA BioNeMo inference microservices against pinned multi-core CPU baselines.
+            Built this to see how NVIDIA BioNeMo NIMs actually stack up against CPU baselines on structural biology workloads without needing a cluster just to inspect poses or compare latencies.
           </p>
         </div>
 

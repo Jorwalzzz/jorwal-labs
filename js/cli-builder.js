@@ -1,247 +1,108 @@
 /**
- * BioNeMo NIM Inference Benchmark - Two-Pane CLI Reproducibility Builder
+ * BioNeMo NIM Inference Benchmark - Quick Start Command Switcher
  * Module: ./js/cli-builder.js
- * 
- * Implements:
- * 1. Two-pane reactive CLI flag builder (endpoint, target, poses, batch-size, format, mock).
- * 2. Real-time syntax-colored terminal command preview.
- * 3. Tactile quick preset configurations (Mock Dry-Run, KRAS Screening, Full Suite).
- * 4. Animated one-click command copy with clipboard verification.
  */
 
 import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
 
-  const state = {
+const PRESETS = {
+  mock: {
     endpoint: 'health.api.nvidia.com',
     target: '7RPZ',
     poses: 5,
-    admetFilter: true,
     batchSize: 16,
     outputFormat: 'json',
+    admetFilter: true,
     mock: true
-  };
-
-  // DOM Elements cache
-  let selectEndpoint = null;
-  let selectTarget = null;
-  let rangePoses = null;
-  let displayPoses = null;
-  let toggleAdmet = null;
-  let selectBatch = null;
-  let selectFormat = null;
-  let toggleMock = null;
-  let terminalCodeEl = null;
-  let btnCopy = null;
-  let presetBtns = [];
-
-  function generateRawCommand() {
-    let cmd = `python run_benchmark.py \\\n  --endpoint "${state.endpoint}" \\\n  --target ${state.target} \\\n  --poses ${state.poses} \\\n  --batch-size ${state.batchSize} \\\n  --output-format ${state.outputFormat}`;
-
-    if (state.admetFilter) {
-      cmd += ` \\\n  --admet-filter`;
-    }
-    if (state.mock) {
-      cmd += ` \\\n  --mock`;
-    }
-
-    return cmd;
+  },
+  kras: {
+    endpoint: 'health.api.nvidia.com',
+    target: '7RPZ',
+    poses: 10,
+    batchSize: 32,
+    outputFormat: 'pdf',
+    admetFilter: true,
+    mock: false
+  },
+  full: {
+    endpoint: 'localhost:8000',
+    target: 'ALL_TARGETS',
+    poses: 5,
+    batchSize: 64,
+    outputFormat: 'csv',
+    admetFilter: true,
+    mock: true
   }
+};
 
-  let prevSnapshot = null;
+let activeKey = 'mock';
 
-  function wrapDiff(key, markup) {
-    const changed = prevSnapshot && prevSnapshot[key] !== state[key];
-    return changed ? `<span class="cmd-diff-highlight">${markup}</span>` : markup;
-  }
+function formatRaw(cfg) {
+  const lines = [
+    'python run_benchmark.py \\',
+    `  --endpoint "${cfg.endpoint}" \\`,
+    `  --target ${cfg.target} \\`,
+    `  --poses ${cfg.poses} \\`,
+    `  --batch-size ${cfg.batchSize} \\`,
+    `  --output-format ${cfg.outputFormat}`
+  ];
+  if (cfg.admetFilter) lines[lines.length - 1] += ' \\', lines.push('  --admet-filter');
+  if (cfg.mock) lines[lines.length - 1] += ' \\', lines.push('  --mock');
+  return lines.join('\n');
+}
 
-  function updateTerminalView() {
-    if (!terminalCodeEl) return;
+function render(terminalEl) {
+  if (!terminalEl) return;
+  const cfg = PRESETS[activeKey] || PRESETS.mock;
+  let html = `<span class="cmd-bin">python run_benchmark.py</span> \\\n`;
+  html += `  <span class="cmd-flag">--endpoint</span> <span class="cmd-val">"${escapeHtml(cfg.endpoint)}"</span> \\\n`;
+  html += `  <span class="cmd-flag">--target</span> <span class="cmd-val">${escapeHtml(cfg.target)}</span> \\\n`;
+  html += `  <span class="cmd-flag">--poses</span> <span class="cmd-val">${escapeHtml(cfg.poses)}</span> \\\n`;
+  html += `  <span class="cmd-flag">--batch-size</span> <span class="cmd-val">${escapeHtml(cfg.batchSize)}</span> \\\n`;
+  html += `  <span class="cmd-flag">--output-format</span> <span class="cmd-val">${escapeHtml(cfg.outputFormat)}</span>`;
+  if (cfg.admetFilter) html += ` \\\n  <span class="cmd-flag">--admet-filter</span>`;
+  if (cfg.mock) html += ` \\\n  <span class="cmd-flag">--mock</span>`;
+  terminalEl.innerHTML = html;
+}
 
-    let html = `<span class="cmd-bin">python run_benchmark.py</span> \\\n`;
-    html += `  ${wrapDiff('endpoint', `<span class="cmd-flag">--endpoint</span> <span class="cmd-val">"${escapeHtml(state.endpoint)}"</span>`)} \\\n`;
-    html += `  ${wrapDiff('target', `<span class="cmd-flag">--target</span> <span class="cmd-val">${escapeHtml(state.target)}</span>`)} \\\n`;
-    html += `  ${wrapDiff('poses', `<span class="cmd-flag">--poses</span> <span class="cmd-val">${escapeHtml(state.poses)}</span>`)} \\\n`;
-    html += `  ${wrapDiff('batchSize', `<span class="cmd-flag">--batch-size</span> <span class="cmd-val">${escapeHtml(state.batchSize)}</span>`)} \\\n`;
-    html += `  ${wrapDiff('outputFormat', `<span class="cmd-flag">--output-format</span> <span class="cmd-val">${escapeHtml(state.outputFormat)}</span>`)}`;
+function init() {
+  const terminalEl = document.getElementById('cli-terminal-code');
+  const btnCopy = document.getElementById('btn-copy-cli-command');
+  const presetBtns = Array.from(document.querySelectorAll('.cli-preset-btn'));
+  if (!terminalEl) return;
 
-    if (state.admetFilter) {
-      html += ` \\\n  ${wrapDiff('admetFilter', `<span class="cmd-flag">--admet-filter</span>`)}`;
-    }
-    if (state.mock) {
-      html += ` \\\n  ${wrapDiff('mock', `<span class="cmd-flag">--mock</span>`)}`;
-    }
-
-    terminalCodeEl.innerHTML = html;
-    prevSnapshot = { ...state };
-  }
-
-  function applyPreset(presetKey) {
-    if (presetKey === 'mock') {
-      state.endpoint = 'health.api.nvidia.com';
-      state.target = '7RPZ';
-      state.poses = 5;
-      state.admetFilter = true;
-      state.batchSize = 16;
-      state.outputFormat = 'json';
-      state.mock = true;
-    } else if (presetKey === 'kras') {
-      state.endpoint = 'health.api.nvidia.com';
-      state.target = '7RPZ';
-      state.poses = 10;
-      state.admetFilter = true;
-      state.batchSize = 32;
-      state.outputFormat = 'pdf';
-      state.mock = false;
-    } else if (presetKey === 'full') {
-      state.endpoint = 'localhost:8000';
-      state.target = 'ALL_TARGETS';
-      state.poses = 5;
-      state.admetFilter = true;
-      state.batchSize = 64;
-      state.outputFormat = 'csv';
-      state.mock = true;
-    }
-
-    // Sync input controls with new state
-    if (selectEndpoint) selectEndpoint.value = state.endpoint;
-    if (selectTarget) selectTarget.value = state.target;
-    if (rangePoses) rangePoses.value = state.poses;
-    if (displayPoses) displayPoses.textContent = `${state.poses} Poses`;
-    if (toggleAdmet) toggleAdmet.checked = state.admetFilter;
-    if (selectBatch) selectBatch.value = state.batchSize;
-    if (selectFormat) selectFormat.value = state.outputFormat;
-    if (toggleMock) toggleMock.checked = state.mock;
-
-    updateTerminalView();
-  }
-
-  function init() {
-    selectEndpoint = document.getElementById('cli-endpoint');
-    selectTarget = document.getElementById('cli-target');
-    rangePoses = document.getElementById('cli-poses');
-    displayPoses = document.getElementById('cli-poses-display');
-    toggleAdmet = document.getElementById('cli-admet');
-    selectBatch = document.getElementById('cli-batch');
-    selectFormat = document.getElementById('cli-format');
-    toggleMock = document.getElementById('cli-mock');
-    terminalCodeEl = document.getElementById('cli-terminal-code');
-    btnCopy = document.getElementById('btn-copy-cli-command');
-    presetBtns = Array.from(document.querySelectorAll('.cli-preset-btn'));
-
-    if (selectBatch) selectBatch.value = String(state.batchSize);
-
-    function clearActivePreset() {
-      presetBtns.forEach(b => {
-        b.classList.remove('active');
-        b.setAttribute('aria-pressed', 'false');
-      });
-    }
-
-    // Input listeners
-    if (selectEndpoint) {
-      selectEndpoint.addEventListener('change', (e) => {
-        state.endpoint = e.target.value;
-        clearActivePreset();
-        updateTerminalView();
-      });
-    }
-    if (selectTarget) {
-      selectTarget.addEventListener('change', (e) => {
-        state.target = e.target.value;
-        clearActivePreset();
-        updateTerminalView();
-      });
-    }
-    if (rangePoses) {
-      rangePoses.addEventListener('input', (e) => {
-        state.poses = parseInt(e.target.value, 10);
-        if (displayPoses) displayPoses.textContent = `${state.poses} Poses`;
-        clearActivePreset();
-        updateTerminalView();
-      });
-    }
-    if (toggleAdmet) {
-      toggleAdmet.addEventListener('change', (e) => {
-        state.admetFilter = e.target.checked;
-        clearActivePreset();
-        updateTerminalView();
-      });
-    }
-    if (selectBatch) {
-      selectBatch.addEventListener('change', (e) => {
-        state.batchSize = parseInt(e.target.value, 10);
-        clearActivePreset();
-        updateTerminalView();
-      });
-    }
-    if (selectFormat) {
-      selectFormat.addEventListener('change', (e) => {
-        state.outputFormat = e.target.value;
-        clearActivePreset();
-        updateTerminalView();
-      });
-    }
-    if (toggleMock) {
-      toggleMock.addEventListener('change', (e) => {
-        state.mock = e.target.checked;
-        clearActivePreset();
-        updateTerminalView();
-      });
-    }
-
-    // Presets listeners
-    presetBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        presetBtns.forEach(b => {
-          b.classList.remove('active');
-          b.setAttribute('aria-pressed', 'false');
-        });
-        btn.classList.add('active');
-        btn.setAttribute('aria-pressed', 'true');
-        const p = btn.getAttribute('data-preset');
-        applyPreset(p);
-      });
-    });
-
-    // Copy Button
-    if (btnCopy) {
-      let copyOriginalNodes = null;
-      let copyTimerId = null;
-      btnCopy.addEventListener('click', async () => {
-        const raw = generateRawCommand();
-        const ok = await copyToClipboard(raw);
-        if (ok) {
-          if (!copyOriginalNodes) {
-            copyOriginalNodes = Array.from(btnCopy.childNodes);
-          }
-          if (copyTimerId) {
-            clearTimeout(copyTimerId);
-          }
-          btnCopy.innerHTML = `
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-            <span>Command Copied!</span>
-          `;
-          copyTimerId = setTimeout(() => {
-            if (copyOriginalNodes) {
-              btnCopy.replaceChildren(...copyOriginalNodes);
-              copyOriginalNodes = null;
-            }
-            copyTimerId = null;
-          }, 2000);
+  presetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.preset;
+      if (!key || !PRESETS[key]) return;
+      activeKey = key;
+      presetBtns.forEach((b) => {
+        const isActive = b === btn;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        if (b.getAttribute('role') === 'tab') {
+          b.setAttribute('aria-selected', isActive ? 'true' : 'false');
         }
       });
-    }
+      render(terminalEl);
+    });
+  });
 
-    updateTerminalView();
+  if (btnCopy) {
+    btnCopy.addEventListener('click', async () => {
+      const ok = await copyToClipboard(formatRaw(PRESETS[activeKey] || PRESETS.mock));
+      if (!ok) return;
+      const orig = btnCopy.innerHTML;
+      btnCopy.textContent = 'Copied!';
+      setTimeout(() => { btnCopy.innerHTML = orig; }, 1800);
+    });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  render(terminalEl);
+}
 
-  window.BioNeMoCLI = {
-    getState: () => ({ ...state }),
-    applyPreset
-  };
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}

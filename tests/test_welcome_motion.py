@@ -40,14 +40,13 @@ def test_welcome_motion_lcp_idle_and_reduced_motion(
             running_infinite == []
         ), f"Expected zero idle infinite animations at y=0, found {running_infinite}"
 
-        # Synchronous CLI poses slider update check
-        before_txt = page.locator("#cli-poses-display").inner_text()
-        page.locator("#cli-poses").fill("12")
-        page.locator("#cli-poses").dispatch_event("input")
-        after_txt = page.locator("#cli-poses-display").inner_text()
+        # Synchronous Quick Start tab switch check
+        before_txt = page.locator("#cli-terminal-code").inner_text()
+        page.locator('.cli-preset-btn[data-preset="kras"]').click()
+        after_txt = page.locator("#cli-terminal-code").inner_text()
         assert (
-            after_txt != before_txt
-        ), "Slider input did not update #cli-poses-display synchronously"
+            after_txt != before_txt and "--poses 10" in after_txt
+        ), "Quick Start tab click did not update #cli-terminal-code synchronously"
 
         # Reduced motion check
         page.emulate_media(reduced_motion="reduce")

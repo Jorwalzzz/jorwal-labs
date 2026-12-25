@@ -1702,7 +1702,11 @@ export function evaluateClientRedock(smiles, targetName) {
 }
 
 export async function triggerRedockFromWorkbench() {
-  await probeBackendHealth();
+  const backendUp = await probeBackendHealth();
+  if (!backendUp) {
+    showToast('Re-docking requires local FastAPI + NIM backend (python serve_cockpit.py). Showing live SMILES syntax & descriptor check above.');
+    return;
+  }
   const smilesInput = document.getElementById('workbenchSmilesInput');
   const smiles = smilesInput ? smilesInput.value : '';
   let target = document.getElementById('targetSelect')?.value || '7RPZ';

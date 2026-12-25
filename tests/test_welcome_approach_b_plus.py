@@ -141,8 +141,9 @@ def test_welcome_approach_b_plus_parity_contrast_flip_tooltips_and_idle_gpu(
         page.keyboard.press("Escape")
         assert page.locator(".dumbbell-tooltip.is-visible").count() == 0
 
-        page.locator("#cli-batch").select_option("64")
-        assert page.locator("#cli-terminal-code .cmd-diff-highlight").count() >= 1
+        page.locator('.cli-preset-btn[data-preset="full"]').click()
+        assert "ALL_TARGETS" in page.locator("#cli-terminal-code").inner_text()
+        assert "--batch-size 64" in page.locator("#cli-terminal-code").inner_text()
 
         # 6. Desktop (1440x900) & Mobile (390x844) Zero Overflow
         assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0

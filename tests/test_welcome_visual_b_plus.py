@@ -69,17 +69,13 @@ def test_welcome_visual_b_plus_redesign_gates(
         )
         assert running_infinite == [], f"Found idle infinite animations: {running_infinite}"
 
-        # Compact OT-2 collapsed right pane (no empty tall black box)
-        ot2_collapsed_h = page.eval_on_selector(
-            ".ot2-code-pane", "el => el.getBoundingClientRect().height"
-        )
-        assert (
-            ot2_collapsed_h < 280
-        ), f"Expected compact collapsed OT-2 pane (<280px), got {ot2_collapsed_h}px"
-        page.locator(".ot2-code-pane details > summary").click()
-        assert page.locator(".ot2-code-pane details[open]").count() == 1
+        # Compact Quick Start tabs & Artifacts & Specs strip (OT-2 + roadmap removed from home)
+        assert page.locator(".cli-preset-btn").count() == 3
+        assert page.locator("#artifacts .deliverable-card").count() == 3
+        assert page.locator("#ot2").count() == 0
+        assert page.locator("#roadmap").count() == 0
 
-        # Dual-theme WCAG AA (>=4.5:1) across Hero CTAs, CLI, OT-2, and Pose Lab stage
+        # Dual-theme WCAG AA (>=4.5:1) across Hero CTAs and Quick Start terminal
         for theme in ("dark", "light"):
             page.evaluate(
                 """t => {
@@ -93,7 +89,6 @@ def test_welcome_visual_b_plus_redesign_gates(
             for fg_sel, bg_sel in (
                 (".btn-hero-primary", ".btn-hero-primary"),
                 (".cli-command-code", ".cli-terminal-pane"),
-                (".ot2-code-pre", ".ot2-code-pane"),
             ):
                 fg = page.eval_on_selector(fg_sel, "el => getComputedStyle(el).color")
                 bg = page.eval_on_selector(bg_sel, "el => getComputedStyle(el).backgroundColor")
