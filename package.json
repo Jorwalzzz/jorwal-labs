@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build:css": "tailwindcss -i ./input.css -o ./app.min.css --minify",
-    "deploy": "node -e \"const fs=require('fs'),{execFileSync,spawnSync}=require('child_process');const py=['.venv/Scripts/python.exe','.venv/bin/python'].find((p)=>fs.existsSync(p))||(process.platform==='win32'?'python':(spawnSync('python3',['--version'],{stdio:'ignore'}).status===0?'python3':'python'));execFileSync(py,['scripts/stage_public_site.py'],{stdio:'inherit'});execFileSync(process.platform==='win32'?'npx.cmd':'npx',['cf','deploy'],{stdio:'inherit'});\""
+    "deploy": "node -e \"const fs=require('fs'),path=require('path'),{execFileSync,spawnSync}=require('child_process');const py=['.venv/Scripts/python.exe','.venv/bin/python'].find((p)=>fs.existsSync(p))||(process.platform==='win32'?'python':(spawnSync('python3',['--version'],{stdio:'ignore'}).status===0?'python3':'python'));execFileSync(py,['scripts/stage_public_site.py'],{stdio:'inherit'});const wranglerBin=path.join('node_modules','wrangler','bin','wrangler.js');execFileSync(process.execPath,[wranglerBin,'deploy','--config','wrangler.jsonc'],{stdio:'inherit'});\""
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",

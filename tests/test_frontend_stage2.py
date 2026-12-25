@@ -295,13 +295,7 @@ def test_playwright_live_health_probe_and_sse_streaming(
         page.goto(f"http://127.0.0.1:{port}/cockpit.html", wait_until="networkidle")
         page.wait_for_function("() => window.state && window.state.isBackendAvailable === true", timeout=5000)
 
-        # Authenticate using 1-Click Evaluator Sign In inside modal
-        page.click("#authBtn")
-        page.wait_for_selector("#authModal", state="visible")
-        page.click('[data-action="demo-login"]')
-        page.wait_for_selector("#authModal", state="hidden", timeout=5000)
-
-        # Execute streamed discovery campaign via POST /api/stream
+        # Execute streamed discovery campaign directly via POST /api/stream (no login modal)
         page.select_option("#targetSelect", "7RPZ")
         page.fill("#candidateSlider", "5")
         page.dispatch_event("#candidateSlider", "input")
@@ -311,7 +305,6 @@ def test_playwright_live_health_probe_and_sse_streaming(
 
         assert stream_statuses == [200], f"Expected HTTP 200 from POST /api/stream, got {stream_statuses}"
         assert page.locator("#leadsContainer .lead-card").count() > 0
-        assert "4/5" in page.locator("#authHudContainer").inner_text()
         assert len(page_errors) == 0, f"Live backend page errors: {page_errors}"
     finally:
         context.close()

@@ -65,9 +65,6 @@
       <div id="staticDemoContainer" class="hidden items-center">
         <button type="button" aria-label="Static Demo Mode Information" id="staticDemoPill" data-action="open-static-demo-modal" class="px-2.5 py-1 rounded-full text-[11px] font-medium text-[var(--color-amber-warn)] border border-[var(--color-amber-warn-border)] bg-[var(--color-amber-warn-tint)] cursor-pointer whitespace-nowrap">Static demo</button>
       </div>
-      <div id="authHudContainer" class="flex items-center">
-        <button type="button" aria-label="Sign In or Register" id="authBtn" data-action="open-auth-modal" class="btn-secondary px-2.5 py-1 text-xs whitespace-nowrap">Sign in</button>
-      </div>
 
       <button type="button" id="themeToggleBtn" aria-label="Toggle Light or Dark Theme" title="Toggle Light or Dark Theme" class="btn-theme-toggle">
         <span id="themeToggleIcon" class="flex items-center justify-center w-4 h-4">
@@ -229,16 +226,6 @@
                   <button aria-label="Set optimization rounds to 3" aria-pressed="false" type="button" data-action="set-rounds" data-arg="3" id="btn-round-3" class="seg-btn flex-1">3</button>
                 </div>
               </div>
-            </div>
-
-            <!-- Auth Required Banner (Localhost Backend Only when Signed Out) -->
-            <div id="authRequiredBanner" class="hidden py-2.5 px-3 rounded-lg bg-[var(--color-amber-warn-tint)] border border-[var(--color-amber-warn-border)] text-xs text-ink-primary space-y-1.5">
-              <div class="flex items-center justify-between">
-                <span class="font-medium text-[var(--color-amber-warn)]">Sign in required for live runs</span>
-                <span class="font-mono text-[11px] text-[var(--color-amber-warn)]">5 runs/day</span>
-              </div>
-              <p class="text-[11.5px] text-ink-secondary">Quotas reset daily at 3:00 PM IST (09:30 UTC).</p>
-              <button type="button" data-action="open-auth-modal" data-arg="Please sign in or register to launch discovery runs." class="btn-secondary px-3 py-1 text-xs">Sign in or register</button>
             </div>
 
             <!-- Single Primary Emerald CTA for Tab 1 -->
@@ -759,70 +746,6 @@ docker run --rm -p 127.0.0.1:8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-coc
   </div>
 </dialog>
 
-<!-- Authentication Modal -->
-<dialog id="authModal" class="modal-dialog" aria-labelledby="authModalTitle" data-backdrop-close="close-auth-modal">
-  <div class="modal-card max-w-md p-0 overflow-hidden">
-    <div class="p-4 border-b border-surface-border flex items-center justify-between modal-header-band">
-      <div>
-        <h3 id="authModalTitle" class="text-sm font-semibold text-ink-primary">Researcher sign in</h3>
-        <p class="text-xs text-ink-muted">Free trial quota: 5 runs/day (resets 3:00 PM IST / 09:30 UTC)</p>
-      </div>
-      <button type="button" aria-label="Close dialog" data-action="close-auth-modal" class="text-ink-muted hover:text-ink-primary text-lg p-1 leading-none">&times;</button>
-    </div>
-    <div class="p-5 space-y-4">
-      <div class="seg-group w-full" role="tablist" aria-label="Authentication mode">
-        <button type="button" role="tab" aria-selected="true" aria-controls="authLoginForm" id="authTabLogin" data-action="switch-auth-tab" data-arg="login" class="seg-btn flex-1">Sign in</button>
-        <button type="button" role="tab" aria-selected="false" aria-controls="authRegisterForm" id="authTabRegister" data-action="switch-auth-tab" data-arg="register" class="seg-btn flex-1">Register</button>
-      </div>
-      <button type="button" data-action="demo-login" class="w-full py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium flex items-center justify-center gap-2">
-        <span>1-click evaluator sign in</span>
-        <span class="text-[11px] font-mono text-white bg-emerald-900/60 px-1.5 py-0.5 rounded">evaluator@bionemo.org</span>
-      </button>
-      <form id="authLoginForm" role="tabpanel" aria-labelledby="authTabLogin" data-submit-action="auth-login" class="space-y-3">
-        <label for="authLoginHp" class="hidden" aria-hidden="true">Website</label>
-        <input type="text" name="website" id="authLoginHp" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" value="" />
-        <div id="authStaticNotice" class="hidden p-2.5 rounded-lg bg-[var(--color-amber-warn-tint)] border border-[var(--color-amber-warn-border)] text-[11.5px] text-[var(--color-amber-warn)]">
-          Static preview mode: run <code class="font-mono">python serve_cockpit.py</code> locally for SQLite + scrypt auth.
-        </div>
-        <div>
-          <label for="authLoginEmail" class="studio-label block mb-1">Email address</label>
-          <input type="email" id="authLoginEmail" required autocomplete="email" placeholder="dr.smith@institution.edu" data-input-action="email-validation" data-feedback-id="authLoginEmailFeedback" class="w-full px-3 py-2 cockpit-input text-xs" />
-          <div id="authLoginEmailFeedback" class="mt-1 text-[11px] font-mono hidden"></div>
-        </div>
-        <div>
-          <label for="authLoginPassword" class="studio-label block mb-1">Password</label>
-          <input type="password" id="authLoginPassword" required autocomplete="current-password" placeholder="••••••••" class="w-full px-3 py-2 cockpit-input text-xs" />
-        </div>
-        <div id="authLoginError" role="alert" tabindex="-1" class="text-xs text-[var(--color-crimson-fail)] hidden"></div>
-        <button type="submit" id="authLoginSubmitBtn" class="w-full py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium">Sign in</button>
-      </form>
-      <form id="authRegisterForm" role="tabpanel" aria-labelledby="authTabRegister" data-submit-action="auth-register" class="space-y-3 hidden">
-        <label for="authRegHp" class="hidden" aria-hidden="true">Website</label>
-        <input type="text" name="website" id="authRegHp" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden" value="" />
-        <div>
-          <label for="authRegName" class="studio-label block mb-1">Full name</label>
-          <input type="text" id="authRegName" required autocomplete="name" placeholder="Dr. Jane Doe" class="w-full px-3 py-2 cockpit-input text-xs" />
-        </div>
-        <div>
-          <label for="authRegOrg" class="studio-label block mb-1">Institution</label>
-          <input type="text" id="authRegOrg" required autocomplete="organization" placeholder="Independent / University Lab" class="w-full px-3 py-2 cockpit-input text-xs" />
-        </div>
-        <div>
-          <label for="authRegEmail" class="studio-label block mb-1">Email address</label>
-          <input type="email" id="authRegEmail" required autocomplete="email" placeholder="dr.doe@institution.edu" data-input-action="email-validation" data-feedback-id="authRegEmailFeedback" class="w-full px-3 py-2 cockpit-input text-xs" />
-          <div id="authRegEmailFeedback" class="mt-1 text-[11px] font-mono hidden"></div>
-        </div>
-        <div>
-          <label for="authRegPassword" class="studio-label block mb-1">Password (min 8 chars, letters + numbers)</label>
-          <input type="password" id="authRegPassword" required minlength="8" autocomplete="new-password" placeholder="••••••••" class="w-full px-3 py-2 cockpit-input text-xs" />
-        </div>
-        <div id="authRegError" role="alert" tabindex="-1" class="text-xs text-[var(--color-crimson-fail)] hidden"></div>
-        <button type="submit" id="authRegSubmitBtn" class="w-full py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium">Create account</button>
-      </form>
-    </div>
-  </div>
-</dialog>
-
 <!-- Quota Exhausted Modal -->
 <dialog id="quotaExhaustedModal" class="modal-dialog" aria-label="Daily Discovery Quota Reached" data-backdrop-close="close-quota-modal">
   <div class="modal-card max-w-md p-0 overflow-hidden">
@@ -853,7 +776,7 @@ docker run --rm -p 127.0.0.1:8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-coc
     <div class="p-4 border-b border-surface-border flex items-center justify-between modal-header-band">
       <div>
         <h3 class="text-sm font-semibold text-ink-primary">Scientific feedback</h3>
-        <p class="text-xs text-ink-muted">Researcher: <span id="feedbackUserIdentity" class="font-mono text-ink-secondary">Not signed in</span></p>
+        <p class="text-xs text-ink-muted">Researcher: <span id="feedbackUserIdentity" class="font-mono text-ink-secondary">Anonymous Researcher</span></p>
       </div>
       <button type="button" aria-label="Close dialog" data-action="close-feedback-modal" class="text-ink-muted hover:text-ink-primary text-lg p-1 leading-none">&times;</button>
     </div>
@@ -949,6 +872,6 @@ docker run --rm -p 127.0.0.1:8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-coc
 
 <script src="./js/theme.js?v=20261220a" defer></script>
 <script type="module" src="./js/data/target-presets.js?v=20261220a"></script>
-<script type="module" src="./js/cockpit/main.js?v=20261220a"></script>
+<script type="module" src="./js/cockpit/main.js?v=20261225e"></script>
 </body>
 </html>

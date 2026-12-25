@@ -41,47 +41,44 @@ def test_turnstile_skips_when_unconfigured_and_requires_token_when_set(monkeypat
     assert "required" in msg.lower()
 
 
-def test_register_honeypot_weak_password_and_rate_limit(monkeypatch) -> None:
+def test_feedback_honeypot_and_rate_limit(monkeypatch) -> None:
     rate_limiter.reset()
     monkeypatch.delenv("TURNSTILE_SECRET_KEY", raising=False)
     client = TestClient(app)
 
     # 1. Honeypot triggered -> 400
     resp_hp = client.post(
-        "/api/auth/register",
+        "/api/feedback",
         headers={"X-BioNeMo-CSRF": "1"},
         json={
-            "email": "bot@stanford.edu",
-            "password": "StrongPassword123!",
+            "rating": 5,
+            "comments": "Bot spam",
             "website": "http://bot-spam.example",
         },
     )
     assert resp_hp.status_code == 400
     assert resp_hp.json()["error"] == "BOT_HONEYPOT_TRIGGERED"
 
-    # 2. Weak password (missing digit / <8 chars) -> 400
-    resp_weak = client.post(
-        "/api/auth/register",
+    # 2. Empty comments -> 400
+    resp_empty = client.post(
+        "/api/feedback",
         headers={"X-BioNeMo-CSRF": "1"},
-        json={
-            "email": "weakpass@stanford.edu",
-            "password": "onlyletters",
-        },
+        json={"rating": 5, "comments": "   "},
     )
-    assert resp_weak.status_code == 400
-    assert "letter and one number" in resp_weak.json()["message"]
+    assert resp_empty.status_code == 400
+    assert resp_empty.json()["error"] == "EMPTY_COMMENTS"
 
     # 3. Rate limit triggers 429 after 10 attempts from same IP
     for i in range(8):
         client.post(
-            "/api/auth/register",
+            "/api/feedback",
             headers={"X-BioNeMo-CSRF": "1"},
-            json={"email": f"rl_{i}@stanford.edu", "password": "short"},
+            json={"rating": 5, "comments": f"Feedback {i}"},
         )
     resp_rl = client.post(
-        "/api/auth/register",
+        "/api/feedback",
         headers={"X-BioNeMo-CSRF": "1"},
-        json={"email": "rl_over@stanford.edu", "password": "StrongPassword123!"},
+        json={"rating": 5, "comments": "Over limit feedback"},
     )
     assert resp_rl.status_code == 429
     assert resp_rl.json()["error"] == "RATE_LIMITED"

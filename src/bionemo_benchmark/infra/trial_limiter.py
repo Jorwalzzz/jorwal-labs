@@ -54,8 +54,8 @@ LEDGER_PATH = os.environ.get(
 )
 SECRET_KEY_PATH = os.path.join(DATA_DIR, ".trial_secret")
 MIN_SECRET_BYTES = 32
-MAX_TRIAL_RUNS = _safe_env_int("MAX_TRIAL_RUNS", 2)
-MAX_SUBNET_RUNS = _safe_env_int("MAX_SUBNET_RUNS", 4)
+MAX_TRIAL_RUNS = _safe_env_int("MAX_TRIAL_RUNS", 5)
+MAX_SUBNET_RUNS = _safe_env_int("MAX_SUBNET_RUNS", 10)
 MAX_GLOBAL_DAILY_RUNS = _safe_env_int("MAX_GLOBAL_DAILY_RUNS", 25)
 
 MAX_TARGET_CHARS = _safe_env_int("MAX_TARGET_CHARS", 1500)

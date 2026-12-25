@@ -113,7 +113,7 @@ def test_cockpit_postrun_state_csv_pose_history_and_keyboard(
         # 4. Safe keyboard triage: Ctrl+1 and open <dialog> must NOT switch pose; plain '1' switches back to Pose 1
         page.keyboard.press("Control+1")
         assert page.evaluate("window.state.selectedPoseIndex") == 1
-        page.evaluate("document.getElementById('authModal')?.showModal()")
+        page.evaluate("document.getElementById('staticDemoModal')?.showModal()")
         page.keyboard.press("1")
         assert page.evaluate("window.state.selectedPoseIndex") == 1
         page.keyboard.press("Escape")

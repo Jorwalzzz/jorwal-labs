@@ -165,11 +165,6 @@ export function renderOwnerHUD(ownerId) {
     if (trialText) {
       trialText.textContent = 'Owner Workstation Mode · Unlimited Discovery Active';
     }
-    const banner = document.getElementById('authRequiredBanner');
-    if (banner) {
-      banner.style.display = 'none';
-      banner.classList.add('hidden');
-    }
   } else {
     container.className = 'flex items-center gap-2';
     container.style.display = 'flex';

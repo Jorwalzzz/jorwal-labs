@@ -4,175 +4,12 @@
  */
 
 import { state, probeBackendHealth, TARGETS } from './state.js';
-import { clientAuth, validateEmailDetailed, handleEmailInputValidation, runDiscovery } from './api.js';
+import { clientAuth } from './api.js';
 import { showToast, closeRawReceiptModal, switchStudioTab } from './ui-controls.js';
 import { buildExportContext, buildStaticOt2Script } from './exports.js';
-import { close3DModalDirect, triggerRedockFromWorkbench } from './viewer3d.js';
+import { close3DModalDirect } from './viewer3d.js';
 import { closeOwnerModal } from './owner-auth.js';
 import { openModalDialog, closeModalDialog } from '../shared/dom-utils.js';
-
-function handlePendingAuthAction() {
-  const action = clientAuth.pendingAction;
-  clientAuth.pendingAction = null;
-  if (action === 'feedback') {
-    openFeedbackModal();
-  } else if (action === 'discovery') {
-    runDiscovery();
-  } else if (action === 'redock') {
-    triggerRedockFromWorkbench();
-  }
-}
-
-export function openAuthModal(noticeMessage) {
-  const modal = document.getElementById('authModal');
-  if (!modal) return;
-  window._bionemoModalRenderedAt = Date.now();
-  const staticNotice = document.getElementById('authStaticNotice');
-  if (staticNotice) {
-    staticNotice.classList.toggle('hidden', Boolean(state.isBackendAvailable));
-  }
-  openModalDialog(modal);
-
-  if (noticeMessage) {
-    showToast(noticeMessage);
-  }
-  switchAuthTab('login');
-}
-
-export function closeAuthModal() {
-  closeModalDialog(document.getElementById('authModal'));
-}
-
-export function switchAuthTab(tab) {
-  const loginForm = document.getElementById('authLoginForm');
-  const regForm = document.getElementById('authRegisterForm');
-  const tabLogin = document.getElementById('authTabLogin');
-  const tabReg = document.getElementById('authTabRegister');
-  const errLogin = document.getElementById('authLoginError');
-  const errReg = document.getElementById('authRegError');
-
-  if (errLogin) { errLogin.textContent = ''; errLogin.classList.add('hidden'); }
-  if (errReg) { errReg.textContent = ''; errReg.classList.add('hidden'); }
-
-  if (tab === 'login') {
-    if (loginForm) { loginForm.style.display = 'block'; loginForm.classList.remove('hidden'); }
-    if (regForm) { regForm.style.display = 'none'; regForm.classList.add('hidden'); }
-    if (tabLogin) { tabLogin.className = 'flex-1 py-1.5 text-xs font-bold rounded-md bg-emerald-600 text-white transition-all'; }
-    if (tabReg) { tabReg.className = 'flex-1 py-1.5 text-xs font-semibold rounded-md text-gray-400 hover:text-white transition-all'; }
-  } else {
-    if (loginForm) { loginForm.style.display = 'none'; loginForm.classList.add('hidden'); }
-    if (regForm) { regForm.style.display = 'block'; regForm.classList.remove('hidden'); }
-    if (tabLogin) { tabLogin.className = 'flex-1 py-1.5 text-xs font-semibold rounded-md text-gray-400 hover:text-white transition-all'; }
-    if (tabReg) { tabReg.className = 'flex-1 py-1.5 text-xs font-bold rounded-md bg-emerald-600 text-white transition-all'; }
-  }
-}
-
-export async function handleAuthLogin(event) {
-  if (event) event.preventDefault();
-  const emailEl = document.getElementById('authLoginEmail');
-  const pwdEl = document.getElementById('authLoginPassword');
-  const errEl = document.getElementById('authLoginError');
-  const btn = document.getElementById('authLoginSubmitBtn');
-
-  const email = emailEl ? emailEl.value : '';
-  const password = pwdEl ? pwdEl.value : '';
-
-  const emailCheck = validateEmailDetailed(email);
-  if (!emailCheck.valid && emailCheck.type === 'invalid') {
-    if (errEl) {
-      errEl.textContent = emailCheck.message;
-      errEl.classList.remove('hidden');
-    }
-    if (emailEl) emailEl.focus();
-    return;
-  }
-
-  if (btn) { btn.disabled = true; btn.textContent = 'Verifying credentials...'; }
-  if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
-
-  const res = await clientAuth.login(email, password);
-  if (btn) { btn.disabled = false; btn.textContent = 'Sign In to Workspace'; }
-
-  if (res.success) {
-    closeAuthModal();
-    showToast(`Welcome back, ${res.user.full_name || res.user.email} (5 runs/day active).`);
-    handlePendingAuthAction();
-  } else {
-    if (errEl) {
-      errEl.textContent = res.message || 'Login failed. Please check credentials.';
-      errEl.classList.remove('hidden');
-      errEl.focus();
-    }
-  }
-}
-
-export async function handleDemoLogin() {
-  const errEl = document.getElementById('authLoginError');
-  if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
-
-  const res = await clientAuth.demoLogin();
-  if (res.success) {
-    closeAuthModal();
-    showToast('1-Click Reviewer Access granted: evaluator@bionemo.org');
-    handlePendingAuthAction();
-  } else {
-    if (errEl) {
-      errEl.textContent = res.message || 'Demo login failed. Please try again.';
-      errEl.classList.remove('hidden');
-      errEl.focus();
-    }
-    showToast(res.message || 'Demo login failed. Please try again.');
-  }
-}
-
-export async function handleAuthRegister(event) {
-  if (event) event.preventDefault();
-  const nameEl = document.getElementById('authRegName');
-  const orgEl = document.getElementById('authRegOrg');
-  const emailEl = document.getElementById('authRegEmail');
-  const pwdEl = document.getElementById('authRegPassword');
-  const errEl = document.getElementById('authRegError');
-  const btn = document.getElementById('authRegSubmitBtn');
-
-  const name = nameEl ? nameEl.value : '';
-  const org = orgEl ? orgEl.value : '';
-  const email = emailEl ? emailEl.value : '';
-  const password = pwdEl ? pwdEl.value : '';
-
-  const emailCheck = validateEmailDetailed(email);
-  if (!emailCheck.valid) {
-    if (errEl) {
-      errEl.textContent = emailCheck.message;
-      errEl.classList.remove('hidden');
-    }
-    if (emailEl) {
-      emailEl.focus();
-      handleEmailInputValidation(emailEl, 'authRegEmailFeedback');
-    }
-    return;
-  }
-
-  if (btn) { btn.disabled = true; btn.textContent = 'Creating account...'; }
-  if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
-
-  const res = await clientAuth.register(name, org, email, password);
-  if (btn) { btn.disabled = false; btn.textContent = 'Create Researcher Account'; }
-
-  if (res.success) {
-    closeAuthModal();
-    showToast(`Account created. Welcome ${res.user.full_name} (5 runs allocated today).`);
-    handlePendingAuthAction();
-  } else {
-    if (errEl) {
-      errEl.textContent = res.message || 'Registration failed.';
-      errEl.classList.remove('hidden');
-    }
-  }
-}
-
-export function handleLogout() {
-  clientAuth.logout();
-}
 
 export function openQuotaModal() {
   const modal = document.getElementById('quotaExhaustedModal');
@@ -189,23 +26,16 @@ export function closeQuotaModal() {
 
 export async function openFeedbackModal() {
   const backendUp = await probeBackendHealth();
-  if (backendUp && !clientAuth.isLoggedIn() && !window.isOwner) {
-    clientAuth.pendingAction = 'feedback';
-    openAuthModal('Please sign in or register to submit scientific feedback.');
-    return;
-  }
-
   const modal = document.getElementById('feedbackModal');
   if (!modal) return;
   window._bionemoModalRenderedAt = Date.now();
   openModalDialog(modal);
 
-  const user = clientAuth.getCurrentUser();
   const idEl = document.getElementById('feedbackUserIdentity');
   if (idEl) {
-    idEl.textContent = user
-      ? `${user.email} (${user.organization || 'Independent'})`
-      : (backendUp ? 'Local Owner Session' : 'Public Web Visitor (GitHub Issue Delivery)');
+    idEl.textContent = window.isOwner
+      ? 'Local Owner Session'
+      : (backendUp ? 'Anonymous Researcher (Local Workstation)' : 'Public Web Visitor (GitHub Issue Delivery)');
   }
 
   const targetSelect = document.getElementById('targetSelect');
@@ -387,7 +217,6 @@ export function closeStaticDemoModal() {
 
 export function closeAllModals() {
   closeOwnerModal();
-  closeAuthModal();
   closeQuotaModal();
   closeFeedbackModal();
   closeInstallModal();
