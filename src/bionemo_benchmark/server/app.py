@@ -13,6 +13,8 @@ import socket
 import threading
 import uuid
 import webbrowser
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -56,14 +58,33 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 if os.environ.get("DISABLE_TRIAL_LIMIT", "").lower() not in {"1", "true", "yes"}:
     os.environ.setdefault("DISABLE_TRIAL_LIMIT", "false")
 
-app: FastAPI = FastAPI(title="Agentic BioNeMo Cockpit API", version="2.3.0")
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Initialize writable runtime directories on startup rather than at import time."""
+    os.makedirs(RESULTS_DIR, exist_ok=True)
+    yield
+
+
+app: FastAPI = FastAPI(
+    title="BioNeMo Cockpit API",
+    version="2.3.0",
+    lifespan=_lifespan,
+)
 
 # Explicit CORS policy restricting origins to local workstations and verified production domains
-ALLOWED_CORS_ORIGINS = [
+_DEFAULT_CORS_ORIGINS = [
     "http://127.0.0.1:8000",
     "http://localhost:8000",
     "https://jorwalzzz.github.io",
+    "https://jorwal-labs.pages.dev",
+    "https://jorwal-labs.jorwalnetwork.workers.dev",
 ]
+_env_allowed_origins = os.environ.get("ALLOWED_ORIGINS", "").strip()
+ALLOWED_CORS_ORIGINS = (
+    [o.strip() for o in _env_allowed_origins.split(",") if o.strip()]
+    if _env_allowed_origins
+    else _DEFAULT_CORS_ORIGINS
+)
 ALLOWED_CORS_ORIGIN_REGEX = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?$")
 
 _DEFAULT_ALLOWED_HOSTS = [
@@ -71,6 +92,8 @@ _DEFAULT_ALLOWED_HOSTS = [
     "localhost",
     "*.localhost",
     "jorwalzzz.github.io",
+    "jorwal-labs.pages.dev",
+    "jorwal-labs.jorwalnetwork.workers.dev",
     "testserver",
 ]
 _env_allowed_hosts = os.environ.get("ALLOWED_HOSTS", "").strip()
@@ -413,8 +436,6 @@ def get_public_result_artifact(filename: str) -> Any:
         return JSONResponse(status_code=404, content={"error": "NOT_FOUND"})
     return FileResponse(candidate)
 
-
-os.makedirs(RESULTS_DIR, exist_ok=True)
 
 if os.path.exists(ROOT_ASSETS_DIR):
     app.mount("/assets", StaticFiles(directory=ROOT_ASSETS_DIR), name="assets")

@@ -120,7 +120,10 @@ def gate_run(
     )
     if not allowed:
         code = 429 if info.get("error") == "GLOBAL_DAILY_LIMIT_REACHED" else 403
-        return with_cookie(JSONResponse(status_code=code, content=info), token), None
+        return (
+            with_cookie(JSONResponse(status_code=code, content=info), token, request=request),
+            None,
+        )
     return None, (target, token, info)
 
 
@@ -260,7 +263,11 @@ async def api_submit_feedback(request: Request) -> Response:
             )
 
         user = get_authenticated_user(request)
-        user_id = user["id"] if user else "anonymous"
+        if user:
+            user_id = user["id"]
+        else:
+            session_id, _, _, _, _ = get_client_identifiers(request)
+            user_id = f"session:{session_id}"
         success, fb_entry, err_msg = auth_manager.submit_feedback(
             user_id=user_id,
             category=category,
@@ -275,12 +282,18 @@ async def api_submit_feedback(request: Request) -> Response:
                 content={"error": "FEEDBACK_FAILED", "message": err_msg},
             )
         webhook_sent = dispatch_feedback_webhook(fb_entry)
+        safe_feedback = {
+            "id": fb_entry.get("id"),
+            "category": fb_entry.get("category"),
+            "rating": fb_entry.get("rating"),
+            "created_at": fb_entry.get("created_at"),
+        }
         return JSONResponse(
             {
                 "success": True,
                 "message": "Thank you! Your feedback has been recorded.",
                 "feedback_id": fb_entry["id"],
-                "feedback": fb_entry,
+                "feedback": safe_feedback,
                 "webhook_dispatched": webhook_sent,
             }
         )
@@ -290,8 +303,19 @@ async def api_submit_feedback(request: Request) -> Response:
 
 @router.get("/api/feedback")
 def api_get_feedback(request: Request) -> Response:
-    """Retrieves feedback history for the current anonymous or owner session."""
+    """Retrieves feedback history strictly scoped to the caller's own session or owner."""
+    from bionemo_benchmark.server.routes_owner import get_trial_policy
+
+    owner_policy = get_trial_policy(request)
+    if owner_policy.is_owner:
+        items = auth_manager.get_feedback_for_user(owner_policy.owner_id)
+        return JSONResponse({"feedback": items})
+
     user = get_authenticated_user(request)
-    user_id = user["id"] if user else "anonymous"
-    items = auth_manager.get_feedback_for_user(user_id)
-    return JSONResponse({"feedback": items})
+    if user:
+        items = auth_manager.get_feedback_for_user(user["id"])
+        return JSONResponse({"feedback": items})
+
+    session_id, signed_token, _, _, _ = get_client_identifiers(request)
+    items = auth_manager.get_feedback_for_user(f"session:{session_id}")
+    return with_cookie(JSONResponse({"feedback": items}), signed_token, request=request)

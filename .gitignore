@@ -64,6 +64,10 @@ docs/guides/*.html
 
 # AI scaffolding and local dev files — not for public repo
 scratch/
+.agents/
+.antigravity/
+.antigravityignore
+GEMINI.md
 
 # Local Playwright & visual audit artifacts (keep results/ and assets/ tracked)
 /audit/

@@ -70,6 +70,6 @@ pipeline:
         - "Wet-Lab SOP Card (Markdown)"
 
 hardware_requirements:
-  recommended: "NVIDIA DGX Cloud / 1x NVIDIA H100 80GB SXM5"
-  minimum: "NVIDIA RTX 4090 (24GB) or Cloud Serverless API"
+  recommended: "2x NVIDIA H100 80GB SXM5 for concurrent hosting of all 4 NIMs (88 GB combined VRAM), or 1x H100 80GB SXM5 with sequential/on-demand scheduling"
+  minimum: "NVIDIA RTX 4090 (24GB) for single-service ESM-2/MolMIM runs (DiffDock requires 32GB), or Cloud Serverless API"
   zero_credit_fallback: "--mock (CPU Heuristic Simulator)"

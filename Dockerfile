@@ -19,11 +19,14 @@ COPY --from=ghcr.io/astral-sh/uv:0.12.13@sha256:b485bd65cc2cf1c9a93b3554012c9c37
 RUN uv venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-# Install package dependencies first for layer caching
-COPY pyproject.toml README.md ./
+# Install locked package dependencies from uv.lock first for reproducible caching
+COPY pyproject.toml uv.lock README.md ./
 COPY src/ ./src/
 
-RUN uv pip install --no-cache .
+RUN uv export --frozen --no-dev --no-emit-project -o /tmp/requirements.txt && \
+    uv pip install --no-cache -r /tmp/requirements.txt && \
+    uv pip install --no-cache --no-deps . && \
+    rm -f /tmp/requirements.txt
 
 # -----------------------------------------------------------------------------
 # Stage 2: Minimal runtime image
