@@ -130,16 +130,25 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
 
     if (selectBatch) selectBatch.value = String(state.batchSize);
 
+    function clearActivePreset() {
+      presetBtns.forEach(b => {
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', 'false');
+      });
+    }
+
     // Input listeners
     if (selectEndpoint) {
       selectEndpoint.addEventListener('change', (e) => {
         state.endpoint = e.target.value;
+        clearActivePreset();
         updateTerminalView();
       });
     }
     if (selectTarget) {
       selectTarget.addEventListener('change', (e) => {
         state.target = e.target.value;
+        clearActivePreset();
         updateTerminalView();
       });
     }
@@ -147,30 +156,35 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
       rangePoses.addEventListener('input', (e) => {
         state.poses = parseInt(e.target.value, 10);
         if (displayPoses) displayPoses.textContent = `${state.poses} Poses`;
+        clearActivePreset();
         updateTerminalView();
       });
     }
     if (toggleAdmet) {
       toggleAdmet.addEventListener('change', (e) => {
         state.admetFilter = e.target.checked;
+        clearActivePreset();
         updateTerminalView();
       });
     }
     if (selectBatch) {
       selectBatch.addEventListener('change', (e) => {
         state.batchSize = parseInt(e.target.value, 10);
+        clearActivePreset();
         updateTerminalView();
       });
     }
     if (selectFormat) {
       selectFormat.addEventListener('change', (e) => {
         state.outputFormat = e.target.value;
+        clearActivePreset();
         updateTerminalView();
       });
     }
     if (toggleMock) {
       toggleMock.addEventListener('change', (e) => {
         state.mock = e.target.checked;
+        clearActivePreset();
         updateTerminalView();
       });
     }

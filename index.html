@@ -39,7 +39,7 @@
 
   <!-- Design System Stylesheets -->
   <link rel="stylesheet" href="./css/tokens.css?v=20261225c"/>
-  <link rel="stylesheet" href="./css/base.css?v=20261225e"/>
+  <link rel="stylesheet" href="./css/base.css?v=20261225h"/>
   <link rel="stylesheet" href="./css/sections.css?v=20261225e"/>
   <link rel="stylesheet" href="./css/pose-lab.css?v=20261220v5"/>
   <link rel="stylesheet" href="./css/pipeline-cli.css?v=20261225c"/>
@@ -50,11 +50,11 @@
   <script src="./js/motion.js?v=20261221m" defer></script>
   <!-- Telemetry Hydrator and Dumbbell Chart -->
   <script src="./js/data-hydrator.js?v=20261219a" defer></script>
-  <script type="module" src="./js/charts.js?v=20261225c"></script>
+  <script type="module" src="./js/charts.js?v=20261225h"></script>
   <script type="module" src="./js/hero-switcher.js?v=20261225e"></script>
   <!-- Pipeline Flow Diagram & Two-Pane CLI Builder -->
   <script type="module" src="./js/pipeline.js?v=20261225e"></script>
-  <script type="module" src="./js/cli-builder.js?v=20261225e"></script>
+  <script type="module" src="./js/cli-builder.js?v=20261225h"></script>
 </head>
 
 <body>
@@ -155,6 +155,7 @@
                 <svg class="hero-terminal-copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
               </button>
             </div>
+            <p class="hero-repro-cue">Python &ge; 3.12 &middot; Zero-credit dry run (<code>--mock</code>) &middot; AGPL-3.0-only</p>
           </div>
 
           <!-- Zero-WebGL Volumetric Molecular Specimen Plate -->
@@ -267,30 +268,88 @@
 
       <!-- Log-scale Dumbbell Chart Card -->
       <div class="dumbbell-card">
-        <div class="dumbbell-chart-header">
-          <div>
-            <h3 class="font-display text-ink-primary" style="font-size:1.125rem;font-weight:700;margin-bottom:0.25rem;">
-              Execution Latency on Logarithmic Scale (0.05s to 200s)
-            </h3>
-            <span class="text-mono-meta">
-              Logarithmic axis spanning 0.05s to 200s across five model families
-            </span>
+        <div class="bm-profile-bar">
+          <div class="bm-profile-switch" role="group" aria-label="Benchmark dataset source">
+            <button type="button" class="calc-chip-btn bm-profile-btn active" data-bm-profile="reference" aria-pressed="true">H100 Reference Profile (<code>benchmark_summary.json</code>)</button>
+            <button type="button" class="calc-chip-btn bm-profile-btn" data-bm-profile="csv" aria-pressed="false">10-Complex Local/CI Run (<code>mock_simulation</code>)</button>
           </div>
-          <div class="chart-legend">
-            <div class="chart-legend-item">
-              <span class="track-indicator-swatch swatch-gpu"></span>
-              <span>NVIDIA H100 NIM (FP16/FP8)</span>
+          <span id="bm-profile-badge" class="badge-illustrative">Illustrative Reference</span>
+        </div>
+
+        <div id="bm-reference-view">
+          <div class="dumbbell-chart-header">
+            <div>
+              <h3 class="font-display text-ink-primary" style="font-size:1.125rem;font-weight:700;margin-bottom:0.25rem;">
+                Execution Latency on Logarithmic Scale (0.05s to 200s)
+              </h3>
+              <span class="text-mono-meta">
+                Logarithmic axis spanning 0.05s to 200s across five model families
+              </span>
             </div>
-            <div class="chart-legend-item">
-              <span class="track-indicator-swatch swatch-cpu"></span>
-              <span>AMD EPYC 7763 (16-Core CPU)</span>
+            <div class="chart-legend">
+              <div class="chart-legend-item">
+                <span class="track-indicator-swatch swatch-gpu"></span>
+                <span>NVIDIA H100 NIM (FP16/FP8)</span>
+              </div>
+              <div class="chart-legend-item">
+                <span class="track-indicator-swatch swatch-cpu"></span>
+                <span>AMD EPYC 7763 (16-Core CPU)</span>
+              </div>
             </div>
+          </div>
+
+          <!-- SVG Container dynamically rendered by ./js/charts.js -->
+          <div id="dumbbell-chart-container" class="svg-chart-container">
+            <!-- Rendered by charts.js -->
+          </div>
+
+          <!-- Compact Per-Model Parity Summary Table -->
+          <div class="matrix-table-wrap" style="margin-top:1.25rem;">
+            <table class="matrix-table" aria-label="Five-workload benchmark parity summary">
+              <thead>
+                <tr>
+                  <th>Model &amp; Target</th>
+                  <th>CPU (16c)</th>
+                  <th>H100 NIM</th>
+                  <th>Speedup</th>
+                  <th>Output Parity</th>
+                </tr>
+              </thead>
+              <tbody id="summary-parity-tbody">
+                <!-- Populated by ./js/charts.js -->
+              </tbody>
+            </table>
           </div>
         </div>
 
-        <!-- SVG Container dynamically rendered by ./js/charts.js -->
-        <div id="dumbbell-chart-container" class="svg-chart-container">
-          <!-- Rendered by charts.js -->
+        <div id="bm-csv-view" hidden>
+          <div class="dumbbell-chart-header">
+            <div>
+              <h3 class="font-display text-ink-primary" style="font-size:1.125rem;font-weight:700;margin-bottom:0.25rem;">
+                10-Complex Local/CI Suite (<code>nim_latency_source: mock_simulation</code>)
+              </h3>
+              <span id="bm-csv-subtitle" class="text-mono-meta">
+                Tracked snapshot from <code>results/benchmark_summary.csv</code> (all rows tagged <code>nim_is_mock=True</code>, <code>cpu_is_mock=True</code>). Run <code>python run_benchmark.py --api-key &lt;key&gt;</code> locally to record live NIM latency.
+              </span>
+            </div>
+          </div>
+          <div class="matrix-table-wrap" style="margin-top:0.75rem;">
+            <table class="matrix-table" aria-label="Ten-complex local or CI benchmark CSV rows">
+              <thead>
+                <tr>
+                  <th>Complex &amp; Target</th>
+                  <th>Length</th>
+                  <th>CPU Total</th>
+                  <th>NIM Total (Server / Wire)</th>
+                  <th>Speedup</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody id="csv-telemetry-tbody">
+                <!-- Populated by ./js/charts.js -->
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -333,6 +392,14 @@
           </li>
         </ul>
       </div>
+
+      <figure class="studio-preview-figure">
+        <img src="./assets/img/cockpit_preview.webp" alt="Discovery Cockpit preview showing KRAS G12D (7RPZ) offline screening results and Pareto affinity vs QED scatter plot" width="1120" height="700" class="studio-preview-img" loading="lazy" decoding="async"/>
+        <figcaption class="hero-specimen-caption">
+          <span>Discovery Cockpit static preview (KRAS G12D &middot; 7RPZ offline run)</span>
+          <span class="nowrap-unit">Zero-WebGL screenshot &middot; Live 3Dmol inside Cockpit</span>
+        </figcaption>
+      </figure>
     </section>
     </div>
 
@@ -458,7 +525,7 @@
               <option value="7RPZ" selected>KRAS G12D (PDB: 7RPZ, Switch-II Pocket)</option>
               <option value="4MNE">BRAF V600E (PDB: 4MNE, Kinase Domain)</option>
               <option value="7VH8">SARS-CoV-2 Mpro (PDB: 7VH8, Catalytic Dyad)</option>
-              <option value="ALL_TARGETS">All Benchmark Complexes (1UBQ, 1DHF, 2HYY, 1M17, 7BV2)</option>
+              <option value="ALL_TARGETS">All 5 Benchmark Complexes</option>
             </select>
           </div>
 
@@ -728,8 +795,8 @@ def run(protocol: protocol_api.ProtocolContext):
                 <td><code>Dockerfile</code>, <code>blueprint.yaml</code></td>
               </tr>
               <tr>
-                <td><strong>Native Desktop Workstation Client</strong></td>
-                <td>Standalone cross-platform desktop wrapper with local C++/Vulkan acceleration</td>
+                <td><strong>Boltz-2 &amp; MSA Search NIM Support</strong></td>
+                <td>Co-folding benchmark adapter and async batched concurrency (<code>httpx</code>) for multi-target sweeps</td>
                 <td><span class="badge-illustrative nowrap-unit">Planned (Q2 2027)</span></td>
                 <td><code>Not yet packaged</code></td>
               </tr>

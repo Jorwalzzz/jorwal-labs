@@ -1102,6 +1102,56 @@ table th {
   margin-bottom: 0;
 }
 
+.hero-repro-cue {
+  margin: 0.7rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-ink-muted);
+  letter-spacing: 0.01em;
+}
+
+.bm-profile-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.bm-profile-switch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.bm-profile-btn.active,
+.bm-profile-btn[aria-pressed="true"] {
+  background: var(--color-signal-green);
+  color: var(--color-on-signal);
+  border-color: var(--color-signal-green);
+  font-weight: 600;
+}
+
+.studio-preview-figure {
+  margin: 1.25rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.studio-preview-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px;
+  background: var(--color-surface);
+}
+
 .btn-hero-primary {
   background: var(--color-signal-green);
   color: var(--color-on-signal);
