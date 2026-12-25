@@ -230,9 +230,9 @@ table th {
 }
 
 .nav-brand-title span {
-  font-style: italic;
-  font-weight: 400;
-  color: var(--color-ink-muted);
+  font-style: inherit;
+  font-weight: inherit;
+  color: inherit;
 }
 
 .nav-links {
@@ -481,7 +481,7 @@ table th {
   margin: 0 auto;
   padding: clamp(2rem, 3.5vw, 3.25rem) clamp(1.25rem, 3.2vw, 3rem) clamp(1.75rem, 3vw, 2.5rem);
   border: 1px solid var(--border-hairline);
-  background: light-dark(#F3F0E9, #181A19);
+  background: light-dark(#F4F1E9, #181A19);
 }
 
 /* Corner specimen registration crosshairs (+) */
@@ -562,7 +562,7 @@ table th {
   aspect-ratio: 4 / 3;
   overflow: hidden;
   border: none;
-  background: light-dark(#F3F0E9, #181A19);
+  background: light-dark(#F4F1E9, #181A19);
 }
 
 .specimen-img {

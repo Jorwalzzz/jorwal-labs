@@ -317,7 +317,7 @@
 .cli-controls-pane {
   padding: 2rem;
   min-width: 0;
-  background: var(--color-surface-sunken);
+  background: var(--color-surface);
   border-right: 1px solid var(--border-hairline);
   display: flex;
   flex-direction: column;
@@ -614,9 +614,9 @@
   --color-signal-green-tint: light-dark(rgba(38, 75, 60, 0.10), rgba(120, 180, 155, 0.14));
   --color-signal-green-border: light-dark(rgba(38, 75, 60, 0.34), rgba(120, 180, 155, 0.36));
   --border-hairline: var(--band-ink-border);
-  --color-code-bg: light-dark(#FAF8F4, #0D0F0E);
+  --color-code-bg: light-dark(#FFFFFF, #0D0F0E);
   --color-code-ink: light-dark(#1F2421, #ECE8DF);
-  --color-canvas: light-dark(#ECE8DF, #181B19);
+  --color-canvas: light-dark(#FFFFFF, #181B19);
   border-top: 1px solid var(--band-ink-border);
   padding: 4.5rem var(--space-gutter) 3rem;
 }

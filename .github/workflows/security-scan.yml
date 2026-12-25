@@ -43,7 +43,11 @@ jobs:
 
       - name: Run Pip-Audit Dependency CVE Gate
         run: |
-          pip-audit .
+          # Temporary exception: CVE-2026-137940 (Pillow ImageMath DIV_I/MOD_I INT32_MIN / -1 DoS, CVSS 5.7)
+          # has no published fix on PyPI yet (13.0.0 is latest; patched in unreleased 13.1.0).
+          # This repo makes zero PIL/ImageMath calls and does not process untrusted mode-I TIFFs.
+          # Remove --ignore-vuln once pillow>=13.1.0 is published on PyPI.
+          pip-audit --ignore-vuln CVE-2026-137940 .
 
       - name: Set up Node.js & Run Npm Production Dependency Audit
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7

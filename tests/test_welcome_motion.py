@@ -40,14 +40,14 @@ def test_welcome_motion_lcp_idle_and_reduced_motion(
             running_infinite == []
         ), f"Expected zero idle infinite animations at y=0, found {running_infinite}"
 
-        # Synchronous calculator slider update check
-        before_txt = page.locator("#calc-count-display").inner_text()
-        page.locator("#calc-slider").fill("80")
-        page.locator("#calc-slider").dispatch_event("input")
-        after_txt = page.locator("#calc-count-display").inner_text()
+        # Synchronous CLI poses slider update check
+        before_txt = page.locator("#cli-poses-display").inner_text()
+        page.locator("#cli-poses").fill("12")
+        page.locator("#cli-poses").dispatch_event("input")
+        after_txt = page.locator("#cli-poses-display").inner_text()
         assert (
             after_txt != before_txt
-        ), "Slider input did not update #calc-count-display synchronously"
+        ), "Slider input did not update #cli-poses-display synchronously"
 
         # Reduced motion check
         page.emulate_media(reduced_motion="reduce")
