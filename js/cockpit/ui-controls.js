@@ -203,7 +203,7 @@ export function onWorkbenchInput(val, options = {}) {
       badge.innerHTML = '<span class="badge-valence-valid">✓ Valid SMILES Graph (Illustrative)</span>';
     }
     if (mwEl) mwEl.textContent = Number.isFinite(metrics.mw) ? metrics.mw.toFixed(1) : '—';
-    if (affEl) affEl.textContent = Number.isFinite(metrics.binding_affinity_kcal_mol) ? `${metrics.binding_affinity_kcal_mol.toFixed(2)} kcal/mol` : '—';
+    if (affEl) affEl.textContent = Number.isFinite(metrics.binding_affinity_kcal_mol) ? metrics.binding_affinity_kcal_mol.toFixed(2) : '—';
     if (qedEl) qedEl.textContent = Number.isFinite(metrics.qed) ? metrics.qed.toFixed(3) : '—';
     if (sasEl) sasEl.textContent = Number.isFinite(metrics.sascore) ? metrics.sascore.toFixed(2) : '—';
     renderLiveCompareStrip(metrics, state.currentSelectedLead);
@@ -348,7 +348,12 @@ export async function updateWorkbench2dPreview(smiles) {
 export function loadWorkbenchPreset(key) {
   const preset = PRESET_INHIBITORS[key];
   const smiles = typeof preset === 'string' ? preset : preset?.smiles;
+  const name = typeof preset === 'string' ? key.toUpperCase() : (preset?.name || key.toUpperCase());
   if (!smiles) return;
+  const activeLabel = document.getElementById('wbActiveLeadLabel');
+  if (activeLabel) activeLabel.textContent = name;
+  const deltaBox = document.getElementById('redockAffinityDisplay');
+  if (deltaBox) deltaBox.textContent = '';
   const input = document.getElementById('workbenchSmilesInput');
   if (input) {
     input.value = smiles;
@@ -1300,7 +1305,7 @@ export function selectLead(i) {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="studio-section-title">Chemical workbench</h2>
-            <p class="text-xs text-ink-muted mt-0.5">Active lead: <span class="font-mono text-ink-primary">${safeLeadId}</span></p>
+            <p class="text-xs text-ink-muted mt-0.5">Active lead: <span id="wbActiveLeadLabel" class="font-mono text-ink-primary">${safeLeadId}</span></p>
           </div>
           <div id="workbenchValenceBadge">
             <span class="badge-valence-valid">Valid chemical graph</span>

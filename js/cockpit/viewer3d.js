@@ -491,7 +491,7 @@ function renderContactOverlays(contacts, highlightIndex = -1, targetViewer = pri
 
 export function focusContactIn3D(contactIndex) {
   const lead = state.currentSelectedLead;
-  if (!lead || !primaryViewer) return;
+  if (!lead) return;
   const poses = Array.isArray(lead.poses) ? lead.poses : [];
   const activePose = poses[state.activePoseIndex || 0] || null;
   const contacts = (activePose && Array.isArray(activePose.interaction_contacts) && activePose.interaction_contacts.length > 0)
@@ -501,13 +501,19 @@ export function focusContactIn3D(contactIndex) {
   const targetContact = contacts[idx];
   if (!targetContact) return;
 
-  renderContactOverlays(contacts, idx);
   document.querySelectorAll('[data-action="focus-contact"]').forEach((btn, bIdx) => {
     const active = bIdx === idx;
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     btn.classList.toggle('ring-1', active);
     btn.classList.toggle('ring-[var(--color-signal-green)]', active);
   });
+  const distTxt = typeof targetContact.distance_a === 'number' ? `${targetContact.distance_a.toFixed(2)}Å` : '';
+  const angTxt = typeof targetContact.angle_deg === 'number' ? ` · ${targetContact.angle_deg.toFixed(1)}°` : '';
+  if (!primaryViewer) {
+    showToast(`Focused ${targetContact.type || 'contact'} with ${targetContact.residue || 'pocket'} (${distTxt}${angTxt}) — 3D zoom requires WebGL.`);
+    return;
+  }
+  renderContactOverlays(contacts, idx);
   const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const animMs = reducedMotion ? 0 : 400;
   const resMatch = String(targetContact.residue || '').match(/\d+/);
@@ -534,8 +540,6 @@ export function focusContactIn3D(contactIndex) {
       }
     }
   }
-  const distTxt = typeof targetContact.distance_a === 'number' ? `${targetContact.distance_a.toFixed(2)}Å` : '';
-  const angTxt = typeof targetContact.angle_deg === 'number' ? ` · ${targetContact.angle_deg.toFixed(1)}°` : '';
   showToast(`Focused ${targetContact.type || 'contact'} with ${targetContact.residue || 'pocket'} (${distTxt}${angTxt})`);
 }
 
