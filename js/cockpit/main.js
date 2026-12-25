@@ -254,20 +254,20 @@ function dispatchAction(action, el, event) {
     case 'tour-prev': return prevTourStep();
     case 'tour-action': return executeTourAction();
     case 'tour-next': return nextTourStep();
-    case 'open-benchmark-modal': return openBenchmarkModal();
+    case 'open-benchmark-modal': closeHeaderMenu(); return openBenchmarkModal();
     case 'run-live-benchmark': return runLiveBenchmark();
-    case 'open-feedback-modal': return openFeedbackModal();
+    case 'open-feedback-modal': closeHeaderMenu(); return openFeedbackModal();
     case 'close-feedback-modal': return closeFeedbackModal();
-    case 'open-static-demo-modal': return openStaticDemoModal();
+    case 'open-static-demo-modal': closeHeaderMenu(); return openStaticDemoModal();
     case 'close-static-demo-modal': return closeStaticDemoModal();
-    case 'open-install-modal': return openInstallModal();
+    case 'open-install-modal': closeHeaderMenu(); return openInstallModal();
     case 'close-install-modal': return closeInstallModal();
     case 'download-installer': return downloadInstaller(el.dataset.arg);
     case 'open-quota-and-install':
       closeQuotaModal();
       return openInstallModal();
     case 'close-quota-modal': return closeQuotaModal();
-    case 'open-owner-modal': return openOwnerModal();
+    case 'open-owner-modal': closeHeaderMenu(); return openOwnerModal();
     case 'close-owner-modal': return closeOwnerModal();
     case 'submit-owner-login': return submitOwnerLogin();
     case 'switch-target-tab': return switchTargetTab(el.dataset.arg);
@@ -276,7 +276,7 @@ function dispatchAction(action, el, event) {
     case 'fold-denovo': return foldDeNovoSequence();
     case 'set-rounds': return setRounds(parseInt(el.dataset.arg || '2', 10));
     case 'run-discovery': return runDiscovery();
-    case 'open-raw-receipt': return openRawReceiptModal();
+    case 'open-raw-receipt': closeHeaderMenu(); return openRawReceiptModal();
     case 'close-raw-receipt': return closeRawReceiptModal();
     case 'copy-raw-receipt': return copyRawReceiptJson();
     case 'export-run-json': return exportActiveRunJson();
