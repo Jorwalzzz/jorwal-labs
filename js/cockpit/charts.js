@@ -189,7 +189,10 @@ export async function runLiveBenchmark() {
 
   try {
     const backendUp = await probeBackendHealth();
-    if (!backendUp) throw new Error('Static/offline mode: loading verified benchmark_summary.json');
+    if (!backendUp) {
+      showToast('Host CPU calibration requires local FastAPI backend (python serve_cockpit.py). Showing illustrative reference profile.');
+      return;
+    }
     const res = await fetch('./api/benchmark/speedup', { credentials: 'same-origin' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
@@ -277,7 +280,7 @@ export async function runLiveBenchmark() {
     isRunningBenchmark = false;
     if (btn) {
       btn.disabled = false;
-      btn.textContent = 'Re-Run Host CPU Benchmark';
+      btn.textContent = 'Calibrate host CPU';
     }
   }
 }

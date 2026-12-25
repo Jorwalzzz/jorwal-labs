@@ -38,11 +38,15 @@ export async function openFeedbackModal() {
       : (backendUp ? 'Anonymous Researcher (Local Workstation)' : 'Public Web Visitor (GitHub Issue Delivery)');
   }
 
+  const activePdb = document.getElementById('targetPdb')?.textContent?.trim();
+  const activeName = document.getElementById('targetName')?.textContent?.trim();
   const targetSelect = document.getElementById('targetSelect');
-  const currentTarget = targetSelect ? targetSelect.value : 'KRAS G12D';
+  const currentTarget = activePdb
+    ? (activeName ? `${activeName} (PDB: ${activePdb})` : activePdb)
+    : (targetSelect ? targetSelect.value : '7RPZ');
   const targetEl = document.getElementById('feedbackTargetComplex');
   if (targetEl) {
-    targetEl.value = `${currentTarget} (Active Exploration Complex)`;
+    targetEl.value = currentTarget;
   }
 
   renderFeedbackHistory();
