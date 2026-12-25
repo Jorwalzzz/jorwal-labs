@@ -29,13 +29,13 @@
 
   /* Archival Cotton Paper (Light) & Warm Slate Inkroom (Dark) */
   --color-canvas: light-dark(#F5F2EB, #141615);
-  --color-surface: light-dark(#FAF8F4, #1C1F1D);
-  --color-surface-elevated: light-dark(#EDE8DF, #252926);
-  --color-surface-sunken: light-dark(#E5DFD3, #101211);
-  --color-surface-glass: light-dark(rgba(250, 248, 244, 0.95), rgba(20, 22, 21, 0.94));
-  --color-hud-glass: light-dark(rgba(250, 248, 244, 0.98), rgba(28, 31, 29, 0.97));
+  --color-surface: light-dark(#FFFFFF, #1C1F1D);
+  --color-surface-elevated: light-dark(#EFECE5, #252926);
+  --color-surface-sunken: light-dark(#E8E3D9, #101211);
+  --color-surface-glass: light-dark(rgba(255, 255, 255, 0.96), rgba(20, 22, 21, 0.94));
+  --color-hud-glass: light-dark(rgba(255, 255, 255, 0.98), rgba(28, 31, 29, 0.97));
   --color-input: light-dark(#FFFFFF, #101211);
-  --color-code-bg: light-dark(#EFEBE2, #101211);
+  --color-code-bg: light-dark(#F4F1EA, #101211);
   --color-code-ink: light-dark(#1F2421, #ECE8DF);
   --color-code-muted: light-dark(#4F5751, #A39D90);
   --color-code-bin: light-dark(#1E4E8C, #82AEE0);
@@ -83,25 +83,25 @@
   --color-valence-valid-tint: light-dark(rgba(59, 94, 26, 0.10), rgba(163, 202, 110, 0.12));
   --color-valence-valid-border: light-dark(rgba(59, 94, 26, 0.32), rgba(163, 202, 110, 0.36));
 
-  /* Inverted Tonal Band Tokens (alternating polarity across scroll) */
-  --band-ink-bg: light-dark(#141615, #0D0F0E);
-  --band-ink-surface: light-dark(#1C1F1D, #151816);
-  --band-ink-elevated: light-dark(#242825, #1D211F);
-  --band-ink-border: light-dark(#2F3430, #282D2A);
-  --band-ink-fg: #ECE8DF;
-  --band-ink-secondary: #CFC9BC;
-  --band-ink-muted: #A8A295;
-  --band-ink-green: #78B49B;
-  --band-ink-ember: #D9946B;
+  /* Polarity-Aware Tonal Band Tokens (light paper stepping in Light mode; rich inkroom/forest in Dark mode) */
+  --band-ink-bg: light-dark(#EFECE6, #0D0F0E);
+  --band-ink-surface: light-dark(#FFFFFF, #151816);
+  --band-ink-elevated: light-dark(#E6E1D7, #1D211F);
+  --band-ink-border: light-dark(#D3CCBE, #282D2A);
+  --band-ink-fg: light-dark(#1F2421, #ECE8DF);
+  --band-ink-secondary: light-dark(#3B423E, #CFC9BC);
+  --band-ink-muted: light-dark(#4F5751, #A8A295);
+  --band-ink-green: light-dark(#264B3C, #78B49B);
+  --band-ink-ember: light-dark(#8C4A27, #D9946B);
 
-  --band-forest-bg: light-dark(#193328, #14261F);
-  --band-forest-surface: light-dark(#204033, #1B3329);
-  --band-forest-border: light-dark(#2F5A48, #2A4D3E);
-  --band-forest-fg: #F5F2EB;
-  --band-forest-secondary: #DCE6E0;
-  --band-forest-muted: #C7D9D0;
-  --band-forest-accent: #8EC4AD;
-  --band-forest-ember: #E3A67F;
+  --band-forest-bg: light-dark(#ECF2EE, #14261F);
+  --band-forest-surface: light-dark(#FFFFFF, #1B3329);
+  --band-forest-border: light-dark(#C5D4CB, #2A4D3E);
+  --band-forest-fg: light-dark(#192B23, #F5F2EB);
+  --band-forest-secondary: light-dark(#2E443A, #DCE6E0);
+  --band-forest-muted: light-dark(#3F584D, #C7D9D0);
+  --band-forest-accent: light-dark(#1D4B38, #8EC4AD);
+  --band-forest-ember: light-dark(#8C4A27, #E3A67F);
 
   /* Solid Mineral Accent (zero gradient-clipped text or glowing buttons) */
   --gradient-nim-flash: linear-gradient(135deg, var(--color-signal-green) 0%, var(--color-signal-green-bright) 100%);

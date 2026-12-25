@@ -102,18 +102,15 @@ def test_welcome_visual_b_plus_redesign_gates(
                     ratio >= 4.5
                 ), f"{theme} {fg_sel} on {bg_sel} contrast {ratio:.2f} < 4.5 ({fg} vs {bg})"
 
-            # Verify Pose Lab schematic / stage non-blank & theme-synced background
-            page.locator("#pose-lab").scroll_into_view_if_needed()
-            page.wait_for_timeout(400)
-            stage_bg = page.eval_on_selector(
-                ".pose-lab-stage",
-                "el => getComputedStyle(el).backgroundImage + ' ' + getComputedStyle(el).backgroundColor",
-            )
+            # Verify Studio preview CTA & light-mode band polarity (no permanently dark bands)
+            page.locator("#studio-preview").scroll_into_view_if_needed()
+            page.wait_for_timeout(150)
+            assert page.locator('#studio-preview a[href="./cockpit.html"]').count() == 1
             if theme == "light":
-                assert (
-                    "rgb(5, 7, 10)" not in stage_bg
-                ), f"Light mode #pose-lab must not show dark #05070A: {stage_bg}"
-            assert page.locator("#pose-static-schematic svg").count() == 1
+                for band_sel in (".band-inkroom", ".band-forest", "footer.footer-finale"):
+                    bg = page.eval_on_selector(band_sel, "el => getComputedStyle(el).backgroundColor")
+                    lum = _relative_luminance(_parse_rgb(bg))
+                    assert lum > 0.70, f"Light mode {band_sel} stayed dark: {bg} (lum={lum:.3f})"
 
         # Responsive 0px overflow on desktop and mobile
         assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0

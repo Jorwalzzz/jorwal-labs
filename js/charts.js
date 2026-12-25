@@ -109,7 +109,7 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
       svgHtml += `
         <g class="dumbbell-row" data-id="${safeId}" tabindex="0" role="button" aria-label="${safeService}: GPU ${safeGpuRaw}s, CPU ${safeCpuRaw}s, ${safeSpeedupRaw}x">
           <!-- Row Hover Backdrop -->
-          <rect x="10" y="${y - rowHeight / 2 + 4}" width="${svgWidth - 20}" height="${rowHeight - 8}" rx="6" fill="rgba(255,255,255,0.02)" class="row-hover-bg" />
+          <rect x="10" y="${y - rowHeight / 2 + 4}" width="${svgWidth - 20}" height="${rowHeight - 8}" rx="6" fill="var(--color-surface-elevated)" opacity="0" class="row-hover-bg" />
 
           <!-- Left Labels -->
           <text x="20" y="${y - 4}" class="dumbbell-label">${safeService}</text>

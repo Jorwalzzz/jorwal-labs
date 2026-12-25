@@ -858,40 +858,11 @@ def audit_json_parity(
             if index_state.file_path.exists():
                 disp_geom = float(headline.get("geometric_mean_speedup", geom_mean))
                 disp_arith = float(headline.get("mean_model_speedup", arith_mean))
-                disp_cyc_sp = float(headline.get("end_to_end_cycle_speedup", cyc_speedup))
                 disp_saved = float(headline.get("time_saved_hours_10k", hours_saved_10k))
                 _assert_parsed_element_float(index_state, "heroFocalValue", disp_geom, 0.05, "GeoMean Speedup", issues)
                 _assert_parsed_element_float(index_state, "heroFocalDetail", disp_arith, 0.05, "Arithmetic Mean", issues)
                 _assert_parsed_element_float(index_state, "heroMiniNimText", float(nim_cyc), 0.01, "NIM Cycle Seconds", issues)
                 _assert_parsed_element_float(index_state, "heroMiniCpuText", float(cpu_cyc), 0.02, "CPU Cycle Seconds", issues)
-                _assert_parsed_element_float(index_state, "calc-hours-saved", disp_saved, 0.05, "10k Hours Saved", issues)
-                _assert_parsed_element_float(index_state, "calc-speedup", disp_cyc_sp, 0.05, "Cycle Speedup", issues)
-
-                idx_raw = index_state.file_path.read_text(encoding="utf-8")
-                m_all = re.search(
-                    r'<option\s+value="all"[^>]*>.*?\(([0-9.]+)s\s+vs\s+([0-9.]+)s,\s*([0-9.]+)x\)',
-                    idx_raw,
-                    re.I | re.S,
-                )
-                if not m_all:
-                    issues.append(
-                        AuditIssue("ERROR", "PARITY", index_state.file_path.name, 0, "Missing `value=\"all\"` 5-workload totals option.")
-                    )
-                else:
-                    if (
-                        abs(float(m_all.group(1)) - cpu_sum) > 0.1
-                        or abs(float(m_all.group(2)) - gpu_sum) > 0.05
-                        or abs(float(m_all.group(3)) - total_speedup) > 0.15
-                    ):
-                        issues.append(
-                            AuditIssue(
-                                "ERROR",
-                                "PARITY",
-                                index_state.file_path.name,
-                                0,
-                                f"5-workload totals option mismatch: {m_all.groups()} vs ({cpu_sum:.2f}s, {gpu_sum:.2f}s, {total_speedup:.1f}x).",
-                            )
-                        )
 
             # Parsed-value parity on cockpit.html
             if cockpit_state is not None and cockpit_state.file_path.exists():

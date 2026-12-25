@@ -230,9 +230,9 @@ table th {
 }
 
 .nav-brand-title span {
-  font-style: italic;
-  font-weight: 400;
-  color: var(--color-ink-muted);
+  font-style: inherit;
+  font-weight: inherit;
+  color: inherit;
 }
 
 .nav-links {
@@ -326,9 +326,11 @@ table th {
   width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 0.45rem var(--space-gutter);
+  padding: 0.45rem 1.75rem 0.45rem var(--space-gutter);
   border-top: 1px solid var(--border-hairline);
   background: var(--color-surface);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 88%, transparent 100%);
 }
 .mobile-section-strip::-webkit-scrollbar { display: none; }
 .mobile-section-strip .nav-link {
@@ -479,7 +481,7 @@ table th {
   margin: 0 auto;
   padding: clamp(2rem, 3.5vw, 3.25rem) clamp(1.25rem, 3.2vw, 3rem) clamp(1.75rem, 3vw, 2.5rem);
   border: 1px solid var(--border-hairline);
-  background: light-dark(#F3F0E9, #181A19);
+  background: light-dark(#F4F1E9, #181A19);
 }
 
 /* Corner specimen registration crosshairs (+) */
@@ -560,7 +562,7 @@ table th {
   aspect-ratio: 4 / 3;
   overflow: hidden;
   border: none;
-  background: light-dark(#F3F0E9, #181A19);
+  background: light-dark(#F4F1E9, #181A19);
 }
 
 .specimen-img {
@@ -695,16 +697,17 @@ table th {
 .hero-telemetry-strip {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-  padding: 0.75rem 0.85rem;
+  gap: 0.85rem 1.35rem;
+  padding: 0.75rem 0.95rem;
   border-radius: 2px;
   background: var(--color-surface-elevated);
   border: 1px solid var(--border-hairline);
 }
 
-@media (max-width: 520px) {
+@media (max-width: 1120px) {
   .hero-telemetry-strip {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
   }
 }
 
@@ -804,30 +807,30 @@ table th {
   font-weight: 600;
 }
 
-/* Inverted Tonal Band Polarity (EvolutionaryScale + Arc Institute cadence) */
+/* Polarity-Aware Tonal Bands (warm paper stepping in Light mode, rich dark in Dark mode) */
 .band-inkroom {
   background: var(--band-ink-bg);
   color: var(--band-ink-fg);
   --color-canvas: var(--band-ink-bg);
   --color-surface: var(--band-ink-surface);
   --color-surface-elevated: var(--band-ink-elevated);
-  --color-surface-sunken: #0F1110;
-  --color-hud-glass: rgba(24, 27, 25, 0.96);
+  --color-surface-sunken: light-dark(#E0DAD0, #0F1110);
+  --color-hud-glass: light-dark(rgba(250, 248, 244, 0.96), rgba(24, 27, 25, 0.96));
   --border-hairline: var(--band-ink-border);
-  --border-hairline-bright: #434945;
+  --border-hairline-bright: light-dark(#B8AF9F, #434945);
   --color-ink-primary: var(--band-ink-fg);
   --color-ink-secondary: var(--band-ink-secondary);
   --color-ink-muted: var(--band-ink-muted);
-  --color-ink-dim: #9C968A;
+  --color-ink-dim: light-dark(#535B55, #9C968A);
   --color-signal-green: var(--band-ink-green);
-  --color-signal-green-tint: rgba(120, 180, 155, 0.14);
-  --color-signal-green-border: rgba(120, 180, 155, 0.36);
-  --color-signal-green-dim: rgba(120, 180, 155, 0.14);
+  --color-signal-green-tint: light-dark(rgba(38, 75, 60, 0.10), rgba(120, 180, 155, 0.14));
+  --color-signal-green-border: light-dark(rgba(38, 75, 60, 0.34), rgba(120, 180, 155, 0.36));
+  --color-signal-green-dim: light-dark(rgba(38, 75, 60, 0.10), rgba(120, 180, 155, 0.14));
   --color-ember-cpu: var(--band-ink-ember);
-  --color-amber-warn: #DFAA63;
-  --color-amber-warn-tint: rgba(223, 170, 99, 0.14);
-  --color-amber-warn-border: rgba(223, 170, 99, 0.42);
-  --color-cold-cyan: #82AEE0;
+  --color-amber-warn: light-dark(#73430D, #DFAA63);
+  --color-amber-warn-tint: light-dark(rgba(115, 67, 13, 0.10), rgba(223, 170, 99, 0.14));
+  --color-amber-warn-border: light-dark(rgba(115, 67, 13, 0.36), rgba(223, 170, 99, 0.42));
+  --color-cold-cyan: light-dark(#1E4E8C, #82AEE0);
   border-top: 1px solid var(--band-ink-border);
   border-bottom: 1px solid var(--band-ink-border);
 }
@@ -837,24 +840,81 @@ table th {
   color: var(--band-forest-fg);
   --color-canvas: var(--band-forest-bg);
   --color-surface: var(--band-forest-surface);
-  --color-surface-elevated: #244738;
-  --color-surface-sunken: #132820;
+  --color-surface-elevated: light-dark(#DCE6DF, #244738);
+  --color-surface-sunken: light-dark(#DDE7E1, #132820);
   --border-hairline: var(--band-forest-border);
-  --border-hairline-bright: #3F705B;
+  --border-hairline-bright: light-dark(#9EB4A7, #3F705B);
   --color-ink-primary: var(--band-forest-fg);
   --color-ink-secondary: var(--band-forest-secondary);
   --color-ink-muted: var(--band-forest-muted);
-  --color-ink-dim: #B8CDC2;
+  --color-ink-dim: light-dark(#445B50, #B8CDC2);
   --color-signal-green: var(--band-forest-accent);
-  --color-signal-green-tint: rgba(142, 196, 173, 0.16);
-  --color-signal-green-border: rgba(142, 196, 173, 0.40);
-  --color-signal-green-dim: rgba(142, 196, 173, 0.16);
+  --color-signal-green-tint: light-dark(rgba(29, 75, 56, 0.10), rgba(142, 196, 173, 0.16));
+  --color-signal-green-border: light-dark(rgba(29, 75, 56, 0.34), rgba(142, 196, 173, 0.40));
+  --color-signal-green-dim: light-dark(rgba(29, 75, 56, 0.10), rgba(142, 196, 173, 0.16));
   --color-ember-cpu: var(--band-forest-ember);
-  --color-amber-warn: #E9BD7A;
-  --color-amber-warn-tint: rgba(233, 189, 122, 0.16);
-  --color-amber-warn-border: rgba(233, 189, 122, 0.44);
+  --color-amber-warn: light-dark(#73430D, #E9BD7A);
+  --color-amber-warn-tint: light-dark(rgba(115, 67, 13, 0.10), rgba(233, 189, 122, 0.16));
+  --color-amber-warn-border: light-dark(rgba(115, 67, 13, 0.36), rgba(233, 189, 122, 0.44));
   border-top: 1px solid var(--band-forest-border);
   border-bottom: 1px solid var(--band-forest-border);
+}
+
+/* Studio Preview CTA Band (replaces duplicate embedded 3Dmol + Pareto sections on welcome page) */
+.studio-preview-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 2.25rem;
+  align-items: center;
+  background: var(--color-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px;
+  padding: clamp(1.75rem, 3vw, 2.75rem);
+}
+
+@media (max-width: 900px) {
+  .studio-preview-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+}
+
+.studio-preview-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .studio-preview-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.studio-preview-item {
+  border: 1px solid var(--border-hairline);
+  background: var(--color-surface-elevated);
+  padding: 0.95rem 1.05rem;
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.studio-preview-item strong {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--color-ink-primary);
+  font-weight: 600;
+}
+
+.studio-preview-item span {
+  font-size: 0.82rem;
+  color: var(--color-ink-muted);
+  line-height: 1.45;
 }
 
 .flip-tablist {

@@ -317,7 +317,7 @@
 .cli-controls-pane {
   padding: 2rem;
   min-width: 0;
-  background: var(--color-surface-sunken);
+  background: var(--color-surface);
   border-right: 1px solid var(--border-hairline);
   display: flex;
   flex-direction: column;
@@ -349,11 +349,55 @@
   }
 }
 
+.cli-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 0.25rem;
+}
+
+.cli-preset-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
 .cli-preset-btn {
   white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid var(--border-hairline-bright);
+  background: var(--color-surface);
+  color: var(--color-ink-secondary);
   padding: 0.35rem 0.7rem;
   font-size: 0.75rem;
+}
+
+.cli-preset-btn.active,
+.cli-preset-btn[aria-pressed="true"] {
+  background: var(--color-signal-green);
+  color: var(--color-on-signal);
+  border-color: var(--color-signal-green);
+  font-weight: 600;
+}
+
+.artifact-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.22rem 0.55rem;
+  border-radius: 2px;
+  border: 1px solid var(--border-hairline-bright);
+  background: var(--color-surface-elevated);
+  color: var(--color-ink-secondary);
 }
 
 .terminal-header {
@@ -567,12 +611,12 @@
   --color-ink-secondary: var(--band-ink-secondary);
   --color-ink-muted: var(--band-ink-muted);
   --color-signal-green: var(--band-ink-green);
-  --color-signal-green-tint: rgba(120, 180, 155, 0.14);
-  --color-signal-green-border: rgba(120, 180, 155, 0.36);
+  --color-signal-green-tint: light-dark(rgba(38, 75, 60, 0.10), rgba(120, 180, 155, 0.14));
+  --color-signal-green-border: light-dark(rgba(38, 75, 60, 0.34), rgba(120, 180, 155, 0.36));
   --border-hairline: var(--band-ink-border);
-  --color-code-bg: #0D0F0E;
-  --color-code-ink: #ECE8DF;
-  --color-canvas: #181B19;
+  --color-code-bg: light-dark(#FFFFFF, #0D0F0E);
+  --color-code-ink: light-dark(#1F2421, #ECE8DF);
+  --color-canvas: light-dark(#FFFFFF, #181B19);
   border-top: 1px solid var(--band-ink-border);
   padding: 4.5rem var(--space-gutter) 3rem;
 }
@@ -625,6 +669,12 @@
   gap: 0.75rem;
   max-width: 100%;
   overflow-x: auto;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-precision), background-color var(--dur-fast) var(--ease-precision);
+}
+
+.footer-clone-box:hover {
+  border-color: var(--color-signal-green);
 }
 
 .footer-citations-grid {

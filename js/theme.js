@@ -193,6 +193,10 @@
             intersectingSections.delete(entry.target);
           }
         }
+        if (window.scrollY < 160) {
+          setActiveHref('');
+          return;
+        }
         if (intersectingSections.size === 0) return;
         let activeSec = null;
         for (const sec of orderedSections) {
@@ -205,6 +209,11 @@
         }
       }, { rootMargin: '-25% 0px -60% 0px', threshold: 0.05 });
       orderedSections.forEach((sec) => spyObserver.observe(sec));
+      window.addEventListener('scroll', () => {
+        if (window.scrollY < 160) {
+          setActiveHref('');
+        }
+      }, { passive: true });
     }
 
     const syncVisibilityClass = () => {
