@@ -83,25 +83,25 @@
   --color-valence-valid-tint: light-dark(rgba(59, 94, 26, 0.10), rgba(163, 202, 110, 0.12));
   --color-valence-valid-border: light-dark(rgba(59, 94, 26, 0.32), rgba(163, 202, 110, 0.36));
 
-  /* Inverted Tonal Band Tokens (alternating polarity across scroll) */
-  --band-ink-bg: light-dark(#141615, #0D0F0E);
-  --band-ink-surface: light-dark(#1C1F1D, #151816);
-  --band-ink-elevated: light-dark(#242825, #1D211F);
-  --band-ink-border: light-dark(#2F3430, #282D2A);
-  --band-ink-fg: #ECE8DF;
-  --band-ink-secondary: #CFC9BC;
-  --band-ink-muted: #A8A295;
-  --band-ink-green: #78B49B;
-  --band-ink-ember: #D9946B;
+  /* Polarity-Aware Tonal Band Tokens (light paper stepping in Light mode; rich inkroom/forest in Dark mode) */
+  --band-ink-bg: light-dark(#ECE8DF, #0D0F0E);
+  --band-ink-surface: light-dark(#F7F4EE, #151816);
+  --band-ink-elevated: light-dark(#E3DDD0, #1D211F);
+  --band-ink-border: light-dark(#CFC7B7, #282D2A);
+  --band-ink-fg: light-dark(#1F2421, #ECE8DF);
+  --band-ink-secondary: light-dark(#3B423E, #CFC9BC);
+  --band-ink-muted: light-dark(#4F5751, #A8A295);
+  --band-ink-green: light-dark(#264B3C, #78B49B);
+  --band-ink-ember: light-dark(#8C4A27, #D9946B);
 
-  --band-forest-bg: light-dark(#193328, #14261F);
-  --band-forest-surface: light-dark(#204033, #1B3329);
-  --band-forest-border: light-dark(#2F5A48, #2A4D3E);
-  --band-forest-fg: #F5F2EB;
-  --band-forest-secondary: #DCE6E0;
-  --band-forest-muted: #C7D9D0;
-  --band-forest-accent: #8EC4AD;
-  --band-forest-ember: #E3A67F;
+  --band-forest-bg: light-dark(#E6EEE9, #14261F);
+  --band-forest-surface: light-dark(#F4F8F5, #1B3329);
+  --band-forest-border: light-dark(#C2D1C8, #2A4D3E);
+  --band-forest-fg: light-dark(#192B23, #F5F2EB);
+  --band-forest-secondary: light-dark(#2E443A, #DCE6E0);
+  --band-forest-muted: light-dark(#3F584D, #C7D9D0);
+  --band-forest-accent: light-dark(#1D4B38, #8EC4AD);
+  --band-forest-ember: light-dark(#8C4A27, #E3A67F);
 
   /* Solid Mineral Accent (zero gradient-clipped text or glowing buttons) */
   --gradient-nim-flash: linear-gradient(135deg, var(--color-signal-green) 0%, var(--color-signal-green-bright) 100%);

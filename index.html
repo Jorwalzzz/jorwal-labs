@@ -38,28 +38,22 @@
   <script src="./js/theme-init.js?v=20261220v5"></script>
 
   <!-- Design System Stylesheets -->
-  <link rel="stylesheet" href="./css/tokens.css?v=20261221a"/>
-  <link rel="stylesheet" href="./css/base.css?v=20261220v5"/>
-  <link rel="stylesheet" href="./css/sections.css?v=20261221a"/>
+  <link rel="stylesheet" href="./css/tokens.css?v=20261225b"/>
+  <link rel="stylesheet" href="./css/base.css?v=20261225b"/>
+  <link rel="stylesheet" href="./css/sections.css?v=20261225b"/>
   <link rel="stylesheet" href="./css/pose-lab.css?v=20261220v5"/>
-  <link rel="stylesheet" href="./css/pipeline-cli.css?v=20261220v5"/>
+  <link rel="stylesheet" href="./css/pipeline-cli.css?v=20261225b"/>
   <link rel="stylesheet" href="./css/motion.css?v=20261221m"/>
 
   <!-- Theme Toggle & Copy Helpers -->
-  <script src="./js/theme.js?v=20261221m" defer></script>
+  <script src="./js/theme.js?v=20261225b" defer></script>
   <script src="./js/motion.js?v=20261221m" defer></script>
-  <!-- 3Dmol.js WebGL Molecular Engine (Local Vendor with CDN Fallback & SRI) -->
-  <script src="./vendor/3Dmol-min.js" integrity="sha384-NM1C3ZcjJAUuea4z5P0F1LXCE0n/gamcTJqFiwNDn4QYgPMSRAcbKj2mWZZYt43t" crossorigin="anonymous" data-fallback-src="https://3Dmol.org/build/3Dmol-min.js" defer></script>
   <!-- Telemetry Hydrator, Race Controller, Dumbbell Matrix, and Calculator -->
   <script src="./js/data-hydrator.js?v=20261219a" defer></script>
   <script src="./js/race-scroll.js?v=20261220v5" defer></script>
   <script type="module" src="./js/charts.js?v=20261221a"></script>
   <script type="module" src="./js/hero-switcher.js?v=20261220v5"></script>
   <script src="./js/calculator.js?v=20261219a" defer></script>
-  <!-- 3D Pose Lab, Discovery Studio, and Lead Evaluator -->
-  <script type="module" src="./js/molviewer.js?v=20261220v5"></script>
-  <script type="module" src="./js/studio.js?v=20261219a"></script>
-  <script type="module" src="./js/lead-evaluator.js?v=20261220v5"></script>
   <!-- Pipeline Flow Diagram & Two-Pane CLI Builder -->
   <script type="module" src="./js/pipeline.js?v=20261219a"></script>
   <script type="module" src="./js/cli-builder.js?v=20261219a"></script>
@@ -81,7 +75,7 @@
       <!-- Minimal 4-Anchor Segmented Bar -->
       <ul class="nav-links">
         <li><a href="#benchmarks" class="nav-link">Benchmarks</a></li>
-        <li><a href="#pose-lab" class="nav-link">Pose Lab</a></li>
+        <li><a href="#studio-preview" class="nav-link">Studio</a></li>
         <li><a href="#pipeline" class="nav-link">Pipeline</a></li>
         <li><a href="#ot2" class="nav-link">Protocol</a></li>
       </ul>
@@ -120,8 +114,8 @@
     <nav class="mobile-section-strip" aria-label="Section Quick Links">
       <a href="#race" class="nav-link">Latency</a>
       <a href="#benchmarks" class="nav-link">Benchmarks</a>
-      <a href="#pose-lab" class="nav-link">Pose Lab</a>
-      <a href="#lead-eval" class="nav-link">Lead Eval</a>
+      <a href="#calculator" class="nav-link">Calculator</a>
+      <a href="#studio-preview" class="nav-link">Studio</a>
       <a href="#pipeline" class="nav-link">Pipeline</a>
       <a href="#ot2" class="nav-link">Protocol</a>
     </nav>
@@ -568,284 +562,41 @@
     </section>
     </div>
 
-    <!-- Band: Warm Inkroom Contrast (3D molecular pose lab) -->
-    <div class="band-wrap band-inkroom">
-    <section id="pose-lab" class="stage-section" style="padding-bottom: 3.5rem;">
-      <div class="section-header-block" style="margin-bottom: 1.5rem;">
-        <span class="section-meta-tag">RCSB PDB &middot; 8AZV &middot; 4MNE &middot; 7BQY</span>
-        <h2 class="section-title">Structural Pose Inspection</h2>
-        <p class="section-narrative text-narrative-narrow" style="margin-bottom:0.75rem;">
-          Inspect crystallographic pockets alongside DiffDock ligand conformers and solvent-accessible surfaces. WebGL initializes lazily on scroll or button interaction to keep initial load lightweight.
-        </p>
-      </div>
-
-      <!-- Near-Full-Bleed 3D Stage Container -->
-      <div class="pose-lab-container">
-        <div class="pose-lab-stage">
-          <span class="specimen-corner specimen-corner--tl" aria-hidden="true"></span>
-          <span class="specimen-corner specimen-corner--tr" aria-hidden="true"></span>
-          <span class="specimen-corner specimen-corner--bl" aria-hidden="true"></span>
-          <span class="specimen-corner specimen-corner--br" aria-hidden="true"></span>
-          <!-- Theme-Aware Static Molecular Schematic (Eliminates Blank-Black Frame Before WebGL) -->
-          <div id="pose-static-schematic" class="pose-static-schematic" aria-hidden="true">
-            <svg viewBox="0 0 240 160" width="220" height="146" fill="none" stroke="currentColor" stroke-width="1.6">
-              <polygon points="120,28 156,48 156,88 120,108 84,88 84,48" stroke="var(--color-signal-green)" stroke-opacity="0.65"/>
-              <polygon points="120,42 144,56 144,82 120,96 96,82 96,56" stroke="var(--color-cold-cyan)" stroke-opacity="0.45" stroke-dasharray="3 3"/>
-              <line x1="156" y1="48" x2="188" y2="34" stroke="var(--color-signal-green)" stroke-opacity="0.7"/>
-              <line x1="84" y1="88" x2="52" y2="104" stroke="var(--color-cold-cyan)" stroke-opacity="0.7"/>
-              <circle cx="188" cy="34" r="5" fill="var(--color-signal-green)"/>
-              <circle cx="52" cy="104" r="5" fill="var(--color-cold-cyan)"/>
-              <circle cx="120" cy="68" r="4" fill="var(--color-ember-cpu)"/>
-            </svg>
-            <span class="pose-schematic-caption">3D Pocket Stage Ready · Lazy WebGL Mount</span>
-          </div>
-
-          <!-- 3Dmol WebGL Canvas Container -->
-          <div id="molViewer3D" class="mol-viewport-canvas"></div>
-
-          <!-- Loading Scanline Reveal Overlay -->
-          <div id="pose-scan-overlay" class="pose-scan-overlay hidden" aria-hidden="true">
-            <div class="pose-scan-spinner"></div>
-            <div class="text-mono-accent" style="font-size:0.85rem;letter-spacing:0.04em;">
-              Loading atomic coordinates from RCSB PDB
-            </div>
-          </div>
-
-          <!-- Mobile Touch Guard (<768px) -->
-          <button type="button" id="mobile-touch-guard" class="mobile-touch-guard" aria-label="Enable 3D Orbit">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--color-signal-green);" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/></svg>
-            <span class="text-ink-primary" style="font-family:var(--font-sans);font-size:0.8125rem;font-weight:600;">Enable 3D Orbit</span>
-          </button>
-          <button type="button" id="btn-mobile-exit-3d" class="btn-mobile-exit-3d" aria-label="Exit 3D Interaction">
-            <span>&times; Exit 3D</span>
-          </button>
-
-          <!-- Top-Left Target Switcher HUD Dock -->
-          <div class="pose-hud-top-left" role="group" aria-label="Target structure selector">
-            <div id="pose-source-badge" style="margin-right:0.25rem;">
-              <span class="badge-measured">RCSB Live PDB</span>
-            </div>
-            <button type="button" class="hud-pill-button target-switch-pill active" data-target-pdb="8AZV" aria-pressed="true" title="KRAS G12D Switch-II Pocket">KRAS G12D (8AZV)</button>
-            <button type="button" class="hud-pill-button target-switch-pill" data-target-pdb="4MNE" aria-pressed="false" title="BRAF V600E Kinase Domain">BRAF V600E (4MNE)</button>
-            <button type="button" class="hud-pill-button target-switch-pill" data-target-pdb="7BQY" aria-pressed="false" title="SARS-CoV-2 Mpro Catalytic Dyad">Mpro (7BQY)</button>
-          </div>
-
-          <!-- Bottom-Left Camera & Representation Dock -->
-          <div class="pose-hud-bottom-left" role="group" aria-label="3D viewport camera controls">
-            <button type="button" id="btn-pose-rotate" class="hud-pill-button" aria-pressed="false" title="Toggle Auto-Rotation">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-              <span>Auto-Rotate</span>
-            </button>
-            <button type="button" id="btn-pose-focus" class="hud-pill-button" title="Focus Camera on Active Pocket">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-              <span>Focus Pocket</span>
-            </button>
-            <button type="button" id="btn-pose-surface" class="hud-pill-button" aria-pressed="false" title="Toggle Translucent Binding Surface">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-              <span>Molecular Surface</span>
-            </button>
-            <button type="button" id="btn-pose-reset" class="hud-pill-button" title="Reset Viewport Framing">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
-              <span>Reset View</span>
-            </button>
-          </div>
-
-          <!-- Right-Side Floating Discovery & Telemetry HUD -->
-          <div class="pose-hud-right">
-            <div>
-              <div class="hud-panel-title">
-                <span>Atomic Pose &amp; Pocket Telemetry</span>
-                <span class="badge-illustrative">Illustrative Preview</span>
-              </div>
-              <div id="hud-scaffold-note" class="text-mono-meta" style="font-size:0.72rem;margin-top:0.35rem;">
-                MRTX1133 Core Fragment (378.5 Da vs 600.65 Da Full Clinical)
-              </div>
-            </div>
-
-            <!-- Series Selector -->
-            <div>
-              <div class="text-mono-meta text-ink-secondary" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;margin-bottom:0.4rem;">
-                Lead Series Candidate
-              </div>
-              <div class="flex-row-gap-sm" role="group" aria-label="Lead series candidate">
-                <button type="button" class="hud-pill-button lead-series-pill" data-series="lead_01" aria-pressed="false">Lead 01 Core</button>
-                <button type="button" class="hud-pill-button lead-series-pill active" data-series="lead_02" aria-pressed="true">Lead 02 +F (Nominated)</button>
-                <button type="button" class="hud-pill-button lead-series-pill" data-series="lead_03" aria-pressed="false">Lead 03 Evolved</button>
-              </div>
-            </div>
-
-            <!-- R-Group Chemical Modifier Chips -->
-            <div>
-              <div class="text-mono-meta text-ink-secondary" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;margin-bottom:0.4rem;">
-                In-Silico R-Group Tweaks
-              </div>
-              <div class="flex-row-gap-sm" role="group" aria-label="In-silico R-group modifiers">
-                <button type="button" class="hud-pill-button lead-mod-chip" data-mod="f" aria-pressed="false">+F (C5)</button>
-                <button type="button" class="hud-pill-button lead-mod-chip" data-mod="cf3" aria-pressed="false">+CF3</button>
-                <button type="button" class="hud-pill-button lead-mod-chip" data-mod="me" aria-pressed="false">+Me (N4)</button>
-                <button type="button" class="hud-pill-button lead-mod-chip" data-mod="pyridine" aria-pressed="false">Swap Pyridine</button>
-              </div>
-            </div>
-
-            <!-- Live SMILES Box -->
-            <div>
-              <div class="flex-between" style="margin-bottom:0.25rem;">
-                <span class="text-mono-meta" style="font-size:0.72rem;">CANONICAL SMILES</span>
-                <span class="badge-illustrative">Client SMILES Preview</span>
-              </div>
-              <div id="hud-smiles-display" class="hud-smiles-box">
-                O=C(N1CCN(C2=NC=C(F)C3=C2C(C4=C(F)C=CC=C4F)=CC=C3)CC1)C5=C(N)N=C6C(F)=CC=CC6=C5
-              </div>
-            </div>
-
-            <!-- Physicochemical & Affinity Metrics Grid -->
-            <div class="hud-metrics-grid">
-              <div class="hud-metric-box">
-                <span class="hud-metric-label">DiffDock Score</span>
-                <span id="hud-metric-deltag" class="hud-metric-val highlight-green">-4.81 kcal/mol</span>
-              </div>
-              <div class="hud-metric-box">
-                <span class="hud-metric-label">MM-GBSA Rescore</span>
-                <span id="hud-metric-mmgbsa" class="hud-metric-val highlight-cyan">-10.82 kcal/mol</span>
-              </div>
-              <div class="hud-metric-box">
-                <span class="hud-metric-label">Drug-Likeness (QED)</span>
-                <span id="hud-metric-qed" class="hud-metric-val">0.309</span>
-              </div>
-              <div class="hud-metric-box">
-                <span class="hud-metric-label">Synthetic Access</span>
-                <span id="hud-metric-sascore" class="hud-metric-val">7.74</span>
-              </div>
-              <div class="hud-metric-box">
-                <span class="hud-metric-label">Scaffold MW</span>
-                <span id="hud-metric-mw" class="hud-metric-val">531.5 Da</span>
-              </div>
-              <div class="hud-metric-box">
-                <span class="hud-metric-label">Calc. cLogP</span>
-                <span id="hud-metric-clogp" class="hud-metric-val">5.55</span>
-              </div>
-            </div>
-
-            <!-- Target Contact Vector & Ro5 -->
-            <div class="flex-col-gap-sm" style="font-size:0.75rem;">
-              <div class="flex-between">
-                <span class="text-mono-meta">Active Vectors:</span>
-                <span id="hud-metric-vector" class="text-mono-meta text-ink-primary" style="font-weight:600;">Asp12, Tyr96, Gln61</span>
-              </div>
-              <div class="flex-between">
-                <span class="text-mono-meta">Lipinski Ro5:</span>
-                <span id="hud-metric-ro5" class="text-mono-meta" style="font-weight:600;color:var(--color-amber-warn);">2 Violations (MW &gt; 500, LogP &gt; 5)</span>
-              </div>
-              <div class="flex-between">
-                <span class="text-mono-meta">Biosecurity Gate:</span>
-                <span id="hud-metric-biosecurity" class="text-mono-accent">Server-Side Gate (CLI / API)</span>
-              </div>
-            </div>
-
-            <!-- End-to-End Discovery Pipeline Acceleration Strip -->
-            <div class="hud-e2e-strip">
-              <div class="text-mono-accent" style="margin-bottom:0.25rem;">
-                58.9x End-to-End Pipeline Speedup (Illustrative)
-              </div>
-              <div>
-                32.40s CPU cycle collapsed to 0.55s on NVIDIA H100 SXM5 NIM reference profile. Saves ~88.5 hours of compute per 10k screening campaign.
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-    </div>
-
-    <!-- Band: Archival Paper (Lead candidate evaluator and Pareto scatter) -->
-    <section id="lead-eval" class="stage-section">
-      <div class="section-header-block">
-        <h2 class="section-title">ADMET Auditor &amp; Pareto Frontier</h2>
-        <p class="section-narrative text-narrative-narrow">
-          Rank candidate series jointly on DiffDock affinity, QED, SAScore, and Lipinski Rule of 5 violations. Drop a local CSV or JSON export below to recompute non-dominated Pareto leads client-side via <code>FileReader</code> without uploading data.
-        </p>
-      </div>
-
-      <!-- Asymmetric 12-Column Split Layout -->
-      <div class="lead-eval-layout">
-        <!-- 7-Column Candidate Table -->
-        <div class="lead-table-col">
-          <div class="lead-table-card">
-            <div class="lead-table-header-bar">
-              <div>
-                <h3 class="font-display font-bold text-ink-primary" style="font-size:1rem;margin-bottom:0.2rem;">
-                  Screened Candidate Series
-                </h3>
-                <span class="text-mono-meta">
-                  Hover rows to cross-highlight points on the Pareto scatter plot
-                </span>
-              </div>
-              <div class="flex-row-gap-sm">
-                <span class="badge-illustrative">4 IN-SILICO LEADS</span>
-              </div>
-            </div>
-
-            <div class="lead-table-scroll-container">
-              <table class="lead-matrix-table">
-                <thead>
-                  <tr>
-                    <th>Candidate ID</th>
-                    <th>SMILES / Scaffold</th>
-                    <th>DiffDock &Delta;G</th>
-                    <th>MM-GBSA</th>
-                    <th>QED</th>
-                    <th>SAScore</th>
-                    <th>MW / LogP</th>
-                    <th>Ro5</th>
-                    <th>Pareto Status</th>
-                  </tr>
-                </thead>
-                <tbody id="lead-matrix-body">
-                  <!-- Rendered by lead-evaluator.js -->
-                </tbody>
-              </table>
-            </div>
-          </div>
+    <!-- Focused Discovery Cockpit Preview (replaces duplicate embedded 3Dmol + Pareto sections) -->
+    <section id="studio-preview" class="stage-section">
+      <div class="studio-preview-card">
+        <div>
+          <span class="section-meta-tag">Interactive Workstation &middot; cockpit.html</span>
+          <h2 class="section-title">Full 3D Docking &amp; ADMET Evaluation Live in the Cockpit</h2>
+          <p class="section-narrative" style="margin-bottom:1.5rem;">
+            To keep this overview fast and free of scroll-hijacking WebGL canvases or duplicate lead tables, the interactive 3Dmol pocket viewer, R-group explorer, and Pareto frontier scatter live together inside the dedicated Discovery Cockpit.
+          </p>
+          <a href="./cockpit.html" class="btn-hero-primary">
+            <span>Open Discovery Cockpit</span>
+            <span class="btn-split-arrow" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6"/></svg>
+            </span>
+          </a>
         </div>
 
-        <!-- 5-Column Retina SVG Pareto Scatter Plot -->
-        <div class="lead-pareto-col">
-          <div class="pareto-scatter-card">
-            <div class="flex-between" style="margin-bottom:1rem;">
-              <h3 class="font-display font-bold text-ink-primary" style="font-size:1rem;">
-                Pareto Frontier (&Delta;G vs. QED)
-              </h3>
-                <span class="text-mono-accent nowrap-unit" aria-label="Non-dominated Pareto optimal">
-                  &#9679; Non-Dominated
-                </span>
-            </div>
-            <div id="pareto-scatter-container">
-              <!-- Rendered by lead-evaluator.js -->
-            </div>
-              <div class="text-mono-meta" style="margin-top:0.75rem;line-height:1.45;">
-                Point size reflects Synthetic Accessibility (SAScore). Filled forest circles mark non-dominated Pareto leads; hollow circles mark dominated candidates.
-              </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Quiet Inline CSV / JSON Compare Bar -->
-      <div id="lead-dropzone" class="lead-dropzone">
-        <label for="lead-file-input" class="sr-only">Upload custom benchmark or candidate file</label>
-        <input id="lead-file-input" type="file" accept=".csv,.json" class="dropzone-input-file" aria-label="Upload custom benchmark or candidate file"/>
-        <div style="display:flex;align-items:center;gap:0.75rem;pointer-events:none;min-width:0;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--color-signal-green);flex-shrink:0;" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0 0l-4-4m4 4l4-4"/></svg>
-          <div>
-            <div class="text-ink-primary" style="font-family:var(--font-display);font-size:1.05rem;font-weight:500;">Compare custom screening CSV or JSON</div>
-            <p class="text-ink-muted" style="font-size:0.82rem;margin:0;">Parsed locally via FileReader without server upload to recompute the Pareto frontier.</p>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
-          <button type="button" id="btn-load-sample-batch" class="btn-race-action" style="position:relative;z-index:10;pointer-events:auto;" title="Load complete 4-lead sample batch">
-            <span>Load Sample Batch</span>
-          </button>
-          <div id="lead-dropzone-status" role="status" aria-live="polite" class="hidden text-mono-meta"></div>
-        </div>
+        <ul class="studio-preview-list" aria-label="Capabilities inside the Discovery Cockpit">
+          <li class="studio-preview-item">
+            <strong>3D Pocket Viewer</strong>
+            <span>KRAS G12D (8AZV), BRAF V600E (4MNE), and Mpro (7BQY) with DiffDock poses.</span>
+          </li>
+          <li class="studio-preview-item">
+            <strong>ADMET &amp; Pareto</strong>
+            <span>Rank series jointly by affinity, QED, SAScore, and Lipinski Rule of 5.</span>
+          </li>
+          <li class="studio-preview-item">
+            <strong>Local CSV / JSON</strong>
+            <span>Client-side FileReader parsing with zero server upload required.</span>
+          </li>
+          <li class="studio-preview-item">
+            <strong>Zero-Credit Demo</strong>
+            <span>Preloaded reference series alongside optional live NVIDIA NIM endpoints.</span>
+          </li>
+        </ul>
       </div>
     </section>
 
@@ -930,61 +681,22 @@
       </div>
     </section>
 
-    <!-- NIM model pillars and CLI builder -->
+    <!-- CLI flag builder -->
     <section id="cli" class="stage-section">
       <div class="section-header-block">
-        <h2 class="section-title">Four NIM Pillars &amp; CLI Flag Builder</h2>
+        <h2 class="section-title">CLI Flag Builder</h2>
         <p class="section-narrative text-narrative-narrow">
-          Reference specs for the four core NIM containers alongside an interactive builder for <code>run_benchmark.py</code>. Use <code>--mock</code> to test output parsing and exit codes without an NVIDIA API key.
+          Interactive command builder for <code>run_benchmark.py</code>. Use <code>--mock</code> to validate output parsing and exit codes without an NVIDIA API key.
         </p>
-      </div>
-
-      <!-- Four NIM Pillars Bento Grid -->
-      <div class="nim-pillars-grid">
-        <div class="pillar-card">
-          <div class="pillar-tag">Protein Language Model</div>
-          <div class="pillar-title">ESM-2 (650M)</div>
-          <div class="pillar-stat">950 aa/s</div>
-          <p class="pillar-desc">
-            Contextual token embedding generation across 33 transformer layers on TensorRT FP16 (76 aa Ubiquitin in 0.080s reference profile).
-          </p>
-        </div>
-
-        <div class="pillar-card">
-          <div class="pillar-tag">Atomic 3D Folding</div>
-          <div class="pillar-title">ESMFold</div>
-          <div class="pillar-stat">0.72s / 186 aa</div>
-          <p class="pillar-desc">
-            Single-sequence macromolecular structure prediction without MSA search overhead (1DHF 186 aa reference profile; pLDDT 84.4).
-          </p>
-        </div>
-
-        <div class="pillar-card">
-          <div class="pillar-tag">Generative Chemistry</div>
-          <div class="pillar-title">MolMIM 70M</div>
-          <div class="pillar-stat">35.7 leads / sec</div>
-          <p class="pillar-desc">
-            CMA-ES latent-space optimization generating 10 bioisosteric analogues in 0.280s on H100 reference profile with RDKit validation in Python.
-          </p>
-        </div>
-
-        <div class="pillar-card">
-          <div class="pillar-tag">SE(3) Equivariant Docking</div>
-          <div class="pillar-title">DiffDock</div>
-          <div class="pillar-stat">1.15s / complex</div>
-          <p class="pillar-desc">
-            Score-based generative reverse diffusion over 10 rotational/translational steps (5 poses on BCR-ABL1 2HYY reference profile).
-          </p>
-        </div>
       </div>
 
       <!-- Two-Pane CLI Builder -->
       <div class="cli-builder-grid">
         <!-- Left Pane: Controls -->
         <div class="cli-controls-pane">
-          <div class="flex-between" style="margin-bottom:0.25rem;">
+          <div class="cli-header-row">
             <div class="font-display font-bold text-ink-primary" style="font-size:1rem;">CLI Configuration Flags</div>
-            <div class="flex-row-gap-sm" role="group" aria-label="CLI preset configurations">
+            <div class="cli-preset-group" role="group" aria-label="CLI preset configurations">
               <button type="button" class="calc-chip-btn cli-preset-btn active" data-preset="mock" aria-pressed="true">Mock Dry-Run</button>
               <button type="button" class="calc-chip-btn cli-preset-btn" data-preset="kras" aria-pressed="false">KRAS Screen</button>
               <button type="button" class="calc-chip-btn cli-preset-btn" data-preset="full" aria-pressed="false">Full Suite</button>
@@ -1096,21 +808,21 @@
       <!-- Deliverables Horizontal Hairline Index List -->
       <div class="deliverables-grid">
         <a href="https://github.com/Jorwalzzz/jorwal-labs/blob/main/blueprint.yaml" target="_blank" rel="noopener noreferrer" class="deliverable-card" title="View DGX Cloud and Docker Compose Deployment Spec">
-          <span class="badge-illustrative">DGX Spec</span>
+          <span class="artifact-tag">DGX Spec</span>
           <div class="deliverable-title">blueprint.yaml Specification</div>
           <div class="deliverable-desc">Declarative container deployment spec for multi-GPU DGX Cloud clusters, NVIDIA NIM microservice endpoints, and resource allocations.</div>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
         </a>
 
         <a href="./data/screened_candidates_summary.csv" download class="deliverable-card" title="Download Screened Candidates CSV">
-          <span class="badge-illustrative">CSV Dataset</span>
+          <span class="artifact-tag">CSV Dataset</span>
           <div class="deliverable-title">Candidate Selection Dossier</div>
           <div class="deliverable-desc">Tabular matrix of screened KRAS G12D series with canonical SMILES, DiffDock scores, MM-GBSA rescores, QED, and ADMET flags.</div>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
         </a>
 
         <a href="./results/benchmark_summary.json" download class="deliverable-card" title="Download Benchmark Summary JSON">
-          <span class="badge-illustrative">Reference JSON</span>
+          <span class="artifact-tag">Reference JSON</span>
           <div class="deliverable-title">Reference Benchmark Summary</div>
           <div class="deliverable-desc">Reference JSON capturing per-model mean latency, model specs, and speedup ratios across all 5 benchmark workloads.</div>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
@@ -1279,7 +991,7 @@ def run(protocol: protocol_api.ProtocolContext):
               <tr>
                 <td><strong>Native Desktop Workstation Client</strong></td>
                 <td>Standalone cross-platform desktop wrapper with local C++/Vulkan acceleration</td>
-                <td><span class="badge-illustrative">Planned (Q2 2027)</span></td>
+                <td><span class="badge-illustrative nowrap-unit">Planned (Q2 2027)</span></td>
                 <td><code>Not yet packaged</code></td>
               </tr>
             </tbody>
@@ -1302,10 +1014,11 @@ def run(protocol: protocol_api.ProtocolContext):
         </div>
 
         <div class="flex-col-gap-sm" style="align-items:flex-start;">
-          <div class="footer-clone-box">
+          <button type="button" class="footer-clone-box" data-action="copy-hero-terminal" title="Click to copy repository clone command" aria-label="Copy git clone command">
             <span class="text-ink-muted">$</span>
             <span>git clone https://github.com/Jorwalzzz/jorwal-labs.git</span>
-          </div>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+          </button>
           <div class="footer-badges-row">
             <span class="badge-measured">AGPL-3.0-only</span>
             <span class="badge-measured">100% HERMETIC TESTS</span>
