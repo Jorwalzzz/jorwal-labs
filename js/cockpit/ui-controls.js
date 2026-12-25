@@ -242,7 +242,7 @@ function renderClientSmilesSvg(svgEl, smiles) {
           padding: 16,
           compactDrawing: true
         });
-        drawer.draw(tree, svgEl, theme, false);
+        drawer.draw(tree, svgEl, theme, null, false);
         rendered = true;
       },
       () => {

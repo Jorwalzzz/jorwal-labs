@@ -1,0 +1,2 @@
+# Preserve exact byte integrity for SRI-pinned vendored JS bundles
+vendor/*.min.js -text
