@@ -270,9 +270,9 @@ export async function updateWorkbench2dPreview(smiles) {
     return;
   }
 
-  const heteroCount = (clean.match(/[NOSPFClBrI]/gi) || []).length;
+  const heteroCount = (clean.match(/Cl|Br|[NOSPFIBnosp]/g) || []).length;
   const ringMarkers = Math.floor((clean.match(/\d/g) || []).length / 2);
-  const staticSummary = `${clean.length} chars · ~${ringMarkers} ring(s) · ${heteroCount} heteroatom token(s)`;
+  const staticSummary = `${clean.length} chars · ~${ringMarkers} ring(s) · ${heteroCount} heteroatom(s)`;
 
   if (wbSvgAbortController) {
     wbSvgAbortController.abort();
@@ -354,6 +354,27 @@ export function loadWorkbenchPreset(key) {
   if (activeLabel) activeLabel.textContent = name;
   const deltaBox = document.getElementById('redockAffinityDisplay');
   if (deltaBox) deltaBox.textContent = '';
+  const wetPanel = document.getElementById('wetLabPanel');
+  if (wetPanel) {
+    wetPanel.innerHTML = `
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2.5">
+              <h2 class="studio-section-title">Proposed synthesis &amp; OT-2</h2>
+              <span class="badge-illustrative">Preset scaffold</span>
+            </div>
+            <p class="text-xs text-ink-secondary">Showing reference inhibitor <span class="font-mono text-ink-primary">${escapeHtml(name)}</span>.</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" data-action="robot-protocol" class="btn-secondary px-3 py-1.5 text-xs">Opentrons OT-2 code</button>
+            <button type="button" data-action="lab-card" class="btn-secondary px-3 py-1.5 text-xs">Wet-lab SOP (.md)</button>
+          </div>
+        </div>
+        <p class="text-xs text-ink-muted">Retrosynthesis route tree for custom or preset scaffolds requires local FastAPI + NIM backend (<code>python serve_cockpit.py</code>).</p>
+      </div>
+    `;
+  }
   const input = document.getElementById('workbenchSmilesInput');
   if (input) {
     input.value = smiles;
