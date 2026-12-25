@@ -39,10 +39,10 @@
 
   <!-- Design System Stylesheets -->
   <link rel="stylesheet" href="./css/tokens.css?v=20261225c"/>
-  <link rel="stylesheet" href="./css/base.css?v=20261225h"/>
+  <link rel="stylesheet" href="./css/base.css?v=20261225i"/>
   <link rel="stylesheet" href="./css/sections.css?v=20261225e"/>
   <link rel="stylesheet" href="./css/pose-lab.css?v=20261220v5"/>
-  <link rel="stylesheet" href="./css/pipeline-cli.css?v=20261225c"/>
+  <link rel="stylesheet" href="./css/pipeline-cli.css?v=20261225e"/>
   <link rel="stylesheet" href="./css/motion.css?v=20261221m"/>
 
   <!-- Theme Toggle & Copy Helpers -->
@@ -51,7 +51,7 @@
   <!-- Telemetry Hydrator and Dumbbell Chart -->
   <script src="./js/data-hydrator.js?v=20261219a" defer></script>
   <script type="module" src="./js/charts.js?v=20261225h"></script>
-  <script type="module" src="./js/hero-switcher.js?v=20261225e"></script>
+  <script type="module" src="./js/hero-switcher.js?v=20261225i"></script>
   <!-- Pipeline Flow Diagram & Two-Pane CLI Builder -->
   <script type="module" src="./js/pipeline.js?v=20261225e"></script>
   <script type="module" src="./js/cli-builder.js?v=20261225h"></script>
@@ -206,7 +206,7 @@
             <span id="heroHardwareVal" class="hero-telemetry-val nowrap-unit">H100 SXM5 &middot; FP16/FP8</span>
           </div>
           <div class="hero-telemetry-cell">
-            <span class="hero-telemetry-key">Output Parity</span>
+            <span id="heroParityKey" class="hero-telemetry-key">Output Parity</span>
             <span id="heroParityVal" class="hero-telemetry-val nowrap-unit">C&alpha; RMSD 0.38&ndash;0.51 &Aring;</span>
           </div>
         </div>
@@ -394,7 +394,8 @@
       </div>
 
       <figure class="studio-preview-figure">
-        <img src="./assets/img/cockpit_preview.webp" alt="Discovery Cockpit preview showing KRAS G12D (7RPZ) offline screening results and Pareto affinity vs QED scatter plot" width="1120" height="700" class="studio-preview-img" loading="lazy" decoding="async"/>
+        <img src="./assets/img/cockpit_preview.webp" alt="Discovery Cockpit light-mode preview showing KRAS G12D (7RPZ) offline screening results and Pareto affinity vs QED scatter plot" width="1120" height="1225" class="studio-preview-img specimen-img-light" loading="lazy" decoding="async"/>
+        <img src="./assets/img/cockpit_preview_dark.webp" alt="Discovery Cockpit dark-mode preview showing KRAS G12D (7RPZ) offline screening results and Pareto affinity vs QED scatter plot" width="1120" height="1225" class="studio-preview-img specimen-img-dark" loading="lazy" decoding="async"/>
         <figcaption class="hero-specimen-caption">
           <span>Discovery Cockpit static preview (KRAS G12D &middot; 7RPZ offline run)</span>
           <span class="nowrap-unit">Zero-WebGL screenshot &middot; Live 3Dmol inside Cockpit</span>
