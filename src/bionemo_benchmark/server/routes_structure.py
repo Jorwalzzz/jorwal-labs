@@ -31,7 +31,6 @@ from bionemo_benchmark.reporting.ind_dossier import generate_ind_pdf
 from bionemo_benchmark.server.serializers import (
     BASE_DIR,
     auth_manager,
-    get_authenticated_user,
     get_client_identifiers,
     logger,
     sanitize_json_numbers,
@@ -53,7 +52,7 @@ def _is_owner_session(request: Request, user: dict[str, Any] | None = None) -> b
 
 
 def _authorize_heavy_structure_op(request: Request, action_label: str) -> tuple[Response | None, str | None]:
-    """Enforce owner bypass or authenticated atomic quota reservation when trial limits are enabled."""
+    """Enforce owner bypass or anonymous per-session trial quota when trial limits are enabled."""
     if os.environ.get("DISABLE_TRIAL_LIMIT", "").lower() in ("true", "1", "yes"):
         return None, None
 
@@ -62,36 +61,18 @@ def _authorize_heavy_structure_op(request: Request, action_label: str) -> tuple[
     if get_trial_policy(request).is_owner:
         return None, None
 
-    user = get_authenticated_user(request)
-    if not user:
-        return (
-            JSONResponse(
-                status_code=401,
-                content={
-                    "error": "AUTHENTICATION_REQUIRED",
-                    "message": f"Sign in required to perform {action_label}.",
-                    "requires_auth": True,
-                },
-            ),
-            None,
-        )
-    if str(user.get("role", "")).lower() == "owner":
-        return None, None
-
-    decision = auth_manager.consume_run(user["id"])
-    if not decision.allowed:
-        return (
-            JSONResponse(
-                status_code=429,
-                content={
-                    "error": "DAILY_QUOTA_EXCEEDED",
-                    "message": decision.message or "Daily trial quota reached.",
-                    "quota": decision.quota_info,
-                },
-            ),
-            None,
-        )
-    return None, decision.reservation_id
+    session_id, _, fp_hash, ip, ua = get_client_identifiers(request)
+    allowed, info = trial_limiter.consume_trial_run(
+        session_id=session_id,
+        fp_hash=fp_hash,
+        ip_str=ip,
+        target_name=action_label,
+        user_agent=ua,
+    )
+    if not allowed:
+        code = 429 if info.get("error") == "GLOBAL_DAILY_LIMIT_REACHED" else 403
+        return JSONResponse(status_code=code, content=info), None
+    return None, None
 
 
 @router.post("/api/target/fetch")

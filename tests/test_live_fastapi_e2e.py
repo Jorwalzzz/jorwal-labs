@@ -125,12 +125,7 @@ def test_live_fastapi_cockpit_e2e(tmp_path: Path, browser: Any) -> None:
         page.goto(f"{base_url}/cockpit.html", wait_until="networkidle")
         page.keyboard.press("Escape")
 
-        # 1. Trigger discovery run -> unconditional 1-click reviewer demo login flow
-        page.locator("#runBtn").click()
-        demo_btn = page.locator('[data-action="demo-login"]').first
-        demo_btn.wait_for(state="visible", timeout=5000)
-        demo_btn.click()
-        page.locator("#authModal[open]").wait_for(state="detached", timeout=5000)
+        # 1. Trigger discovery run directly (login/signup system removed)
         page.locator("#runBtn[data-action='run-discovery']").wait_for(state="visible", timeout=5000)
         page.locator("#runBtn").click()
 

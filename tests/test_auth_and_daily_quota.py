@@ -138,68 +138,34 @@ class TestAuthManager:
         assert d_new.quota_info["runs_remaining"] == 4
 
 
-def test_api_auth_and_feedback_flow():
-    """Verify end-to-end FastAPI routes for cookie-based auth and feedback."""
+def test_api_anonymous_feedback_and_auth_routes_removed():
+    """Verify /api/auth/* routes are removed and /api/feedback works anonymously with CSRF."""
     from starlette.testclient import TestClient
 
     from serve_cockpit import app
 
     client = TestClient(app)
 
-    # 1. Check unauthenticated me
-    resp = client.get("/api/auth/me")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["authenticated"] is False
-    assert "quota" in data
-    assert "seconds_remaining" in data["quota"]
+    # 1. Auth login/signup endpoints return 404
+    for path in ("/api/auth/me", "/api/auth/login", "/api/auth/register", "/api/auth/demo-login", "/api/auth/logout"):
+        r = client.get(path) if path.endswith("/me") else client.post(path, headers={"X-BioNeMo-CSRF": "1"})
+        assert r.status_code == 404, f"Expected 404 for removed {path}, got {r.status_code}"
 
-    # 2. Unauthenticated feedback submission rejected
-    unauth_fb = client.post(
-        "/api/feedback",
-        json={"rating": 5, "comments": "Great discovery run!", "target_name": "KRAS G12D"},
-    )
-    assert unauth_fb.status_code == 401
-
-    # 3. Demo evaluator login authenticates via HttpOnly cookie (no raw bearer token in JSON)
-    login_resp = client.post("/api/auth/demo-login", headers={"X-BioNeMo-CSRF": "1"})
-    assert login_resp.status_code == 200
-    login_data = login_resp.json()
-    assert login_data["success"] is True
-    assert "token" not in login_data
-    assert "bionemo_auth_token" in login_resp.cookies
-    assert login_data["user"]["email"] == "evaluator@bionemo.org"
-
-    # 4. Authenticated me via HttpOnly cookie
-    me_resp = client.get("/api/auth/me")
-    assert me_resp.status_code == 200
-    me_data = me_resp.json()
-    assert me_data["authenticated"] is True
-    assert me_data["user"]["email"] == "evaluator@bionemo.org"
-    assert me_data["quota"]["runs_remaining"] <= 5
-
-    # 5. Authenticated feedback submission succeeds via cookie
-    auth_fb = client.post(
+    # 2. Anonymous feedback succeeds with CSRF header
+    fb = client.post(
         "/api/feedback",
         headers={"X-BioNeMo-CSRF": "1"},
         json={"rating": 5, "category": "Lead Candidates", "comments": "Excellent docking poses.", "target_name": "KRAS G12D"},
     )
-    assert auth_fb.status_code == 200
-    assert auth_fb.json()["success"] is True
+    assert fb.status_code == 200
+    assert fb.json()["success"] is True
 
-    # 6. Retrieve feedback history
+    # 3. Retrieve feedback history anonymously
     fb_list = client.get("/api/feedback")
     assert fb_list.status_code == 200
     items = fb_list.json()["feedback"]
     assert len(items) >= 1
     assert any(item["comments"] == "Excellent docking poses." for item in items)
-
-    # 7. Logout clears session
-    logout_resp = client.post("/api/auth/logout", headers={"X-BioNeMo-CSRF": "1"})
-    assert logout_resp.status_code == 200
-    me_after_logout = client.get("/api/auth/me")
-    assert me_after_logout.status_code == 200
-    assert me_after_logout.json()["authenticated"] is False
 
 
 def test_email_validation_rules():
@@ -249,31 +215,15 @@ def test_email_validation_rules():
         assert kind == "invalid"
 
 
-def test_api_validate_email_endpoint():
-    """Verify POST /api/auth/validate-email returns real-time feedback."""
+def test_api_validate_email_endpoint_removed():
+    """Verify POST /api/auth/validate-email was removed with login/signup system."""
     from starlette.testclient import TestClient
 
     from serve_cockpit import app
 
     client = TestClient(app)
-
-    # Valid academic
-    r1 = client.post("/api/auth/validate-email", json={"email": "dr.smith@harvard.edu"})
-    assert r1.status_code == 200
-    assert r1.json()["valid"] is True
-    assert r1.json()["classification"] == "academic"
-
-    # Typo suggestion
-    r2 = client.post("/api/auth/validate-email", json={"email": "test@gmai.com"})
-    assert r2.status_code == 200
-    assert r2.json()["valid"] is False
-    assert r2.json()["suggestion"] == "test@gmail.com"
-
-    # Disposable rejected
-    r3 = client.post("/api/auth/validate-email", json={"email": "throwaway@tempmail.com"})
-    assert r3.status_code == 200
-    assert r3.json()["valid"] is False
-    assert r3.json()["classification"] == "disposable"
+    r = client.post("/api/auth/validate-email", json={"email": "dr.smith@harvard.edu"})
+    assert r.status_code == 404
 
 
 def test_registration_rejects_disposable_and_typo_emails(auth_mgr):
@@ -392,8 +342,8 @@ def test_parallel_consume_run_race_safety(tmp_path):
     assert denied_count == 7
 
 
-def test_api_quota_enforcement_and_refund_on_upstream_5xx(monkeypatch):
-    """With DISABLE_TRIAL_LIMIT=false, /api/run enforces quota and refunds slots on upstream failures."""
+def test_api_anonymous_run_and_csrf_guard(monkeypatch):
+    """Verify /api/run works without login while enforcing CSRF origin checks."""
     from starlette.testclient import TestClient
 
     import bionemo_benchmark.server.routes_campaign as routes_campaign_mod
@@ -402,23 +352,15 @@ def test_api_quota_enforcement_and_refund_on_upstream_5xx(monkeypatch):
     monkeypatch.setenv("DISABLE_TRIAL_LIMIT", "false")
     client = TestClient(app, raise_server_exceptions=False)
 
-    # Unauthenticated run blocked
-    unauth = client.post(
+    # Cross-origin run blocked by CSRF guard
+    csrf_blocked = client.post(
         "/api/run?target=KRAS+G12D&candidates=2",
-        headers={"X-BioNeMo-CSRF": "1"},
+        headers={"Origin": "https://evil.attacker.example", "X-BioNeMo-CSRF": "1"},
     )
-    assert unauth.status_code == 401
+    assert csrf_blocked.status_code == 403
+    assert csrf_blocked.json()["error"] == "CSRF_ORIGIN_REJECTED"
 
-    reg = client.post(
-        "/api/auth/register",
-        json={"email": "quota_tester@mit.edu", "password": "StrongPassword123!"},
-    )
-    assert reg.status_code == 200
-    assert "token" not in reg.json()
-    assert "bionemo_auth_token" in reg.cookies
-    hdrs = {"X-BioNeMo-CSRF": "1"}
-
-    # Simulate upstream 5xx / runtime error inside orchestrator -> reservation MUST refund cleanly
+    # Simulate upstream failure -> clean 500 error masking internal details
     class FailingOrchestrator:
         mock = False
         api_key = "nvapi-test"
@@ -426,24 +368,15 @@ def test_api_quota_enforcement_and_refund_on_upstream_5xx(monkeypatch):
         def run_discovery_campaign(self, **kwargs):
             raise RuntimeError("Upstream NIM 503 Service Unavailable")
 
+    hdrs = {"X-BioNeMo-CSRF": "1"}
     with monkeypatch.context() as ctx:
         ctx.setattr(routes_campaign_mod, "make_orchestrator", lambda **kw: FailingOrchestrator())
         failed = client.post("/api/run?target=KRAS+G12D&candidates=2", headers=hdrs)
         assert failed.status_code == 500
 
-    # Verify quota was refunded (still 5 runs remaining)
-    me_after_fail = client.get("/api/auth/me")
-    assert me_after_fail.status_code == 200
-    assert me_after_fail.json()["quota"]["runs_remaining"] == 5
-
-    # Consume all 5 valid runs -> 6th returns 429
-    for idx in range(5):
-        ok_run = client.post("/api/run?target=KRAS+G12D&candidates=2", headers=hdrs)
-        assert ok_run.status_code == 200, f"Run {idx + 1} failed: {ok_run.text}"
-
-    blocked = client.post("/api/run?target=KRAS+G12D&candidates=2", headers=hdrs)
-    assert blocked.status_code == 429
-    assert blocked.json()["error"] == "DAILY_QUOTA_EXCEEDED"
+    # Valid anonymous run succeeds directly without sign-in
+    ok_run = client.post("/api/run?target=KRAS+G12D&candidates=2", headers=hdrs)
+    assert ok_run.status_code == 200, f"Anonymous run failed: {ok_run.text}"
 
 
 def test_shared_demo_logout_isolation_and_auth_hardening(auth_mgr):

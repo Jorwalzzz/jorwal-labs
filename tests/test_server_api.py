@@ -101,68 +101,28 @@ class TestAuthAndQuotaEndpoints:
         assert "runs_remaining" in data
         assert data["runs_remaining"] >= 0
 
-    def test_unauthenticated_me_endpoint(self, client):
-        res = client.get("/api/auth/me")
-        assert res.status_code == 200
-        data = res.json()
-        assert data["authenticated"] is False
-        assert "quota" in data
-
-    def test_register_and_login_flow(self, client):
-        test_email = "scientist_hermetic_unit_test@stanford.edu"
-        reg_payload = {
-            "email": test_email,
-            "password": "StrongPassword123!",
-            "full_name": "Hermetic Scientist",
-            "organization": "Stanford BioE",
-        }
-        reg_res = client.post(
-            "/api/auth/register",
-            json=reg_payload,
-            headers={"X-BioNeMo-CSRF": "1"},
-        )
-        assert reg_res.status_code == 200, f"Registration failed: {reg_res.text}"
-        reg_body = reg_res.json()
-        assert reg_body["success"] is True
-        assert "token" not in reg_body
-        assert "bionemo_auth_token" in reg_res.cookies
-
-        # Duplicate registration must be rejected with 400
-        dup_res = client.post(
-            "/api/auth/register",
-            json=reg_payload,
-            headers={"X-BioNeMo-CSRF": "1"},
-        )
-        assert dup_res.status_code == 400
-
-        # Valid login must succeed and issue HttpOnly auth cookie
-        login_res = client.post(
-            "/api/auth/login",
-            json={"email": test_email, "password": "StrongPassword123!"},
-            headers={"X-BioNeMo-CSRF": "1"},
-        )
-        assert login_res.status_code == 200
-        assert login_res.json()["success"] is True
-        assert "bionemo_auth_token" in login_res.cookies
-
-        # Wrong password must fail closed with 401
-        bad_login = client.post(
-            "/api/auth/login",
-            json={"email": test_email, "password": "WrongPassword999!"},
-            headers={"X-BioNeMo-CSRF": "1"},
-        )
-        assert bad_login.status_code == 401
+    def test_auth_endpoints_removed(self, client):
+        assert client.get("/api/auth/me").status_code == 404
+        assert client.post("/api/auth/login", json={}, headers={"X-BioNeMo-CSRF": "1"}).status_code == 404
+        assert client.post("/api/auth/register", json={}, headers={"X-BioNeMo-CSRF": "1"}).status_code == 404
+        assert client.post("/api/auth/demo-login", headers={"X-BioNeMo-CSRF": "1"}).status_code == 404
+        assert client.post("/api/auth/logout", headers={"X-BioNeMo-CSRF": "1"}).status_code == 404
+        assert client.post("/api/auth/validate-email", json={}, headers={"X-BioNeMo-CSRF": "1"}).status_code == 404
 
 
 class TestPhase0HardeningAndAllowlists:
-    """Verifies fail-closed defaults, TrustedHost, HSTS, CORS on ASGI errors, and allowlisted routes."""
+    """Verifies CSRF defaults, TrustedHost, HSTS, CORS on ASGI errors, and allowlisted routes."""
 
     def test_version_and_fail_closed_default(self, client, monkeypatch):
         assert app.version == "2.3.0"
         monkeypatch.delenv("DISABLE_TRIAL_LIMIT", raising=False)
-        res = client.post("/api/redock", json={"smiles": "CC", "target": "KRAS"})
-        assert res.status_code == 401
-        assert res.json()["error"] == "AUTHENTICATION_REQUIRED"
+        res = client.post(
+            "/api/redock",
+            json={"smiles": "CC", "target": "KRAS"},
+            headers={"Origin": "https://evil.attacker.example"},
+        )
+        assert res.status_code == 403
+        assert res.json()["error"] == "CSRF_ORIGIN_REJECTED"
 
     def test_trusted_host_rejects_untrusted_host(self, client):
         res = client.get("/api/health", headers={"Host": "evil.attacker.example"})

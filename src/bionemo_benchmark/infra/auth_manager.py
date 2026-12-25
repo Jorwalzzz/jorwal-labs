@@ -1312,10 +1312,17 @@ class AuthManager:
         target_complex: str = "General",
         client_ip: str = "Unknown",
     ) -> tuple[bool, dict[str, Any], str]:
-        """Validate, sanitize, and persist authenticated researcher feedback in SQLite WAL."""
+        """Validate, sanitize, and persist researcher feedback in SQLite WAL."""
         profile = self.get_user_profile(user_id)
         if not profile:
-            return False, {}, "User profile not found."
+            if user_id == "anonymous":
+                profile = {
+                    "email": "anonymous@workstation",
+                    "full_name": "Anonymous Researcher",
+                    "organization": "Open Access",
+                }
+            else:
+                return False, {}, "User profile not found."
 
         category_clean = (category or "").strip()
         if category_clean not in VALID_FEEDBACK_CATEGORIES:

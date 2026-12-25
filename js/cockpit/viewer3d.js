@@ -5,8 +5,6 @@
 
 import { state, probeBackendHealth, TARGETS } from './state.js';
 import { showToast, renderLeads, updateKpisFromLeads, renderRedockDeltaStrip } from './ui-controls.js';
-import { clientAuth } from './api.js';
-import { openAuthModal } from './modals.js';
 import { renderPareto } from './charts.js';
 import { openModalDialog, closeModalDialog } from '../shared/dom-utils.js';
 
@@ -1526,12 +1524,7 @@ export function evaluateClientRedock(smiles, targetName) {
 }
 
 export async function triggerRedockFromWorkbench() {
-  const backendUp = await probeBackendHealth();
-  if (backendUp && !clientAuth.isLoggedIn() && !window.isOwner) {
-    clientAuth.pendingAction = 'redock';
-    openAuthModal('Sign-In Required: Please sign in or register to test chemical modifications and re-dock leads.');
-    return;
-  }
+  await probeBackendHealth();
   const smilesInput = document.getElementById('workbenchSmilesInput');
   const smiles = smilesInput ? smilesInput.value : '';
   let target = document.getElementById('targetSelect')?.value || '7RPZ';

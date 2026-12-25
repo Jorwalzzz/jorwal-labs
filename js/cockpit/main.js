@@ -101,13 +101,6 @@ import {
 } from './ui-controls.js';
 
 import {
-  openAuthModal,
-  closeAuthModal,
-  switchAuthTab,
-  handleAuthLogin,
-  handleDemoLogin,
-  handleAuthRegister,
-  handleLogout,
   openQuotaModal,
   closeQuotaModal,
   openFeedbackModal,
@@ -169,20 +162,15 @@ if (typeof window !== 'undefined') {
   window.clientAuth = clientAuth;
 }
 
-// ─── Header Auth / Static Mode UI ─────────────────────────────────────────
+// ─── Header Static Mode UI ────────────────────────────────────────────────
 export function updateHeaderAuthUI(forceStatic = false) {
   const isLoopback = !forceStatic && typeof window !== 'undefined' &&
     (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-  const authHud = document.getElementById('authHudContainer');
   const staticDemo = document.getElementById('staticDemoContainer');
   const ownerAccess = document.getElementById('ownerAccessContainer');
 
   if (!isLoopback) {
-    if (authHud) {
-      authHud.style.display = 'none';
-      authHud.classList.add('hidden');
-    }
     if (staticDemo) {
       staticDemo.style.display = 'flex';
       staticDemo.classList.remove('hidden');
@@ -192,10 +180,6 @@ export function updateHeaderAuthUI(forceStatic = false) {
       ownerAccess.classList.add('hidden');
     }
   } else {
-    if (authHud) {
-      authHud.style.display = 'flex';
-      authHud.classList.remove('hidden');
-    }
     if (staticDemo) {
       staticDemo.style.display = 'none';
       staticDemo.classList.add('hidden');
@@ -276,11 +260,6 @@ function dispatchAction(action, el, event) {
     case 'close-feedback-modal': return closeFeedbackModal();
     case 'open-static-demo-modal': return openStaticDemoModal();
     case 'close-static-demo-modal': return closeStaticDemoModal();
-    case 'open-auth-modal': return openAuthModal(el.dataset.arg || undefined);
-    case 'close-auth-modal': return closeAuthModal();
-    case 'switch-auth-tab': return switchAuthTab(el.dataset.arg);
-    case 'demo-login': return handleDemoLogin();
-    case 'logout': return handleLogout();
     case 'open-install-modal': return openInstallModal();
     case 'close-install-modal': return closeInstallModal();
     case 'download-installer': return downloadInstaller(el.dataset.arg);
@@ -375,9 +354,7 @@ document.addEventListener('submit', (e) => {
   const form = e.target;
   if (!form || !form.getAttribute) return;
   const act = form.getAttribute('data-submit-action');
-  if (act === 'auth-login') handleAuthLogin(e);
-  else if (act === 'auth-register') handleAuthRegister(e);
-  else if (act === 'feedback-submit') handleFeedbackSubmit(e);
+  if (act === 'feedback-submit') handleFeedbackSubmit(e);
 });
 
 // ─── Universal Keyboard Listeners (Escape & Non-Native Card Triggers) ────────

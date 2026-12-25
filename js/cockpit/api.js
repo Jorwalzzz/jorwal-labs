@@ -7,7 +7,7 @@ import { isStaticHost, probeBackendHealth, state, TARGETS } from './state.js';
 import { TARGET_PRESETS } from '../data/target-presets.js';
 import { renderLeads, pushRunHistory, renderRunHistoryStrip, setAgent, resetAgents, logEntry, showToast, sleep, updateProvenanceBanner } from './ui-controls.js';
 import { renderPareto } from './charts.js';
-import { openAuthModal, openQuotaModal } from './modals.js';
+import { openQuotaModal } from './modals.js';
 
 let _cachedClientFp = null;
 
@@ -316,43 +316,11 @@ export class ClientAuthManager {
   async init() {
     const backendUp = await probeBackendHealth();
     this.isStaticHost = !backendUp;
-
-    if (backendUp) {
-      try {
-        const res = await fetch('./api/auth/me', { credentials: 'same-origin' });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.authenticated && data.user) {
-            this.user = data.user;
-            try {
-              localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
-            } catch (_) {}
-          } else {
-            this.user = null;
-            try { localStorage.removeItem('bionemo_auth_session'); } catch (_) {}
-          }
-        } else {
-          this.user = null;
-          try { localStorage.removeItem('bionemo_auth_session'); } catch (_) {}
-        }
-      } catch (err) {
-        console.warn('Backend auth session check failed; failing closed:', err);
-        this.user = null;
-        try { localStorage.removeItem('bionemo_auth_session'); } catch (_) {}
-      }
-    } else {
-      try {
-        const stored = localStorage.getItem('bionemo_auth_session');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed && parsed.user && parsed.user.email) {
-            this.user = parsed.user;
-          }
-        }
-      } catch (e) {
-        console.warn('Failed to parse cached static session:', e);
-      }
-    }
+    // Purge legacy client-side auth caches if present
+    try {
+      localStorage.removeItem('bionemo_auth_session');
+      localStorage.removeItem('bionemo_registered_users');
+    } catch (_) {}
 
     this.renderHUD();
     if (this.tickIntervalId) {
@@ -362,33 +330,21 @@ export class ClientAuthManager {
   }
 
   isLoggedIn() {
-    return !!this.user;
+    return true;
   }
 
   getCurrentUser() {
-    return this.user;
+    return null;
   }
 
   getQuota() {
     const cycle = computeISTCycleInfo();
-    if (!this.user) {
-      return {
-        allowed: false,
-        runs_used: 0,
-        runs_remaining: MAX_DAILY_RUNS,
-        max_runs: MAX_DAILY_RUNS,
-        is_locked: false,
-        requires_login: true,
-        ...cycle
-      };
-    }
-
-    const quotaKey = `bionemo_quota_${this.user.id || this.user.user_id || 'demo'}_${cycle.cycleKey}`;
+    const quotaKey = `bionemo_quota_open_${cycle.cycleKey}`;
     let runsUsed = 0;
     try {
       runsUsed = parseInt(localStorage.getItem(quotaKey) || '0', 10);
       if (isNaN(runsUsed) || runsUsed < 0) runsUsed = 0;
-    } catch (e) {
+    } catch (_) {
       runsUsed = 0;
     }
 
@@ -405,21 +361,16 @@ export class ClientAuthManager {
   }
 
   consumeRun() {
-    if (!this.user) return false;
     const cycle = computeISTCycleInfo();
-    const quotaKey = `bionemo_quota_${this.user.id || this.user.user_id || 'demo'}_${cycle.cycleKey}`;
+    const quotaKey = `bionemo_quota_open_${cycle.cycleKey}`;
     let runsUsed = 0;
     try {
       runsUsed = parseInt(localStorage.getItem(quotaKey) || '0', 10);
       if (isNaN(runsUsed) || runsUsed < 0) runsUsed = 0;
-    } catch (e) {
+    } catch (_) {
       runsUsed = 0;
     }
-
-    if (runsUsed >= MAX_DAILY_RUNS) {
-      return false;
-    }
-
+    if (runsUsed >= MAX_DAILY_RUNS) return false;
     runsUsed += 1;
     try {
       localStorage.setItem(quotaKey, String(runsUsed));
@@ -430,215 +381,10 @@ export class ClientAuthManager {
     return true;
   }
 
-  async login(email, password) {
-    email = (email || '').trim().toLowerCase();
-    password = String(password ?? '');
-
-    const backendUp = await probeBackendHealth();
-    this.isStaticHost = !backendUp;
-    if (backendUp) {
-      try {
-        const hpVal = document.getElementById('authLoginHp')?.value || '';
-        const res = await fetch('./api/auth/login', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' },
-          body: JSON.stringify({
-            email,
-            password,
-            website: hpVal,
-            _form_rendered_at: window._bionemoModalRenderedAt || undefined
-          })
-        });
-        if (res.ok) {
-          const data = await res.json().catch(() => null);
-          if (!data || !data.user) {
-            return { success: false, message: 'Invalid response from authentication server.' };
-          }
-          this.user = data.user;
-          try {
-            localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
-          } catch (_) {}
-          this.renderHUD();
-          return { success: true, user: this.user };
-        }
-        const errData = await res.json().catch(() => ({}));
-        return { success: false, message: errData.message || 'Invalid email or password.' };
-      } catch (err) {
-        console.warn('Backend login error (failing closed):', err);
-        return { success: false, message: 'Authentication server error. Please try again.' };
-      }
-    }
-
-    try {
-      const usersRaw = localStorage.getItem('bionemo_registered_users');
-      const users = usersRaw ? JSON.parse(usersRaw) : {};
-      const u = users[email];
-      if (u && u.password_salt && u.password_pbkdf2) {
-        const { hashHex } = await deriveStaticPasswordHash(password, u.password_salt);
-        if (constantTimeEqual(u.password_pbkdf2, hashHex)) {
-          this.user = { id: u.id, email: u.email, full_name: u.full_name, organization: u.organization };
-          localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
-          this.renderHUD();
-          return { success: true, user: this.user };
-        }
-      }
-    } catch (e) {
-      console.warn('Local account verification error:', e);
-    }
-
-    return { success: false, message: 'Invalid credentials. For instant demo access, use the 1-Click Evaluator Sign In.' };
-  }
-
-  async demoLogin() {
-    const backendUp = await probeBackendHealth();
-    this.isStaticHost = !backendUp;
-    if (backendUp) {
-      try {
-        const res = await fetch('./api/auth/demo-login', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'X-BioNeMo-CSRF': '1' }
-        });
-        if (res.ok) {
-          const data = await res.json().catch(() => null);
-          if (!data || !data.user) {
-            return { success: false, message: 'Invalid response from demo authentication server.' };
-          }
-          this.user = data.user;
-          try {
-            localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
-          } catch (_) {}
-          this.renderHUD();
-          return { success: true, user: this.user };
-        }
-        const errData = await res.json().catch(() => ({}));
-        return { success: false, message: errData.message || 'Demo authentication rejected by server.' };
-      } catch (e) {
-        console.warn('Backend demo-login error (failing closed):', e);
-        return { success: false, message: 'Backend demo sign-in unavailable.' };
-      }
-    }
-
-    this.user = {
-      id: 'usr_evaluator_2026',
-      email: 'evaluator@bionemo.org',
-      full_name: 'BioNeMo Peer Evaluator',
-      organization: 'Global Bio-Computational Initiative'
-    };
-    try {
-      localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
-    } catch (_) {}
-    this.renderHUD();
-    return { success: true, user: this.user };
-  }
-
-  async register(fullName, organization, email, password) {
-    fullName = (fullName || 'Researcher').trim();
-    organization = (organization || 'Independent').trim();
-    email = (email || '').trim().toLowerCase();
-    password = String(password ?? '');
-
-    if (!email || !email.includes('@')) {
-      return { success: false, message: 'Valid email address required.' };
-    }
-    if (password.length < 8 || !/[a-zA-Z]/.test(password) || !/\d/.test(password)) {
-      return { success: false, message: 'Password must be at least 8 characters with letters and numbers.' };
-    }
-
-    const backendUp = await probeBackendHealth();
-    this.isStaticHost = !backendUp;
-    if (backendUp) {
-      try {
-        const hpVal = document.getElementById('authRegHp')?.value || '';
-        const res = await fetch('./api/auth/register', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' },
-          body: JSON.stringify({
-            full_name: fullName,
-            organization,
-            email,
-            password,
-            website: hpVal,
-            _form_rendered_at: window._bionemoModalRenderedAt || undefined
-          })
-        });
-        if (res.ok) {
-          const data = await res.json().catch(() => null);
-          if (!data || !data.user) {
-            return { success: false, message: 'Invalid response from registration server.' };
-          }
-          this.user = data.user;
-          try {
-            localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
-          } catch (_) {}
-          this.renderHUD();
-          return { success: true, user: this.user };
-        }
-        const errData = await res.json().catch(() => ({}));
-        return { success: false, message: errData.message || 'Registration failed.' };
-      } catch (err) {
-        console.warn('Backend register error (failing closed):', err);
-        return { success: false, message: 'Registration server error. Please try again.' };
-      }
-    }
-
-    try {
-      const usersRaw = localStorage.getItem('bionemo_registered_users');
-      const users = usersRaw ? JSON.parse(usersRaw) : {};
-      if (users[email]) {
-        return { success: false, message: 'An account with this email already exists. Please sign in.' };
-      }
-      const newId = `usr_${Math.random().toString(36).substring(2, 10)}`;
-      const { saltHex, hashHex } = await deriveStaticPasswordHash(password);
-      users[email] = {
-        id: newId,
-        email,
-        full_name: fullName,
-        organization,
-        password_salt: saltHex,
-        password_pbkdf2: hashHex,
-        created_at: Math.floor(Date.now() / 1000)
-      };
-      localStorage.setItem('bionemo_registered_users', JSON.stringify(users));
-
-      this.user = { id: newId, email, full_name: fullName, organization };
-      localStorage.setItem('bionemo_auth_session', JSON.stringify({ user: this.user }));
-      this.renderHUD();
-      return { success: true, user: this.user };
-    } catch (e) {
-      return { success: false, message: 'Failed to save account locally (WebCrypto/storage required). Use 1-Click Evaluator Demo Sign In.' };
-    }
-  }
-
-  logout() {
-    if (state.isBackendAvailable) {
-      fetch('./api/auth/logout', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'X-BioNeMo-CSRF': '1'
-        }
-      }).catch(() => {});
-    }
-    this.user = null;
-    try {
-      localStorage.removeItem('bionemo_auth_session');
-    } catch (e) {}
-    const fbId = document.getElementById('feedbackUserIdentity');
-    if (fbId) fbId.textContent = 'Not signed in';
-    this.renderHUD();
-    showToast('Signed out of researcher session.');
-  }
-
   async submitFeedback(payload) {
     const backendUp = await probeBackendHealth();
     this.isStaticHost = !backendUp;
     if (backendUp) {
-      if (!this.user) {
-        return { success: false, message: 'Authentication required to submit feedback.' };
-      }
       try {
         const headers = { 'Content-Type': 'application/json', 'X-BioNeMo-CSRF': '1' };
         const hpVal = document.getElementById('feedbackHp')?.value || '';
@@ -677,7 +423,7 @@ export class ClientAuthManager {
       `**Target Complex:** ${payload.target_name || 'KRAS G12D'}`,
       `**Category:** ${payload.category || 'General'}`,
       `**Rating:** ${payload.rating || 5}/5`,
-      `**Researcher:** ${this.user ? `${this.user.full_name} (${this.user.organization || 'Independent'})` : 'Static Web Visitor'}`,
+      '**Researcher:** Anonymous Researcher',
       '',
       '**Observations:**',
       payload.comments || ''
@@ -698,9 +444,9 @@ export class ClientAuthManager {
       const entry = {
         id: `fb-${Math.random().toString(36).substring(2, 8)}`,
         timestamp: Math.floor(Date.now() / 1000),
-        user_email: this.user ? this.user.email : 'visitor@static-preview',
-        full_name: this.user ? this.user.full_name : 'Static Visitor',
-        organization: this.user ? this.user.organization : 'Public Web',
+        user_email: 'anonymous@workstation',
+        full_name: 'Anonymous Researcher',
+        organization: 'Open Access',
         category: payload.category || 'General',
         rating: payload.rating || 5,
         comments: payload.comments || '',
@@ -717,10 +463,8 @@ export class ClientAuthManager {
     try {
       const existingRaw = localStorage.getItem('bionemo_feedback_store');
       if (!existingRaw) return [];
-      const list = JSON.parse(existingRaw);
-      if (!this.user) return [];
-      return list.filter(item => item.user_email === this.user.email);
-    } catch (e) {
+      return JSON.parse(existingRaw);
+    } catch (_) {
       return [];
     }
   }
@@ -731,12 +475,6 @@ export class ClientAuthManager {
     if (modalEl) {
       modalEl.textContent = quota.countdown;
     }
-
-    const hudCountdown = document.getElementById('hudCountdownText');
-    if (hudCountdown) {
-      hudCountdown.textContent = `${quota.countdown} (3:00 PM IST)`;
-    }
-
     if (quota.secondsRemaining === 86399) {
       this.renderHUD();
       showToast('Synchronized 3:00 PM IST cycle refreshed. 5 new discovery runs granted.');
@@ -744,94 +482,32 @@ export class ClientAuthManager {
   }
 
   renderHUD() {
-    const container = document.getElementById('authHudContainer');
-    if (!container) return;
-
     const quota = this.getQuota();
-
-    if (!this.user) {
-      container.innerHTML = `
-        <button type="button" id="authBtn" data-action="open-auth-modal" class="btn-secondary px-2.5 py-1 text-xs whitespace-nowrap" title="Sign in for 5 free local runs/day">Sign in</button>
-      `;
-    } else {
-      const shortEmail = this.user.email.length > 20 ? this.user.email.substring(0, 18) + '...' : this.user.email;
-      const pillClass = quota.runs_remaining > 0 ? 'badge-measured' : 'badge-red';
-
-      container.innerHTML = `
-        <div class="flex items-center gap-2">
-          <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg cockpit-subcard text-xs font-mono">
-            <span title="${escapeHtml(this.user.email)}">${escapeHtml(shortEmail)}</span>
-          </div>
-
-          <div class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono font-bold ${pillClass}" title="Synchronized refresh at 3:00 PM IST">
-            <span>Runs ${quota.runs_remaining}/${quota.max_runs}</span>
-          </div>
-
-          <div id="hudCountdownText" class="hidden md:inline-flex text-[11px] font-mono px-2 py-1 rounded border" style="background: var(--color-amber-warn-tint); border-color: var(--color-amber-warn-border); color: var(--color-amber-warn);" title="Universal synchronized reset at 3:00 PM IST (09:30 UTC)">
-            ${quota.countdown} (3:00 PM IST)
-          </div>
-
-          <button type="button" data-action="logout" aria-label="Sign Out" title="Sign Out" class="px-2 py-1 rounded-lg text-xs font-semibold btn-ghost transition-colors">
-            &times;
-          </button>
-        </div>
-      `;
-    }
-
-    // Update Run Controls based on Sign-In state and backend availability
-    const banner = document.getElementById('authRequiredBanner');
-    const backendUp = Boolean(state.isBackendAvailable);
-    if (banner) {
-      if (backendUp && !this.user && window.isOwner !== true) {
-        banner.style.display = 'block';
-        banner.classList.remove('hidden');
-      } else {
-        banner.style.display = 'none';
-        banner.classList.add('hidden');
-      }
-    }
-
     const runBtn = document.getElementById('runBtn');
     const runLabel = document.getElementById('runLabel');
     if (runBtn && !state.isRunning) {
+      runBtn.style.removeProperty('background');
+      runBtn.style.removeProperty('border-color');
+      runBtn.style.removeProperty('color');
+      runBtn.className = 'btn-cta w-full py-2.5 px-4 text-[13px] flex items-center justify-center gap-2';
       if (window.isOwner === true) {
-        runBtn.className = 'btn-cta w-full py-2.5 px-4 text-[13px] flex items-center justify-center gap-2';
         runBtn.dataset.action = 'run-discovery';
         if (runLabel) runLabel.textContent = 'Run Autonomous Discovery (Owner)';
-      } else if (!backendUp) {
-        runBtn.className = 'btn-cta w-full py-2.5 px-4 text-[13px] flex items-center justify-center gap-2';
+      } else if (!state.isBackendAvailable) {
         runBtn.dataset.action = 'run-discovery';
         if (runLabel) runLabel.textContent = 'Run Autonomous Discovery';
-      } else if (!this.user) {
-        runBtn.dataset.action = 'open-auth-modal';
-        runBtn.dataset.arg = 'Sign-In Required: Please sign in or register to launch autonomous discovery (5 free runs/day).';
-        runBtn.className = 'btn-secondary w-full py-2.5 px-4 text-[13px] flex items-center justify-center gap-2';
-        runBtn.style.removeProperty('background');
-        runBtn.style.removeProperty('border-color');
-        runBtn.style.removeProperty('color');
-        if (runLabel) runLabel.textContent = 'Sign in to run discovery (5 free/day)';
+      } else if (quota.runs_remaining <= 0) {
+        runBtn.dataset.action = 'open-quota-modal';
+        if (runLabel) runLabel.textContent = `Daily quota exhausted (${quota.countdown})`;
       } else {
-        runBtn.style.removeProperty('background');
-        runBtn.style.removeProperty('border-color');
-        runBtn.style.removeProperty('color');
-        runBtn.className = 'btn-cta w-full py-2.5 px-4 text-[13px] flex items-center justify-center gap-2';
-        if (quota.runs_remaining <= 0) {
-          runBtn.dataset.action = 'open-quota-modal';
-          if (runLabel) runLabel.textContent = `Daily quota exhausted (${quota.countdown})`;
-        } else {
-          runBtn.dataset.action = 'run-discovery';
-          if (runLabel) runLabel.textContent = 'Run Autonomous Discovery';
-        }
+        runBtn.dataset.action = 'run-discovery';
+        if (runLabel) runLabel.textContent = 'Run Autonomous Discovery';
       }
     }
 
     const trialText = document.getElementById('trialText');
     if (trialText) {
-      if (!this.user) {
-        trialText.innerHTML = `<span class="text-emerald-400 font-bold tracking-wide">Discovery Studio</span> <span class="text-amber-300 text-[11px] font-mono">· Sign in for 5 free runs/day</span>`;
-      } else {
-        trialText.innerHTML = `<span class="text-emerald-400 font-bold tracking-wide">${escapeHtml(this.user.organization || 'Research Lab')}</span> <span class="text-cyan-300 text-[11px] font-mono">· ${quota.runs_remaining} runs left (resets 3:00 PM IST)</span>`;
-      }
+      trialText.innerHTML = `<span class="text-emerald-400 font-bold tracking-wide">Discovery Studio</span> <span class="text-cyan-300 text-[11px] font-mono">· ${quota.runs_remaining} runs left (resets 3:00 PM IST)</span>`;
     }
   }
 }
@@ -878,13 +554,7 @@ export async function runDiscovery() {
 
   const isOwnerSession = window.isOwner === true;
 
-  if (backendUp && !clientAuth.isLoggedIn() && !isOwnerSession) {
-    clientAuth.pendingAction = 'discovery';
-    openAuthModal('Please sign in or register to access the free trial discovery pipeline (5 runs/day).');
-    return;
-  }
-
-  if (backendUp && clientAuth.isLoggedIn() && !isOwnerSession) {
+  if (backendUp && !isOwnerSession) {
     const quota = clientAuth.getQuota();
     if (quota.runs_remaining <= 0) {
       openQuotaModal();
@@ -988,15 +658,7 @@ export async function runDiscovery() {
         signal: abortController.signal
       });
 
-      if (res.status === 401) {
-        authBlocked = true;
-        const streamDot401 = document.getElementById('streamDot');
-        if (streamDot401) streamDot401.style.background = '#ef4444';
-        openAuthModal('Session authentication required before launching a discovery run.');
-        return;
-      }
-
-      if (res.status === 403 || res.status === 429) {
+      if (res.status === 401 || res.status === 403 || res.status === 429) {
         authBlocked = true;
         const errData = await res.json().catch(() => ({}));
         const streamDot429 = document.getElementById('streamDot');
