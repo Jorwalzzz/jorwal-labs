@@ -782,7 +782,7 @@ export async function runDiscovery() {
       };
     } else {
       const targetPreset = matchedPreset;
-      const ligandClean = (targetPreset.ligandName || info.ligandName || 'LEAD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11) || 'CANDIDATE';
+      const ligandClean = (targetPreset.ligandName || info.ligandName || 'LEAD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16) || 'CANDIDATE';
       const baseAffinity = targetPreset.affinity?.delta_g_kcal_mol ?? info.affinity?.delta_g_kcal_mol ?? -9.5;
       const baseResidues = (targetPreset.pocketResidues && targetPreset.pocketResidues.length > 0)
         ? targetPreset.pocketResidues

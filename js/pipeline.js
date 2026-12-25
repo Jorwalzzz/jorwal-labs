@@ -85,7 +85,7 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
       },
       resilience: "Automatic bounding-box re-centering on pocket centroids if ligand drifts outside catalytic radius (> 15 Å).",
       samplePayload: {
-        target: "8AZV",
+        target: "7RPZ",
         ligand: "MRTX1133_bioisostere",
         poses: 5,
         docking_mode: "focused_pocket"

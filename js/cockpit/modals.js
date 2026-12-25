@@ -175,7 +175,7 @@ export function openRobotModal() {
     const targetSelect = document.getElementById('targetSelect');
     const selTarget = targetSelect?.value || '7RPZ';
     const preset = TARGETS[selTarget] || null;
-    const fallbackId = preset ? `${(preset.ligandName || 'LEAD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11)}-SIM-01` : 'LEAD-SIM-01';
+    const fallbackId = preset ? `${(preset.ligandName || 'LEAD').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16)}-SIM-01` : 'LEAD-SIM-01';
     const fallbackSmiles = preset?.referenceSmiles || 'CC(=O)Nc1ccc(O)cc1';
     const lead = state.currentSelectedLead || (state.currentLeads && state.currentLeads[0]) || { id: fallbackId, smiles: fallbackSmiles };
     const expectedKey = `${state.runId || 'idle'}:${state.selectedLeadId || lead.id}:${state.leadRevision || 0}`;

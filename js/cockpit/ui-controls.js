@@ -906,7 +906,7 @@ export function selectLead(i) {
           </div>
 
           ${lead.pose_validation && typeof lead.pose_validation === 'object' ? `
-          <div id="posePlausibilityContainer" class="pb-4 border-b border-surface-border space-y-2">
+          <div id="posePlausibilityContainer" class="pb-5 mb-1 border-b border-surface-border space-y-2">
             <div class="flex items-baseline justify-between">
               <span class="studio-label">Pose plausibility</span>
               <span class="font-mono text-[11px] ${lead.pose_validation.passes_all ? 'text-[var(--color-signal-green)]' : 'text-[var(--color-amber-warn)]'}">${lead.pose_validation.passes_all ? 'PLAUSIBLE' : 'REVIEW'}</span>
@@ -920,7 +920,7 @@ export function selectLead(i) {
           </div>` : ''}
 
           ${Array.isArray(lead.interaction_contacts) && lead.interaction_contacts.length > 0 ? `
-          <div id="contactsContainer" class="pb-4 border-b border-surface-border space-y-2">
+          <div id="contactsContainer" class="pt-3 pb-4 border-b border-surface-border space-y-2.5">
             <div class="studio-label">Binding contacts (click to focus)</div>
             <div class="flex flex-wrap gap-1.5">
               ${lead.interaction_contacts.slice(0, 8).map((c, cIdx) => `
