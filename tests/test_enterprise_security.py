@@ -321,26 +321,16 @@ def test_root_asset_whitelist_blocking(client):
     assert r_bad2.status_code == 404
 
 
-def test_unauthenticated_redock_and_resistance_blocked(client):
-    """SEC-15: Verifies that redock and resistance simulation require authentication when trial enforcement is active."""
-    import os
-    orig = os.environ.get("DISABLE_TRIAL_LIMIT")
-    try:
-        os.environ["DISABLE_TRIAL_LIMIT"] = "false"
-        # Redock without auth
-        r_redock = client.post("/api/redock", json={"smiles": "CC", "target": "KRAS"})
-        assert r_redock.status_code == 401
-        assert r_redock.json()["error"] == "AUTHENTICATION_REQUIRED"
+def test_cross_origin_redock_and_resistance_blocked(client):
+    """SEC-15: Verifies that cross-origin redock and resistance simulation are blocked by CSRF guards."""
+    evil_headers = {"Origin": "https://evil.attacker.example", "X-BioNeMo-CSRF": "1"}
+    r_redock = client.post("/api/redock", json={"smiles": "CC", "target": "KRAS"}, headers=evil_headers)
+    assert r_redock.status_code == 403
+    assert r_redock.json()["error"] == "CSRF_ORIGIN_REJECTED"
 
-        # Resistance evolution without auth
-        r_resist = client.post("/api/resistance/evolve", json={"smiles": "CC"})
-        assert r_resist.status_code == 401
-        assert r_resist.json()["error"] == "AUTHENTICATION_REQUIRED"
-    finally:
-        if orig is None:
-            os.environ.pop("DISABLE_TRIAL_LIMIT", None)
-        else:
-            os.environ["DISABLE_TRIAL_LIMIT"] = orig
+    r_resist = client.post("/api/resistance/evolve", json={"smiles": "CC"}, headers=evil_headers)
+    assert r_resist.status_code == 403
+    assert r_resist.json()["error"] == "CSRF_ORIGIN_REJECTED"
 
 
 def test_sensitive_data_and_results_files_blocked(client, tmp_path):
