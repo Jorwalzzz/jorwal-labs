@@ -128,7 +128,7 @@ Molecular docking via DiffDock relies on reverse diffusion stochastic differenti
 │       ├── cli/                # Serve and benchmark CLI entrypoints
 │       ├── core/               # Baseline, NimBioClient, eval_suite, metrics, models, pipeline
 │       ├── domain/             # PDB utilities, 3D interactions, pose validation, OT-2 robotics
-│       ├── infra/              # Sentinel, auth, rate limiting, and message bus
+│       ├── infra/              # Sentinel, owner-mode, quota limiting, and message bus
 │       ├── mcp/                # FastMCP bioinformatics server implementation
 │       ├── reporting/          # IND dossier compiler, visualizer, NVIDIA showcase
 │       └── server/             # FastAPI cockpit server, routes, and serializers
@@ -256,6 +256,8 @@ This repository strictly separates **Measured telemetry** from **Illustrative re
 | `complex_03` | Human BCR-ABL1 Kinase | 275 aa | Imatinib | 493.26 | 60.6 ms | 4,537 tok/s | 59.2 ms | 4,644 tok/s | **1.0x** | -7.09 kcal/mol |
 | `complex_04` | Human EGFR Kinase | 537 aa | Gefitinib | 446.15 | 128.2 ms | 4,187 tok/s | 52.9 ms | 10,161 tok/s | **2.4x** | -7.05 kcal/mol |
 | `complex_05` | SARS-CoV-2 RdRp | 932 aa | Remdesivir | 602.23 | 221.5 ms | 4,207 tok/s | 107.9 ms | 8,640 tok/s | **2.0x** *(compute-bound)* | -10.47 kcal/mol |
+
+*Note on DHFR sequence length:* `complex_02` in `data/sample_complexes.json` uses a 156 aa sample subset sequence, whereas `bench_02` (`1DHF`, UniProt `P00374`) in `results/benchmark_summary.json` references the 186 aa mature chain.
 
 ### Key Engineering Insights:
 1. **Network vs. Compute Dominance**: On short peptide targets (e.g., Ubiquitin, 76 aa), HTTP wire latency dominates total runtime. On larger macromolecules (537–932 aa), GPU TensorRT parallelism overtakes wire overhead.
