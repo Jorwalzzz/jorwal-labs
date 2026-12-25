@@ -563,6 +563,38 @@ h1, h2, h3, h4, .font-heading { font-family: var(--font-display, 'Instrument San
   font-family: var(--font-mono, 'IBM Plex Mono', monospace);
   font-variant-numeric: tabular-nums;
 }
+.lead-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.lead-sort-btn:hover,
+.lead-sort-btn.is-active {
+  color: var(--color-ink-primary);
+}
+.lead-sort-ind {
+  font-size: 10px;
+  opacity: 0.55;
+}
+.lead-sort-btn.is-active .lead-sort-ind {
+  opacity: 1;
+  color: var(--color-signal-green);
+}
+.wb-preset-pill[aria-pressed="true"] {
+  background: var(--color-signal-green-tint);
+  border-color: var(--color-signal-green-border);
+  color: var(--color-signal-green);
+}
+#wb2dPreviewSvg {
+  display: block;
+  overflow: visible;
+}
 .lead-card {
   border-bottom: 1px solid var(--border-hairline);
   cursor: pointer;

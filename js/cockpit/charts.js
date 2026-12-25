@@ -3,7 +3,7 @@
  */
 
 import { state, probeBackendHealth } from './state.js';
-import { showToast } from './ui-controls.js';
+import { showToast, selectLead, switchStudioTab } from './ui-controls.js';
 
 export let paretoChart = null;
 
@@ -140,6 +140,21 @@ export function renderPareto() {
     options: {
       responsive: true, maintainAspectRatio: false,
       animation: prefersReducedMotion ? false : { duration: 400, easing: 'easeOutCubic' },
+      onHover: (event, elements) => {
+        const target = event?.native?.target;
+        if (target) target.style.cursor = elements && elements.length > 0 ? 'pointer' : 'default';
+      },
+      onClick: (_event, elements) => {
+        if (!elements || elements.length === 0) return;
+        const el = elements[0];
+        const point = paretoChart?.data?.datasets?.[el.datasetIndex]?.data?.[el.index];
+        if (!point || !point.label) return;
+        const leadIdx = (state.currentLeads || []).findIndex(l => l.id === point.label);
+        if (leadIdx >= 0) {
+          selectLead(leadIdx);
+          switchStudioTab('structure');
+        }
+      },
       plugins: {
         legend: { labels: { usePointStyle: true, color: tc.legend, font: { size: 11, family: 'IBM Plex Sans' }, boxWidth: 10 } },
         tooltip: {

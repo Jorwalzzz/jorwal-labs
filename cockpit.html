@@ -31,11 +31,12 @@
 <script src="./js/theme-init.js?v=20261220v5"></script>
 <link rel="stylesheet" href="./css/tokens.css?v=20261221a"/>
 <link rel="stylesheet" href="./app.min.css?v=20261220v5"/>
-<link rel="stylesheet" href="./cockpit.css?v=20261225g"/>
+<link rel="stylesheet" href="./cockpit.css?v=20261225h"/>
 <link rel="stylesheet" href="./css/motion.css?v=20261221m"/>
 <script src="./js/motion.js?v=20261221m" defer></script>
 <script src="./vendor/3Dmol-min.js" integrity="sha384-NM1C3ZcjJAUuea4z5P0F1LXCE0n/gamcTJqFiwNDn4QYgPMSRAcbKj2mWZZYt43t" crossorigin="anonymous" data-fallback-src="https://3Dmol.org/build/3Dmol-min.js" defer></script>
 <script src="./vendor/chart.umd.min.js" integrity="sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g" crossorigin="anonymous" data-fallback-src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" defer></script>
+<script src="./vendor/smiles-drawer.min.js" integrity="sha384-7qaH3wakC2tfDmCIw89VkGQ+G9iEvHeVV+GFGveOo/NLBcwW3TtGNHrL7HLDCbCm" crossorigin="anonymous" defer></script>
 </head>
 <body>
 <a href="#main-content" class="sr-only focus:not-sr-only">Skip to cockpit workspace</a>
@@ -275,7 +276,13 @@
             <h2 class="studio-section-title">Nominated leads</h2>
             <span id="leadCount" class="text-xs font-mono text-ink-muted">0 candidates</span>
           </div>
-          <button type="button" id="btnExportRunJson" aria-label="Export active run result as JSON" data-action="export-run-json" class="btn-secondary px-2.5 py-1 text-xs">Export JSON</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="leadFilterParetoBtn" aria-pressed="false" data-action="toggle-pareto-filter" class="wb-preset-pill">Pareto optimal only</button>
+            <label for="leadFileInput" class="sr-only">Import leads CSV or JSON file</label>
+            <input type="file" id="leadFileInput" accept=".csv,.json,application/json,text/csv" class="hidden" data-change-action="import-leads-file" aria-label="Import leads CSV or JSON file"/>
+            <button type="button" id="btnImportLeads" data-action="import-leads-trigger" class="btn-secondary px-2.5 py-1 text-xs">Import CSV / JSON</button>
+            <button type="button" id="btnExportRunJson" aria-label="Export active run result as JSON" data-action="export-run-json" class="btn-secondary px-2.5 py-1 text-xs">Export JSON</button>
+          </div>
         </div>
 
         <!-- Collapsible Recent Runs (Auto-opens when >= 2 runs) -->
@@ -865,6 +872,6 @@ docker run --rm -p 127.0.0.1:8000:8000 -e NVIDIA_API_KEY="nvapi-..." bionemo-coc
 
 <script src="./js/theme.js?v=20261220a" defer></script>
 <script type="module" src="./js/data/target-presets.js?v=20261220a"></script>
-<script type="module" src="./js/cockpit/main.js?v=20261225g"></script>
+<script type="module" src="./js/cockpit/main.js?v=20261225h"></script>
 </body>
 </html>

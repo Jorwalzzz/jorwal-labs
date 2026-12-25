@@ -619,6 +619,8 @@ export const state = {
   currentTargetIsEsmfold: false,
   currentTargetMeanPlddt: 90.0,
   currentLeads: [],
+  leadSort: { key: null, dir: 'asc' },
+  paretoOnly: false,
   isRunning: false,
   isBackendAvailable: isBackendAvailable,
   currentOt2Code: '',

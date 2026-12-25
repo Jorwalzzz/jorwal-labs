@@ -166,9 +166,9 @@ export function loadEsmPreset(presetKey) {
   }
 }
 
-export function onWorkbenchInput(val) {
-  clearTimeout(wbDebounceTimer);
-  wbDebounceTimer = setTimeout(() => {
+export function onWorkbenchInput(val, options = {}) {
+  const immediate = Boolean(options && options.immediate);
+  const runEvaluation = () => {
     const smiles = (val || '').trim();
     const badge = document.getElementById('workbenchValenceBadge');
     const mwEl = document.getElementById('wbLiveMw');
@@ -185,6 +185,7 @@ export function onWorkbenchInput(val) {
     if (!smiles) {
       if (badge) badge.innerHTML = '<span class="text-gray-500 text-[11px]">Empty SMILES</span>';
       resetMetrics();
+      renderLiveCompareStrip(null, null);
       return;
     }
 
@@ -194,6 +195,7 @@ export function onWorkbenchInput(val) {
         badge.innerHTML = `<span class="badge-valence-warning">✗ ${escapeHtml(metrics?.error || 'Invalid SMILES syntax')}</span>`;
       }
       resetMetrics();
+      renderLiveCompareStrip(null, null);
       return;
     }
 
@@ -204,44 +206,104 @@ export function onWorkbenchInput(val) {
     if (affEl) affEl.textContent = Number.isFinite(metrics.binding_affinity_kcal_mol) ? `${metrics.binding_affinity_kcal_mol.toFixed(2)} kcal/mol` : '—';
     if (qedEl) qedEl.textContent = Number.isFinite(metrics.qed) ? metrics.qed.toFixed(3) : '—';
     if (sasEl) sasEl.textContent = Number.isFinite(metrics.sascore) ? metrics.sascore.toFixed(2) : '—';
-  }, 120);
+    renderLiveCompareStrip(metrics, state.currentSelectedLead);
+  };
 
+  clearTimeout(wbDebounceTimer);
   clearTimeout(wbSvgDebounceTimer);
-  wbSvgDebounceTimer = setTimeout(() => {
+  if (immediate) {
+    runEvaluation();
     updateWorkbench2dPreview((val || '').trim());
-  }, 250);
+  } else {
+    wbDebounceTimer = setTimeout(runEvaluation, 120);
+    wbSvgDebounceTimer = setTimeout(() => {
+      updateWorkbench2dPreview((val || '').trim());
+    }, 180);
+  }
+}
+
+function renderClientSmilesSvg(svgEl, smiles) {
+  if (!svgEl || typeof window === 'undefined' || !window.SmilesDrawer) return false;
+  const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  const SD = window.SmilesDrawer;
+  if (typeof SD.parse !== 'function' || typeof SD.SvgDrawer !== 'function') return false;
+  let rendered = false;
+  try {
+    SD.parse(
+      smiles,
+      (tree) => {
+        svgEl.textContent = '';
+        const drawer = new SD.SvgDrawer({
+          width: 320,
+          height: 180,
+          bondThickness: 1.4,
+          fontSizeLarge: 8,
+          fontSizeSmall: 5,
+          padding: 16,
+          compactDrawing: true
+        });
+        drawer.draw(tree, svgEl, theme, false);
+        rendered = true;
+      },
+      () => {
+        rendered = false;
+      }
+    );
+  } catch (_) {
+    rendered = false;
+  }
+  return rendered;
 }
 
 export async function updateWorkbench2dPreview(smiles) {
   const imgEl = document.getElementById('wb2dPreviewImg');
+  const svgEl = document.getElementById('wb2dPreviewSvg');
   const metaEl = document.getElementById('wb2dPreviewMeta');
-  if (!imgEl || !metaEl) return;
+  if (!metaEl || (!imgEl && !svgEl)) return;
 
   const clean = (smiles || '').trim();
   if (!clean) {
-    imgEl.classList.add('hidden');
+    if (imgEl) imgEl.classList.add('hidden');
+    if (svgEl) { svgEl.textContent = ''; svgEl.classList.add('hidden'); }
     metaEl.textContent = 'Enter a SMILES string for 2D preview.';
+    metaEl.classList.remove('hidden');
     return;
   }
 
   const heteroCount = (clean.match(/[NOSPFClBrI]/gi) || []).length;
   const ringMarkers = Math.floor((clean.match(/\d/g) || []).length / 2);
-  const staticSummary = `${clean.length} chars · ~${ringMarkers} ring(s) · ${heteroCount} heteroatom token(s) · 2D SVG requires local backend`;
+  const staticSummary = `${clean.length} chars · ~${ringMarkers} ring(s) · ${heteroCount} heteroatom token(s)`;
 
   if (wbSvgAbortController) {
     wbSvgAbortController.abort();
     wbSvgAbortController = null;
   }
 
-  const backendUp = await probeBackendHealth();
-  if (!backendUp) {
+  // Try instant client-side 2D structure rendering via vendored SmilesDrawer first
+  const clientRendered = svgEl ? renderClientSmilesSvg(svgEl, clean) : false;
+  if (clientRendered && svgEl) {
     if (state.wb2dPreviewUrl) {
       URL.revokeObjectURL(state.wb2dPreviewUrl);
       state.wb2dPreviewUrl = null;
     }
-    imgEl.classList.add('hidden');
-    metaEl.textContent = staticSummary;
+    if (imgEl) imgEl.classList.add('hidden');
+    svgEl.classList.remove('hidden');
+    metaEl.textContent = `2D preview · ${staticSummary}`;
     metaEl.classList.remove('hidden');
+  }
+
+  const backendUp = await probeBackendHealth();
+  if (!backendUp) {
+    if (!clientRendered) {
+      if (state.wb2dPreviewUrl) {
+        URL.revokeObjectURL(state.wb2dPreviewUrl);
+        state.wb2dPreviewUrl = null;
+      }
+      if (imgEl) imgEl.classList.add('hidden');
+      if (svgEl) { svgEl.textContent = ''; svgEl.classList.add('hidden'); }
+      metaEl.textContent = `${staticSummary} · Invalid SMILES for 2D rendering`;
+      metaEl.classList.remove('hidden');
+    }
     return;
   }
 
@@ -262,14 +324,20 @@ export async function updateWorkbench2dPreview(smiles) {
       URL.revokeObjectURL(state.wb2dPreviewUrl);
     }
     state.wb2dPreviewUrl = nextUrl;
-    imgEl.src = nextUrl;
-    imgEl.classList.remove('hidden');
+    if (svgEl) svgEl.classList.add('hidden');
+    if (imgEl) {
+      imgEl.src = nextUrl;
+      imgEl.classList.remove('hidden');
+    }
     metaEl.classList.add('hidden');
   } catch (err) {
     if (err && err.name === 'AbortError') return;
-    imgEl.classList.add('hidden');
-    metaEl.textContent = staticSummary;
-    metaEl.classList.remove('hidden');
+    if (!clientRendered) {
+      if (imgEl) imgEl.classList.add('hidden');
+      if (svgEl) { svgEl.textContent = ''; svgEl.classList.add('hidden'); }
+      metaEl.textContent = staticSummary;
+      metaEl.classList.remove('hidden');
+    }
   } finally {
     if (wbSvgAbortController === controller) {
       wbSvgAbortController = null;
@@ -284,7 +352,7 @@ export function loadWorkbenchPreset(key) {
   const input = document.getElementById('workbenchSmilesInput');
   if (input) {
     input.value = smiles;
-    onWorkbenchInput(smiles);
+    onWorkbenchInput(smiles, { immediate: true });
     showToast(`Loaded reference inhibitor for ${key.toUpperCase()}`);
   }
 }
@@ -373,7 +441,7 @@ export async function tweakSmiles(type) {
     return;
   }
   input.value = next;
-  onWorkbenchInput(next);
+  onWorkbenchInput(next, { immediate: true });
   showToast(`${editLabel} (${validationMode})`);
 }
 
@@ -645,6 +713,68 @@ export function updateKpisFromLeads(leads) {
   if (kpiPar) kpiPar.textContent = String(paretoCount);
 }
 
+function renderLiveCompareStrip(metrics, baseLead) {
+  const box = document.getElementById('wbLiveCompareStrip');
+  if (!box) return;
+  if (!metrics || !metrics.valid || !baseLead) {
+    box.textContent = '';
+    box.classList.add('hidden');
+    return;
+  }
+  const origSmiles = String(baseLead.smiles || '').trim();
+  const curSmiles = String(metrics.smiles || '').trim();
+  if (!origSmiles || curSmiles === origSmiles) {
+    box.textContent = '';
+    box.classList.add('hidden');
+    return;
+  }
+  box.textContent = '';
+  const row = document.createElement('div');
+  row.className = 'flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono tabular-nums pt-1';
+
+  const label = document.createElement('span');
+  label.className = 'text-ink-muted mr-1';
+  label.textContent = `vs. ${baseLead.id}:`;
+  row.appendChild(label);
+
+  const makeDeltaPill = (lbl, delta, lowerIsBetter, decimals, unit) => {
+    const improved = lowerIsBetter === null ? false : (lowerIsBetter ? delta < -1e-6 : delta > 1e-6);
+    const worsened = lowerIsBetter === null ? false : (lowerIsBetter ? delta > 1e-6 : delta < -1e-6);
+    const sign = delta > 0 ? '+' : '';
+    const pill = document.createElement('span');
+    pill.className = 'px-1.5 py-0.5 rounded border';
+    if (improved) {
+      pill.style.background = 'var(--color-signal-green-tint)';
+      pill.style.borderColor = 'var(--color-signal-green-border)';
+      pill.style.color = 'var(--color-signal-green)';
+    } else if (worsened) {
+      pill.style.background = 'var(--color-crimson-fail-tint)';
+      pill.style.borderColor = 'rgba(220, 38, 38, 0.4)';
+      pill.style.color = 'var(--color-crimson-fail)';
+    } else {
+      pill.className += ' cockpit-subcard';
+    }
+    pill.textContent = `${lbl} ${sign}${delta.toFixed(decimals)}${unit ? ' ' + unit : ''}`;
+    return pill;
+  };
+
+  if (typeof metrics.binding_affinity_kcal_mol === 'number' && typeof baseLead.affinity === 'number') {
+    row.appendChild(makeDeltaPill('ΔΔG', metrics.binding_affinity_kcal_mol - baseLead.affinity, true, 2, 'kcal/mol'));
+  }
+  if (typeof metrics.qed === 'number' && typeof baseLead.qed === 'number') {
+    row.appendChild(makeDeltaPill('ΔQED', metrics.qed - baseLead.qed, false, 3, ''));
+  }
+  if (typeof metrics.sascore === 'number' && typeof baseLead.sascore === 'number') {
+    row.appendChild(makeDeltaPill('ΔSA', metrics.sascore - baseLead.sascore, true, 2, ''));
+  }
+  if (typeof metrics.mw === 'number' && typeof baseLead.mw === 'number') {
+    row.appendChild(makeDeltaPill('ΔMW', metrics.mw - baseLead.mw, null, 1, 'Da'));
+  }
+
+  box.appendChild(row);
+  box.classList.remove('hidden');
+}
+
 export function renderRedockDeltaStrip(lead) {
   const affBox = document.getElementById('redockAffinityDisplay');
   if (!affBox || !lead) return;
@@ -659,8 +789,8 @@ export function renderRedockDeltaStrip(lead) {
   row.className = 'flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-mono tabular-nums';
 
   const makeDeltaPill = (label, delta, lowerIsBetter, decimals, unit) => {
-    const improved = lowerIsBetter ? delta < -1e-6 : delta > 1e-6;
-    const worsened = lowerIsBetter ? delta > 1e-6 : delta < -1e-6;
+    const improved = lowerIsBetter === null ? false : (lowerIsBetter ? delta < -1e-6 : delta > 1e-6);
+    const worsened = lowerIsBetter === null ? false : (lowerIsBetter ? delta > 1e-6 : delta < -1e-6);
     const sign = delta > 0 ? '+' : '';
     const pill = document.createElement('span');
     pill.className = 'px-1.5 py-0.5 rounded border';
@@ -687,6 +817,9 @@ export function renderRedockDeltaStrip(lead) {
   }
   if (typeof lead.sascore === 'number' && typeof base.sascore === 'number') {
     row.appendChild(makeDeltaPill('ΔSA', lead.sascore - base.sascore, true, 2, ''));
+  }
+  if (typeof lead.mw === 'number' && typeof base.mw === 'number') {
+    row.appendChild(makeDeltaPill('ΔMW', lead.mw - base.mw, null, 1, 'Da'));
   }
 
   const revertBtn = document.createElement('button');
@@ -763,24 +896,52 @@ export function renderLeads() {
     state.selectedLeadId = leads[0].id;
   }
 
-  const rowsHtml = leads.map((lead, i) => {
+  const indexed = leads.map((lead, origIdx) => ({ lead, origIdx }));
+  const filtered = state.paretoOnly ? indexed.filter(item => Boolean(item.lead.pareto)) : indexed;
+  const sortCfg = state.leadSort || { key: null, dir: 'asc' };
+  const sorted = [...filtered];
+  if (sortCfg.key) {
+    const dirMul = sortCfg.dir === 'desc' ? -1 : 1;
+    sorted.sort((a, b) => {
+      const av = typeof a.lead[sortCfg.key] === 'number' ? a.lead[sortCfg.key] : (sortCfg.dir === 'asc' ? Infinity : -Infinity);
+      const bv = typeof b.lead[sortCfg.key] === 'number' ? b.lead[sortCfg.key] : (sortCfg.dir === 'asc' ? Infinity : -Infinity);
+      return (av - bv) * dirMul;
+    });
+  }
+
+  const leadCountEl = document.getElementById('leadCount');
+  if (leadCountEl) {
+    leadCountEl.textContent = state.paretoOnly
+      ? `${sorted.length} of ${leads.length} candidates (Pareto)`
+      : `${leads.length} candidate${leads.length === 1 ? '' : 's'}`;
+  }
+
+  const sortHeader = (key, label) => {
+    const active = sortCfg.key === key;
+    const ariaSort = active ? (sortCfg.dir === 'asc' ? 'ascending' : 'descending') : 'none';
+    const arrow = active ? (sortCfg.dir === 'asc' ? '▲' : '▼') : '↕';
+    return `<th class="num" aria-sort="${ariaSort}"><button type="button" data-action="sort-leads" data-arg="${key}" class="lead-sort-btn${active ? ' is-active' : ''}">${label}<span class="lead-sort-ind" aria-hidden="true">${arrow}</span></button></th>`;
+  };
+
+  const rowsHtml = sorted.map(({ lead, origIdx }) => {
     const isSimulated = Boolean(lead.is_simulated || lead.provenance === 'SIMULATED' || !lead.provenance);
     const aff = typeof lead.affinity === 'number' ? lead.affinity.toFixed(2) : escapeHtml(lead.affinity ?? '—');
     const qed = typeof lead.qed === 'number' ? lead.qed.toFixed(3) : escapeHtml(lead.qed ?? '—');
     const sa = typeof lead.sascore === 'number' ? lead.sascore.toFixed(2) : escapeHtml(lead.sascore ?? '—');
     const mw = typeof lead.mw === 'number' ? lead.mw.toFixed(1) : escapeHtml(lead.mw ?? '—');
     const verdictCls = lead.verdict === 'PASS' ? 'text-[var(--color-signal-green)]' : 'text-[var(--color-amber-warn)]';
+    const provLabel = lead.provenance === 'UPLOADED_CLIENT' ? 'UPLOADED' : (isSimulated ? 'SIMULATED' : 'LIVE');
     return `
-      <tr class="lead-card ${i === selectedIdx ? 'selected' : ''}" data-action="select-lead" data-lead-id="${escapeHtml(lead.id)}" data-lead-index="${i}" tabindex="0">
+      <tr class="lead-card ${origIdx === selectedIdx ? 'selected' : ''}" data-action="select-lead" data-lead-id="${escapeHtml(lead.id)}" data-lead-index="${origIdx}" tabindex="0">
         <td><span class="lead-cell-label">Candidate</span><span class="font-mono font-medium text-ink-primary whitespace-nowrap">${escapeHtml(lead.id)}</span></td>
         <td><span class="lead-cell-label">Status</span><span class="text-xs font-mono ${verdictCls}">${escapeHtml(lead.verdict || '—')}</span></td>
-        <td><span class="lead-cell-label">Provenance</span><span class="text-[11px] font-mono text-ink-muted">${isSimulated ? 'SIMULATED' : 'LIVE'}</span></td>
+        <td><span class="lead-cell-label">Provenance</span><span class="text-[11px] font-mono text-ink-muted">${provLabel}</span></td>
         <td class="num"><span class="lead-cell-label">ΔG (kcal/mol)</span><span class="text-ink-primary">${aff}</span></td>
         <td class="num"><span class="lead-cell-label">QED</span><span>${qed}</span></td>
         <td class="num"><span class="lead-cell-label">SAScore</span><span>${sa}</span></td>
         <td class="num"><span class="lead-cell-label">MW (Da)</span><span>${mw}</span></td>
         <td><span class="lead-cell-label">Pareto</span><span class="text-xs ${lead.pareto ? 'text-[var(--color-signal-green)] font-medium' : 'text-ink-muted'}">${lead.pareto ? 'Optimal' : '—'}</span></td>
-        <td class="text-right whitespace-nowrap"><span class="lead-cell-label">Action</span><button type="button" data-action="inspect-lead-tab" data-lead-index="${i}" class="btn-link whitespace-nowrap">Inspect in 3D →</button></td>
+        <td class="text-right whitespace-nowrap"><span class="lead-cell-label">Action</span><button type="button" data-action="inspect-lead-tab" data-lead-index="${origIdx}" class="btn-link whitespace-nowrap">Inspect in 3D →</button></td>
       </tr>
     `;
   }).join('');
@@ -792,25 +953,209 @@ export function renderLeads() {
           <th>Candidate</th>
           <th>Status</th>
           <th>Provenance</th>
-          <th class="num">ΔG (kcal/mol)</th>
-          <th class="num">QED</th>
-          <th class="num">SAScore</th>
-          <th class="num">MW (Da)</th>
+          ${sortHeader('affinity', 'ΔG (kcal/mol)')}
+          ${sortHeader('qed', 'QED')}
+          ${sortHeader('sascore', 'SAScore')}
+          ${sortHeader('mw', 'MW (Da)')}
           <th>Pareto</th>
           <th class="text-right">View</th>
         </tr>
       </thead>
-      <tbody>${rowsHtml}</tbody>
+      <tbody>${rowsHtml || '<tr><td colspan="9" class="py-6 text-center text-ink-muted text-xs">No Pareto-optimal candidates in current set.</td></tr>'}</tbody>
     </table>
   `;
   selectLead(selectedIdx);
 }
 
+export function sortLeadsBy(key) {
+  const allowed = ['affinity', 'qed', 'sascore', 'mw'];
+  if (!allowed.includes(key)) return;
+  if (!state.leadSort) state.leadSort = { key: null, dir: 'asc' };
+  if (state.leadSort.key === key) {
+    state.leadSort.dir = state.leadSort.dir === 'asc' ? 'desc' : 'asc';
+  } else {
+    state.leadSort.key = key;
+    // Lower is better for affinity & sascore; higher is better for qed
+    state.leadSort.dir = key === 'qed' ? 'desc' : 'asc';
+  }
+  renderLeads();
+}
+
+export function toggleParetoFilter(enabled) {
+  state.paretoOnly = typeof enabled === 'boolean' ? enabled : !state.paretoOnly;
+  const btn = document.getElementById('leadFilterParetoBtn');
+  if (btn) btn.setAttribute('aria-pressed', state.paretoOnly ? 'true' : 'false');
+  renderLeads();
+}
+
+function parseCsvRows(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell.trim());
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell.trim());
+      if (row.some(Boolean)) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  row.push(cell.trim());
+  if (row.some(Boolean)) rows.push(row);
+  return rows;
+}
+
+function sanitizeImportedText(val, maxLen = 128) {
+  return String(val ?? '').replace(/^[=+\-@\t\r]+/, '').trim().slice(0, maxLen);
+}
+
+function computeClientPareto(leads) {
+  return leads.map((a, i) => {
+    const dominated = leads.some((b, j) => {
+      if (i === j) return false;
+      const bAff = typeof b.affinity === 'number' ? b.affinity : Infinity;
+      const aAff = typeof a.affinity === 'number' ? a.affinity : Infinity;
+      const bQed = typeof b.qed === 'number' ? b.qed : -Infinity;
+      const aQed = typeof a.qed === 'number' ? a.qed : -Infinity;
+      return bAff <= aAff && bQed >= aQed && (bAff < aAff || bQed > aQed);
+    });
+    return { ...a, pareto: !dominated };
+  });
+}
+
+export function handleLeadFileUpload(file) {
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) {
+    showToast('File exceeds 2 MB client-side upload limit.');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onerror = () => showToast('Could not read uploaded file.');
+  reader.onload = () => {
+    try {
+      const raw = String(reader.result || '');
+      const nameLower = String(file.name || '').toLowerCase();
+      let records = [];
+      if (nameLower.endsWith('.json') || raw.trim().startsWith('{') || raw.trim().startsWith('[')) {
+        const parsed = JSON.parse(raw);
+        records = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.leads) ? parsed.leads : []);
+      } else {
+        const rows = parseCsvRows(raw);
+        if (rows.length < 2) throw new Error('CSV requires a header row and at least one lead row.');
+        const headers = rows[0].map(h => h.toLowerCase().replace(/[^a-z0-9_]/g, ''));
+        records = rows.slice(1).map(r => {
+          const obj = {};
+          headers.forEach((h, idx) => { obj[h] = r[idx] ?? ''; });
+          return obj;
+        });
+      }
+      if (records.length === 0) throw new Error('No lead records found in file.');
+
+      const normalized = records.slice(0, 500).map((rec, idx) => {
+        const smiles = String(rec.smiles || rec.SMILES || '').trim().slice(0, 500);
+        const evalMetrics = smiles ? evaluateClientRedock(smiles) : null;
+        const pickNum = (...keys) => {
+          for (const k of keys) {
+            const v = rec[k];
+            if (v !== undefined && v !== null && v !== '') {
+              const n = Number(v);
+              if (Number.isFinite(n)) return n;
+            }
+          }
+          return null;
+        };
+        const affinity = pickNum('affinity', 'binding_affinity_kcal_mol', 'delta_g', 'dg', 'score') ?? evalMetrics?.binding_affinity_kcal_mol ?? -7.5;
+        const qed = pickNum('qed', 'QED') ?? evalMetrics?.qed ?? 0.5;
+        const sascore = pickNum('sascore', 'sa_score', 'sa', 'SA') ?? evalMetrics?.sascore ?? 3.0;
+        const mw = pickNum('mw', 'MW', 'molecular_weight') ?? evalMetrics?.mw ?? 350.0;
+        const logp = pickNum('logp', 'LogP', 'clogp') ?? evalMetrics?.logp ?? 2.5;
+        const hbd = pickNum('hbd', 'HBD') ?? evalMetrics?.hbd ?? 1;
+        const hba = pickNum('hba', 'HBA') ?? evalMetrics?.hba ?? 4;
+        const lipinskiViolations = (mw > 500 ? 1 : 0) + (logp > 5 ? 1 : 0) + (hbd > 5 ? 1 : 0) + (hba > 10 ? 1 : 0);
+        const rawId = sanitizeImportedText(rec.id || rec.lead_id || rec.candidate_id || rec.name || `IMP-${String(idx + 1).padStart(3, '0')}`, 36);
+        const verdict = lipinskiViolations <= 1 && qed >= 0.35 ? 'PASS' : 'REVIEW';
+        return {
+          id: rawId || `IMP-${String(idx + 1).padStart(3, '0')}`,
+          smiles,
+          affinity: Number(affinity.toFixed(2)),
+          qed: Number(qed.toFixed(3)),
+          sascore: Number(sascore.toFixed(2)),
+          mw: Number(mw.toFixed(1)),
+          logp: Number(logp.toFixed(2)),
+          hbd,
+          hba,
+          verdict,
+          round: 1,
+          provenance: 'UPLOADED_CLIENT',
+          is_simulated: false,
+          gi_absorption_high: mw <= 500 && logp <= 5,
+          bbb_permeable: mw <= 450 && logp >= 1 && logp <= 4,
+          brenk_alerts: [],
+          pains_alerts: [],
+          pareto: typeof rec.pareto === 'boolean' ? rec.pareto : null
+        };
+      });
+
+      const hasExplicitPareto = normalized.some(l => typeof l.pareto === 'boolean');
+      const finalLeads = hasExplicitPareto
+        ? normalized.map(l => ({ ...l, pareto: Boolean(l.pareto) }))
+        : computeClientPareto(normalized);
+
+      state.currentLeads = finalLeads;
+      state.selectedLeadId = finalLeads[0]?.id || null;
+      state.leadBaselines.clear();
+      state.activeRunResult = {
+        runId: `upload-${Date.now()}`,
+        target: sanitizeImportedText(file.name, 64),
+        provenance: 'UPLOADED_CLIENT',
+        timestamp: new Date().toISOString(),
+        leads: finalLeads,
+        topLead: finalLeads[0]
+      };
+      const badge = document.getElementById('provenanceBadge');
+      const detail = document.getElementById('provenanceDetail');
+      if (badge) badge.textContent = 'CLIENT UPLOAD · LOCAL BROWSER ONLY';
+      if (detail) detail.textContent = `Imported ${finalLeads.length} lead(s) from ${sanitizeImportedText(file.name, 48)} via FileReader.`;
+
+      updateKpisFromLeads(finalLeads);
+      renderLeads();
+      try { renderPareto(); } catch (_) {}
+      showToast(`Imported ${finalLeads.length} lead(s) from ${sanitizeImportedText(file.name, 32)}.`);
+    } catch (err) {
+      showToast(`Import failed: ${err?.message || 'invalid CSV/JSON format'}`);
+    }
+  };
+  reader.readAsText(file);
+}
+
 export function selectLead(i) {
-  document.querySelectorAll('.lead-card').forEach((c, idx) => c.classList.toggle('selected', idx === i));
+  clearTimeout(wbDebounceTimer);
+  clearTimeout(wbSvgDebounceTimer);
   const leads = state.currentLeads || [];
   const lead = leads[i];
   if (!lead) return;
+  document.querySelectorAll('.lead-card').forEach(c => {
+    c.classList.toggle('selected', Number(c.dataset.leadIndex) === i);
+  });
   state.currentSelectedLead = lead;
   state.selectedLeadId = lead.id;
   state.activePoseIndex = 0;
@@ -990,6 +1335,7 @@ export function selectLead(i) {
             </div>
 
             <div id="redockAffinityDisplay" class="text-xs"></div>
+            <div id="wbLiveCompareStrip" class="hidden text-xs"></div>
 
             <div id="workbenchLiveMetrics" class="kpi-strip mt-2">
               <div class="kpi-cell"><div class="studio-label">ΔG (kcal)</div><div id="wbLiveAffinity" class="tele-num text-base">${fmtAff}</div></div>
@@ -1000,9 +1346,10 @@ export function selectLead(i) {
           </div>
 
           <div class="lg:col-span-4">
-            <div id="wb2dPreviewBox" class="rounded-lg border border-surface-border surface-elevated p-4 flex flex-col items-center justify-center min-h-[150px]">
-              <img id="wb2dPreviewImg" alt="2D chemical structure preview" class="hidden max-h-[140px] w-auto object-contain"/>
-              <span id="wb2dPreviewMeta" class="text-xs font-mono text-ink-muted text-center"></span>
+            <div id="wb2dPreviewBox" class="rounded-lg border border-surface-border surface-elevated p-4 flex flex-col items-center justify-center gap-2 min-h-[180px]">
+              <svg id="wb2dPreviewSvg" class="hidden w-full max-w-[320px] h-[160px]" role="img" aria-label="2D chemical structure diagram"></svg>
+              <img id="wb2dPreviewImg" alt="2D chemical structure preview" class="hidden max-h-[150px] w-auto object-contain"/>
+              <span id="wb2dPreviewMeta" class="text-[11px] font-mono text-ink-muted text-center"></span>
             </div>
           </div>
         </div>

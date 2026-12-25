@@ -503,17 +503,36 @@ export function focusContactIn3D(contactIndex) {
 
   renderContactOverlays(contacts, idx);
   document.querySelectorAll('[data-action="focus-contact"]').forEach((btn, bIdx) => {
-    btn.classList.toggle('ring-1', bIdx === idx);
-    btn.classList.toggle('ring-[var(--color-signal-green)]', bIdx === idx);
+    const active = bIdx === idx;
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.classList.toggle('ring-1', active);
+    btn.classList.toggle('ring-[var(--color-signal-green)]', active);
   });
   const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const animMs = reducedMotion ? 0 : 400;
   const resMatch = String(targetContact.residue || '').match(/\d+/);
-  if (resMatch && typeof primaryViewer.zoomTo === 'function') {
-    const resNum = parseInt(resMatch[0], 10);
+  const lig = Array.isArray(targetContact.lig_coords) && targetContact.lig_coords.length >= 3 ? targetContact.lig_coords : null;
+  const rec = Array.isArray(targetContact.rec_coords) && targetContact.rec_coords.length >= 3 ? targetContact.rec_coords : null;
+  if (typeof primaryViewer.zoomTo === 'function') {
     try {
-      primaryViewer.zoomTo({ model: 0, resi: resNum }, reducedMotion ? 0 : 350);
+      if (lig && rec) {
+        const midX = (Number(lig[0]) + Number(rec[0])) / 2;
+        const midY = (Number(lig[1]) + Number(rec[1])) / 2;
+        const midZ = (Number(lig[2]) + Number(rec[2])) / 2;
+        primaryViewer.zoomTo({ model: 0, within: { distance: 6.5, sel: { x: midX, y: midY, z: midZ } } }, animMs);
+      } else if (resMatch) {
+        const resNum = parseInt(resMatch[0], 10);
+        primaryViewer.zoomTo({ model: 0, resi: resNum }, animMs);
+      }
       primaryViewer.render();
-    } catch (_) { /* ignore zoom errors */ }
+    } catch (_) {
+      if (resMatch) {
+        try {
+          primaryViewer.zoomTo({ model: 0, resi: parseInt(resMatch[0], 10) }, animMs);
+          primaryViewer.render();
+        } catch (__) { /* ignore zoom errors */ }
+      }
+    }
   }
   const distTxt = typeof targetContact.distance_a === 'number' ? `${targetContact.distance_a.toFixed(2)}Å` : '';
   const angTxt = typeof targetContact.angle_deg === 'number' ? ` · ${targetContact.angle_deg.toFixed(1)}°` : '';
@@ -1348,6 +1367,8 @@ export function onCustomTargetInput(val) {
       const targetPdb = document.getElementById('targetPdb');
       const targetName = document.getElementById('targetName');
       const targetRes = document.getElementById('targetRes');
+      const targetKd = document.getElementById('targetKd');
+      const targetDeltaG = document.getElementById('targetDeltaG');
       const targetInd = document.getElementById('targetInd');
       const targetPocket = document.getElementById('targetPocket');
       const targetMut = document.getElementById('targetMut');
@@ -1357,6 +1378,8 @@ export function onCustomTargetInput(val) {
       if (targetPdb) targetPdb.textContent = meta.pdbId;
       if (targetName) targetName.textContent = meta.title.length > 30 ? meta.title.slice(0, 28) + '...' : meta.title;
       if (targetRes) targetRes.textContent = meta.resolutionA ? `${meta.resolutionA.toFixed(2)} Å` : '—';
+      if (targetKd) targetKd.textContent = '—';
+      if (targetDeltaG) targetDeltaG.textContent = '—';
       if (targetInd) targetInd.textContent = meta.title;
       if (targetPocket) {
         targetPocket.textContent = 'Active Site / Bound Pocket';
@@ -1383,6 +1406,10 @@ export async function fetchCustomTarget() {
     return;
   }
   const seq = ++customTargetReqSeq;
+  const preKdEl = document.getElementById('targetKd');
+  const preDeltaGEl = document.getElementById('targetDeltaG');
+  if (preKdEl) preKdEl.textContent = '—';
+  if (preDeltaGEl) preDeltaGEl.textContent = '—';
   showToast('Fetching PDB ' + code + ' from RCSB...');
 
   // 1. Query metadata from RCSB Data REST API
@@ -1442,12 +1469,90 @@ export async function fetchCustomTarget() {
   }
 }
 
+// Strict client-side SMILES lexical & structural validator
+export function validateSmilesSyntax(smiles) {
+  const s = String(smiles || '').trim();
+  if (!s) return { valid: false, error: 'SMILES string is empty' };
+  if (s.length > 500) return { valid: false, error: 'SMILES exceeds 500 characters' };
+  if (!/^[A-Za-z0-9@+\-\[\]\(\)\\\/%=#$.:*~]+$/.test(s)) {
+    return { valid: false, error: 'Invalid character in SMILES string' };
+  }
+  if (/\(\)/.test(s) || /\[\]/.test(s)) {
+    return { valid: false, error: 'Empty parentheses or bracket atom in SMILES' };
+  }
+  let parenDepth = 0;
+  let inBracket = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '[') {
+      if (inBracket) return { valid: false, error: 'Nested bracket atom in SMILES' };
+      inBracket = true;
+    } else if (ch === ']') {
+      if (!inBracket) return { valid: false, error: 'Unmatched closing bracket in SMILES' };
+      inBracket = false;
+    } else if (!inBracket) {
+      if (ch === '(') parenDepth++;
+      else if (ch === ')') {
+        parenDepth--;
+        if (parenDepth < 0) return { valid: false, error: 'Unmatched closing parenthesis in SMILES' };
+      }
+    }
+  }
+  if (inBracket) return { valid: false, error: 'Unclosed bracket atom in SMILES' };
+  if (parenDepth !== 0) return { valid: false, error: 'Unbalanced parentheses in SMILES' };
+
+  // Strip bracket atoms for ring-closure and organic subset checks
+  const stripped = s.replace(/\[[^\]]+\]/g, 'X');
+  const ringTokens = new Map();
+  let i = 0;
+  let organicHeavy = (s.match(/\[[^\]]+\]/g) || []).length;
+  while (i < stripped.length) {
+    const ch = stripped[i];
+    if (ch === '%' && i + 2 < stripped.length && /\d\d/.test(stripped.slice(i + 1, i + 3))) {
+      const rKey = stripped.slice(i, i + 3);
+      ringTokens.set(rKey, (ringTokens.get(rKey) || 0) + 1);
+      i += 3;
+      continue;
+    }
+    if (/[0-9]/.test(ch)) {
+      ringTokens.set(ch, (ringTokens.get(ch) || 0) + 1);
+      i++;
+      continue;
+    }
+    if (/[()\\\/=#$.:*~+\-X]/.test(ch)) {
+      i++;
+      continue;
+    }
+    const two = stripped.slice(i, i + 2);
+    if (two === 'Cl' || two === 'Br') {
+      organicHeavy++;
+      i += 2;
+      continue;
+    }
+    if ('BCNOPSFIbcnops'.includes(ch)) {
+      organicHeavy++;
+      i++;
+      continue;
+    }
+    return { valid: false, error: `Unrecognized SMILES atom token '${ch}'` };
+  }
+  for (const [rKey, count] of ringTokens.entries()) {
+    if (count % 2 !== 0) {
+      return { valid: false, error: `Unclosed ring closure '${rKey}'` };
+    }
+  }
+  if (organicHeavy < 3) {
+    return { valid: false, error: 'Molecule too small (< 3 heavy atoms)' };
+  }
+  return { valid: true };
+}
+
 // Client-Side In Silico Molecular Evaluator (Deterministic Empirical Fallback)
 export function evaluateClientRedock(smiles, targetName) {
   const s = (smiles || '').trim();
-  // Input sanity and ReDoS defense gate
-  if (!s || s.length < 3 || s.length > 500 || !/[CNOFPSClBr]/i.test(s)) {
-    return { valid: false, error: s.length > 500 ? 'SMILES exceeds 500 characters' : 'Invalid chemical SMILES structure' };
+  const syntax = validateSmilesSyntax(s);
+  if (!syntax.valid) {
+    return { valid: false, error: syntax.error };
   }
 
   // Parse elemental composition & structural features deterministically
