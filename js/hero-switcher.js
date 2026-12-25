@@ -137,6 +137,7 @@ function deriveHeroMetrics(data) {
       label: 'Geometric Mean Speedup',
       detail: `${arithMean.toFixed(1)}× arithmetic mean across ${benchmarks.length || 5} structural models`,
       hardware: 'H100 SXM5 · FP16/FP8',
+      parityLabel: 'Output Parity',
       parity: 'Cα RMSD 0.38–0.51 Å',
       nimBarLabel: `NIM ${nimCycle.toFixed(2)}s`,
       cpuBarLabel: `CPU ${cpuCycle.toFixed(2)}s`,
@@ -148,6 +149,7 @@ function deriveHeroMetrics(data) {
       label: `${peakService} Peak`,
       detail: `${peakComplex} (${peakGpu.toFixed(2)}s vs ${peakCpu.toFixed(2)}s CPU)`,
       hardware: 'H100 SXM5 · TensorRT',
+      parityLabel: 'Output Parity',
       parity: peakBench?.output_parity_metric || 'Cα Backbone RMSD = 0.51 Å',
       nimBarLabel: `NIM ${peakGpu.toFixed(2)}s`,
       cpuBarLabel: `CPU ${peakCpu.toFixed(2)}s`,
@@ -159,6 +161,7 @@ function deriveHeroMetrics(data) {
       label: 'Saved per 10k Complexes',
       detail: `${cycleSpeedup.toFixed(1)}× cycle reduction (${totalNim10kHours.toFixed(2)}h vs ${totalCpu10kHours.toFixed(1)}h CPU)`,
       hardware: '16-Core EPYC vs H100',
+      parityLabel: 'Per-Run Shift',
       parity: `${cpuCycle.toFixed(2)}s → ${nimCycle.toFixed(2)}s / run`,
       nimBarLabel: `NIM ${totalNim10kHours.toFixed(2)}h`,
       cpuBarLabel: `CPU ${totalCpu10kHours.toFixed(1)}h`,
@@ -175,6 +178,7 @@ function initHeroSwitcher() {
   const labelEl = document.getElementById('heroFocalLabel');
   const detailEl = document.getElementById('heroFocalDetail');
   const hwEl = document.getElementById('heroHardwareVal');
+  const parityKeyEl = document.getElementById('heroParityKey');
   const parityEl = document.getElementById('heroParityVal');
   const nimBar = document.getElementById('heroMiniNimBar');
   const cpuBar = document.getElementById('heroMiniCpuBar');
@@ -193,6 +197,7 @@ function initHeroSwitcher() {
     if (labelEl) labelEl.textContent = view.label;
     if (detailEl) detailEl.textContent = view.detail;
     if (hwEl) hwEl.textContent = view.hardware;
+    if (parityKeyEl) parityKeyEl.textContent = view.parityLabel || 'Output Parity';
     if (parityEl) parityEl.textContent = view.parity;
     if (nimText) nimText.textContent = view.nimBarLabel;
     if (cpuText) cpuText.textContent = view.cpuBarLabel;

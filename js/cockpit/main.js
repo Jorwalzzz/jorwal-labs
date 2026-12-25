@@ -86,6 +86,9 @@ import {
   resetAgents,
   logEntry,
   renderLeads,
+  sortLeadsBy,
+  toggleParetoFilter,
+  handleLeadFileUpload,
   selectLead,
   revertSelectedLead,
   restoreRunFromHistory,
@@ -300,6 +303,13 @@ function dispatchAction(action, el, event) {
     case 'download-sdf': return downloadSDF();
     case 'export-smiles': return downloadSMI();
     case 'select-lead': return selectLead(parseInt(el.dataset.leadIndex || '0', 10));
+    case 'sort-leads': return sortLeadsBy(el.dataset.arg);
+    case 'toggle-pareto-filter': return toggleParetoFilter();
+    case 'import-leads-trigger': {
+      const fi = document.getElementById('leadFileInput');
+      if (fi) fi.click();
+      return;
+    }
     case 'select-docked-pose': return selectDockedPose(parseInt(el.dataset.arg || '0', 10));
     case 'focus-contact': return focusContactIn3D(parseInt(el.dataset.arg || '0', 10));
     case 'load-wb-preset': return loadWorkbenchPreset(el.dataset.arg);
@@ -327,8 +337,13 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const trigger = e.target?.closest ? e.target.closest('[data-change-action]') : null;
   if (!trigger) return;
-  if (trigger.getAttribute('data-change-action') === 'update-target-info') {
+  const action = trigger.getAttribute('data-change-action');
+  if (action === 'update-target-info') {
     updateTargetInfo();
+  } else if (action === 'import-leads-file') {
+    const file = trigger.files && trigger.files[0];
+    if (file) handleLeadFileUpload(file);
+    trigger.value = '';
   }
 });
 
