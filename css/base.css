@@ -73,8 +73,7 @@ body {
   }
   .badge-measured,
   .badge-illustrative,
-  .hero-instrument-card,
-  .race-stage-card {
+  .hero-instrument-card {
     border: 1px solid CanvasText;
   }
 }
