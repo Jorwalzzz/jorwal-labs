@@ -178,8 +178,12 @@ import { escapeHtml, copyToClipboard } from './shared/dom-utils.js';
     // Presets listeners
     presetBtns.forEach(btn => {
       btn.addEventListener('click', () => {
-        presetBtns.forEach(b => b.classList.remove('active'));
+        presetBtns.forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-pressed', 'false');
+        });
         btn.classList.add('active');
+        btn.setAttribute('aria-pressed', 'true');
         const p = btn.getAttribute('data-preset');
         applyPreset(p);
       });

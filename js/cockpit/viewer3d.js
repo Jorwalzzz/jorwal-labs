@@ -710,12 +710,63 @@ if (typeof window !== 'undefined' && !window.__bionemoCockpitViewerThemeBound) {
   });
 }
 
+function isWebGLAvailable() {
+  try {
+    const testCanvas = document.createElement('canvas');
+    return Boolean(
+      window.WebGLRenderingContext &&
+      (testCanvas.getContext('webgl2') ||
+        testCanvas.getContext('webgl') ||
+        testCanvas.getContext('experimental-webgl'))
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+function renderWebGLFallback(container, reason) {
+  if (!container) return;
+  container.textContent = '';
+  const box = document.createElement('div');
+  box.setAttribute('role', 'status');
+  box.className = 'w-full h-full flex flex-col items-center justify-center text-center px-6 py-8 gap-2';
+  box.style.color = 'var(--color-ink-secondary)';
+  box.style.background = 'var(--color-surface-sunken)';
+
+  const title = document.createElement('div');
+  title.className = 'font-mono text-xs font-semibold uppercase tracking-wide';
+  title.style.color = 'var(--color-ink-primary)';
+  title.textContent = '3D WebGL viewer unavailable';
+
+  const msg = document.createElement('p');
+  msg.className = 'text-xs max-w-sm leading-relaxed';
+  msg.style.color = 'var(--color-ink-muted)';
+  msg.textContent = reason || 'This browser environment does not expose a WebGL context. Binding contacts, plausibility metrics, and PDB/SDF downloads remain available.';
+
+  box.appendChild(title);
+  box.appendChild(msg);
+  container.appendChild(box);
+}
+
 export function init3DViewer() {
   const container = document.getElementById('molViewer3D');
-  if (!container || typeof $3Dmol === 'undefined') return null;
+  if (!container) return null;
+  if (typeof $3Dmol === 'undefined') {
+    renderWebGLFallback(container, '3Dmol.js failed to load. Binding contacts, plausibility metrics, and PDB/SDF downloads remain available.');
+    return null;
+  }
+  if (!isWebGLAvailable()) {
+    renderWebGLFallback(container);
+    return null;
+  }
   disposePrimaryViewer();
   primaryContainerEl = container;
-  primaryViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
+  try {
+    primaryViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
+  } catch (_) {
+    renderWebGLFallback(container, '3Dmol.js could not initialize a WebGL context in this browser.');
+    return null;
+  }
   bindPrimaryLifecycleListeners(container);
   syncViewerControlButtons();
   return primaryViewer;
@@ -867,8 +918,17 @@ export function render3DComplex(pdbText, sdfText, pocketResidues, isEsmfold, pld
     try { primaryViewer.setBackgroundColor(getThemeViewerBg()); } catch (_) { /* ignore */ }
   } else {
     disposePrimaryViewer();
+    if (!isWebGLAvailable()) {
+      renderWebGLFallback(container);
+      return;
+    }
     primaryContainerEl = container;
-    primaryViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
+    try {
+      primaryViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
+    } catch (_) {
+      renderWebGLFallback(container, '3Dmol.js could not initialize a WebGL context in this browser.');
+      return;
+    }
     bindPrimaryLifecycleListeners(container);
   }
 
@@ -1084,8 +1144,17 @@ export function open3DModal() {
     if (!container || typeof $3Dmol === 'undefined') return;
 
     disposeModalViewer();
+    if (!isWebGLAvailable()) {
+      renderWebGLFallback(container);
+      return;
+    }
     modalContainerEl = container;
-    modalViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
+    try {
+      modalViewer = $3Dmol.createViewer(container, { backgroundColor: getThemeViewerBg() });
+    } catch (_) {
+      renderWebGLFallback(container, '3Dmol.js could not initialize a WebGL context in this browser.');
+      return;
+    }
     bindModalLifecycleListeners(container);
 
     let resiNums = [];

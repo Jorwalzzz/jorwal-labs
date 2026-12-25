@@ -39,8 +39,8 @@
 
   <!-- Design System Stylesheets -->
   <link rel="stylesheet" href="./css/tokens.css?v=20261225c"/>
-  <link rel="stylesheet" href="./css/base.css?v=20261225d"/>
-  <link rel="stylesheet" href="./css/sections.css?v=20261225d"/>
+  <link rel="stylesheet" href="./css/base.css?v=20261225e"/>
+  <link rel="stylesheet" href="./css/sections.css?v=20261225e"/>
   <link rel="stylesheet" href="./css/pose-lab.css?v=20261220v5"/>
   <link rel="stylesheet" href="./css/pipeline-cli.css?v=20261225c"/>
   <link rel="stylesheet" href="./css/motion.css?v=20261221m"/>
@@ -51,10 +51,10 @@
   <!-- Telemetry Hydrator and Dumbbell Chart -->
   <script src="./js/data-hydrator.js?v=20261219a" defer></script>
   <script type="module" src="./js/charts.js?v=20261225c"></script>
-  <script type="module" src="./js/hero-switcher.js?v=20261220v5"></script>
+  <script type="module" src="./js/hero-switcher.js?v=20261225e"></script>
   <!-- Pipeline Flow Diagram & Two-Pane CLI Builder -->
-  <script type="module" src="./js/pipeline.js?v=20261219a"></script>
-  <script type="module" src="./js/cli-builder.js?v=20261219a"></script>
+  <script type="module" src="./js/pipeline.js?v=20261225e"></script>
+  <script type="module" src="./js/cli-builder.js?v=20261225e"></script>
 </head>
 
 <body>
@@ -245,7 +245,8 @@
         <details class="methodology-collapse">
           <summary class="methodology-summary">
             <span>Methodology &amp; Hardware Calibration Specification</span>
-            <span class="text-mono-accent">Show breakdown</span>
+            <span class="text-mono-accent toggle-label-closed">Show breakdown</span>
+            <span class="text-mono-accent toggle-label-open">Hide breakdown</span>
           </summary>
           <div class="methodology-body">
             <div>
@@ -316,15 +317,15 @@
         <ul class="studio-preview-list" aria-label="Capabilities inside the Discovery Cockpit">
           <li class="studio-preview-item">
             <strong>3D Pocket Viewer</strong>
-            <span>KRAS G12D (8AZV), BRAF V600E (4MNE), and Mpro (7BQY) with DiffDock poses.</span>
+            <span>17 preloaded targets including KRAS G12D (7RPZ), BRAF V600E (4MNE), and Mpro (7VH8) with DiffDock poses.</span>
           </li>
           <li class="studio-preview-item">
             <strong>ADMET &amp; Pareto</strong>
             <span>Rank series jointly by affinity, QED, SAScore, and Lipinski Rule of 5.</span>
           </li>
           <li class="studio-preview-item">
-            <strong>Local CSV / JSON</strong>
-            <span>Client-side FileReader parsing with zero server upload required.</span>
+            <strong>Multi-Format Export</strong>
+            <span>Download .sdf, .smi, .csv, .json, and .md dossiers client-side with zero server upload required.</span>
           </li>
           <li class="studio-preview-item">
             <strong>Zero-Credit Demo</strong>
@@ -456,7 +457,7 @@
             <select id="cli-target" class="calc-control-select">
               <option value="7RPZ" selected>KRAS G12D (PDB: 7RPZ, Switch-II Pocket)</option>
               <option value="4MNE">BRAF V600E (PDB: 4MNE, Kinase Domain)</option>
-              <option value="7BQY">SARS-CoV-2 Mpro (PDB: 7BQY, Catalytic Dyad)</option>
+              <option value="7VH8">SARS-CoV-2 Mpro (PDB: 7VH8, Catalytic Dyad)</option>
               <option value="ALL_TARGETS">All Benchmark Complexes (1UBQ, 1DHF, 2HYY, 1M17, 7BV2)</option>
             </select>
           </div>
@@ -641,7 +642,8 @@
             </div>
             <details>
               <summary class="btn-race-action" style="display:inline-flex;align-items:center;gap:0.5rem;cursor:pointer;margin-bottom:0.75rem;">
-                <span>Expand OT-2 Python Script (API v2.15)</span>
+                <span class="toggle-label-closed">Expand OT-2 Python Script (API v2.15)</span>
+                <span class="toggle-label-open">Collapse OT-2 Python Script (API v2.15)</span>
               </summary>
               <pre id="ot2-protocol-code" class="ot2-code-pre"># =============================================================================
 # UNVALIDATED PROTOCOL WARNING

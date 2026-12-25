@@ -695,12 +695,13 @@ table th {
 
 .hero-telemetry-strip {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem 1.35rem;
-  padding: 0.75rem 0.95rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
   border-radius: 2px;
   background: var(--color-surface-elevated);
   border: 1px solid var(--border-hairline);
+  min-width: 0;
 }
 
 @media (max-width: 1120px) {
@@ -730,8 +731,8 @@ table th {
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--color-ink-primary);
-  white-space: nowrap;
-  overflow: visible;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .nowrap-unit {

@@ -218,8 +218,20 @@
   display: none;
 }
 
+details .toggle-label-open {
+  display: none;
+}
+
+details[open] .toggle-label-closed {
+  display: none;
+}
+
+details[open] .toggle-label-open {
+  display: inline;
+}
+
 .methodology-body {
-  padding: 0 1.25rem 1.25rem 1.25rem;
+  padding: 1rem 1.25rem 1.5rem 1.25rem;
   font-size: 0.85rem;
   line-height: 1.6;
   color: var(--color-ink-muted);
@@ -227,7 +239,6 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 1.25rem;
-  padding-top: 1rem;
 }
 
 .dumbbell-card {

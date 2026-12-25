@@ -129,6 +129,7 @@ function deriveHeroMetrics(data) {
 
   const totalCpu10kHours = (cpuCycle * 10000) / 3600;
   const totalNim10kHours = (nimCycle * 10000) / 3600;
+  const cycleSpeedup = cpuCycle / Math.max(nimCycle, 0.001);
 
   return {
     geomean: {
@@ -156,7 +157,7 @@ function deriveHeroMetrics(data) {
     savings: {
       value: `${hoursSaved.toFixed(1)}h`,
       label: 'Saved per 10k Complexes',
-      detail: `${computeReduction.toFixed(1)}× total compute reduction (${totalNim10kHours.toFixed(2)}h vs ${totalCpu10kHours.toFixed(1)}h CPU)`,
+      detail: `${cycleSpeedup.toFixed(1)}× cycle reduction (${totalNim10kHours.toFixed(2)}h vs ${totalCpu10kHours.toFixed(1)}h CPU)`,
       hardware: '16-Core EPYC vs H100',
       parity: `${cpuCycle.toFixed(2)}s → ${nimCycle.toFixed(2)}s / run`,
       nimBarLabel: `NIM ${totalNim10kHours.toFixed(2)}h`,
