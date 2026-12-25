@@ -14,14 +14,13 @@ services:
       - DISABLE_TRIAL_LIMIT=${DISABLE_TRIAL_LIMIT:-false}
       - NIM_ALLOWED_HOSTS=${NIM_ALLOWED_HOSTS:-}
       - NIM_ALLOW_PRIVATE_HOSTS=${NIM_ALLOW_PRIVATE_HOSTS:-false}
-      - AUTH_LEDGER_PATH=${AUTH_LEDGER_PATH:-/tmp/bionemo-data/users_auth.json}
       - FEEDBACK_LEDGER_PATH=${FEEDBACK_LEDGER_PATH:-/tmp/bionemo-data/feedback_submissions.json}
       - TRIAL_LEDGER_PATH=${TRIAL_LEDGER_PATH:-/tmp/bionemo-data/trial_ledger.json}
-      - BIONEMO_OWNER_AUTH_PATH=${BIONEMO_OWNER_AUTH_PATH:-/tmp/bionemo-data/owner_auth.json}
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=256m
       - /app/results/runs:rw,noexec,nosuid,size=256m
+      - /app/data/pdbs:rw,noexec,nosuid,size=256m
     cap_drop:
       - ALL
     security_opt:

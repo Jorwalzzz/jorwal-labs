@@ -76,8 +76,11 @@ cpu = [
 browser = [
   "playwright>=1.48.0"
 ]
+mcp = [
+  "mcp>=1.2.0,<2"
+]
 all = [
-  "jorwal[dev,cpu,browser]"
+  "jorwal[dev,cpu,browser,mcp]"
 ]
 
 [tool.setuptools.packages.find]
@@ -102,7 +105,7 @@ pythonpath = ["src", "."]
 testpaths = ["tests"]
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
