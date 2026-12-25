@@ -486,7 +486,7 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
         csvView.hidden = !showCsv;
         if (badge) {
           badge.className = 'badge-illustrative';
-          badge.textContent = showCsv ? 'Illustrative (mock_simulation)' : 'Illustrative Reference';
+          badge.textContent = showCsv ? 'Simulated · mock_simulation' : 'Reference profile';
         }
       });
     });
