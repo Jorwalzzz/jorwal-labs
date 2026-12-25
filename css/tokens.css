@@ -232,22 +232,16 @@
 .badge-illustrative {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 9999px;
+  padding: 2px 7px;
+  border-radius: 3px;
   font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--color-amber-warn);
-  background: var(--color-amber-warn-tint);
-  border: 1px dashed var(--color-amber-warn-border);
-  letter-spacing: 0.02em;
-}
-
-.badge-illustrative::before {
-  content: '◬';
-  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--color-ink-secondary);
+  background: transparent;
+  border: 1px solid var(--border-hairline-bright);
+  letter-spacing: 0.01em;
 }
 
 .badge-valence-valid {
