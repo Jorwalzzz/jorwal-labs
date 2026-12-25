@@ -586,11 +586,6 @@ h1, h2, h3, h4, .font-heading { font-family: var(--font-display, 'Instrument San
   opacity: 1;
   color: var(--color-signal-green);
 }
-.wb-preset-pill[aria-pressed="true"] {
-  background: var(--color-signal-green-tint);
-  border-color: var(--color-signal-green-border);
-  color: var(--color-signal-green);
-}
 #wb2dPreviewSvg {
   display: block;
   overflow: visible;
@@ -720,6 +715,13 @@ h1, h2, h3, h4, .font-heading { font-family: var(--font-display, 'Instrument San
   border-color: var(--color-signal-green-border);
   color: var(--color-ink-primary);
   background: var(--color-surface-elevated);
+}
+.wb-preset-pill[aria-pressed="true"] {
+  background: var(--color-signal-green-tint);
+  border-color: var(--color-signal-green);
+  color: var(--color-signal-green);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--color-signal-green);
 }
 
 /* Quiet Badges */
