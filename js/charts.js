@@ -411,6 +411,87 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
     }
   }
 
+  const CSV_SNAPSHOT_ROWS = [
+    { complex_id: 'complex_01', target: 'Human Ubiquitin', len: 76, cpu_ms: 44.99, nim_ms: 46.36, server_ms: 33.26, wire_ms: 13.10, speedup: 0.97, source: 'mock_simulation', is_mock: true },
+    { complex_id: 'complex_02', target: 'Human DHFR', len: 156, cpu_ms: 96.81, nim_ms: 38.97, server_ms: 29.74, wire_ms: 9.23, speedup: 2.48, source: 'mock_simulation', is_mock: true },
+    { complex_id: 'complex_03', target: 'Human BCR-ABL1', len: 275, cpu_ms: 183.38, nim_ms: 57.93, server_ms: 42.97, wire_ms: 14.96, speedup: 3.17, source: 'mock_simulation', is_mock: true },
+    { complex_id: 'complex_04', target: 'Human EGFR Kinase', len: 537, cpu_ms: 413.88, nim_ms: 70.55, server_ms: 59.11, wire_ms: 11.44, speedup: 5.87, source: 'mock_simulation', is_mock: true },
+    { complex_id: 'complex_05', target: 'SARS-CoV-2 RdRp', len: 932, cpu_ms: 865.21, nim_ms: 97.23, server_ms: 87.01, wire_ms: 10.23, speedup: 8.90, source: 'mock_simulation', is_mock: true },
+    { complex_id: 'complex_06', target: 'SARS-CoV-2 Mpro', len: 306, cpu_ms: 207.78, nim_ms: 48.42, server_ms: 37.49, wire_ms: 10.93, speedup: 4.29, source: 'mock_simulation', is_mock: true },
+    { complex_id: 'complex_07', target: 'Human EGFR T790M', len: 303, cpu_ms: 205.39, nim_ms: 53.14, server_ms: 39.10, wire_ms: 14.05, speedup: 3.87, source: 'mock_simulation', is_mock: true },
+    { complex_id: 'complex_08', target: 'Human CDK2', len: 298, cpu_ms: 201.41, nim_ms: 56.09, server_ms: 43.10, wire_ms: 12.99, speedup: 3.59, source: 'mock_simulation', is_mock: true },
+    { complex_id: 'complex_09', target: 'Human PARP1', len: 243, cpu_ms: 158.99, nim_ms: 53.59, server_ms: 39.69, wire_ms: 13.90, speedup: 2.97, source: 'mock_simulation', is_mock: true },
+    { complex_id: 'complex_10', target: 'Human KRAS G12C', len: 167, cpu_ms: 104.34, nim_ms: 52.08, server_ms: 39.12, wire_ms: 12.96, speedup: 2.00, source: 'mock_simulation', is_mock: true }
+  ];
+
+  function renderSummaryParityTable(tbody, benchmarks) {
+    if (!tbody || !Array.isArray(benchmarks)) return;
+    tbody.innerHTML = benchmarks.map((b) => {
+      const cpu = Number(b.cpu_latency_s);
+      const gpu = Number(b.gpu_latency_s);
+      const sp = Number(b.speedup_multiplier);
+      const gpuFmt = Number.isFinite(gpu) ? (gpu >= 1 ? gpu.toFixed(2) : gpu.toFixed(3)) : escapeHtml(b.gpu_latency_s);
+      const cpuFmt = Number.isFinite(cpu) ? cpu.toFixed(2) : escapeHtml(b.cpu_latency_s);
+      const spFmt = Number.isFinite(sp) ? sp.toFixed(1) : escapeHtml(b.speedup_multiplier);
+      return `
+        <tr>
+          <td><strong>${escapeHtml(b.nim_service)}</strong><br/><span class="text-ink-muted" style="font-size:0.78rem;">${escapeHtml(b.target_complex)}</span></td>
+          <td class="tabular-nums">${cpuFmt}s</td>
+          <td class="tabular-nums">${gpuFmt}s</td>
+          <td class="tabular-nums"><strong>${spFmt}&times;</strong></td>
+          <td>${escapeHtml(b.output_parity_metric || 'N/A')}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderCsvTelemetryTable(tbody, rows) {
+    if (!tbody || !Array.isArray(rows)) return;
+    tbody.innerHTML = rows.map((r) => `
+      <tr>
+        <td><strong>${escapeHtml(r.complex_id)}</strong><br/><span class="text-ink-muted" style="font-size:0.78rem;">${escapeHtml(r.target)}</span></td>
+        <td class="tabular-nums">${Number(r.len)} aa</td>
+        <td class="tabular-nums">${Number(r.cpu_ms).toFixed(2)} ms</td>
+        <td class="tabular-nums">${Number(r.nim_ms).toFixed(2)} ms <span class="text-ink-muted">(${Number(r.server_ms).toFixed(1)} / ${Number(r.wire_ms).toFixed(1)})</span></td>
+        <td class="tabular-nums"><strong>${Number(r.speedup).toFixed(2)}&times;</strong></td>
+        <td><span class="${r.is_mock ? 'badge-illustrative' : 'badge-measured'}">${escapeHtml(r.source)}</span></td>
+      </tr>
+    `).join('');
+  }
+
+  let profileSwitcherBound = false;
+
+  function bindProfileSwitcher() {
+    const btns = Array.from(document.querySelectorAll('.bm-profile-btn'));
+    const refView = document.getElementById('bm-reference-view');
+    const csvView = document.getElementById('bm-csv-view');
+    const badge = document.getElementById('bm-profile-badge');
+    const csvTbody = document.getElementById('csv-telemetry-tbody');
+    if (btns.length === 0 || !refView || !csvView) return;
+
+    if (csvTbody) renderCsvTelemetryTable(csvTbody, CSV_SNAPSHOT_ROWS);
+    if (profileSwitcherBound) return;
+    profileSwitcherBound = true;
+
+    btns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-bm-profile');
+        btns.forEach((b) => {
+          const isMatch = b === btn;
+          b.classList.toggle('active', isMatch);
+          b.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+        });
+        const showCsv = mode === 'csv';
+        refView.hidden = showCsv;
+        csvView.hidden = !showCsv;
+        if (badge) {
+          badge.className = 'badge-illustrative';
+          badge.textContent = showCsv ? 'Illustrative (mock_simulation)' : 'Illustrative Reference';
+        }
+      });
+    });
+  }
+
   function setupComponent() {
     const data = window.BioNeMoData || (window.BioNeMoHydrator ? window.BioNeMoHydrator.getFallbackData() : null);
     if (!data) return;
@@ -423,11 +504,17 @@ import { escapeHtml, toCsvCell, downloadBlob } from './shared/dom-utils.js';
       renderDumbbellChart(chartContainer, benchmarks);
     }
 
+    const parityTbody = document.getElementById('summary-parity-tbody');
+    if (parityTbody) {
+      renderSummaryParityTable(parityTbody, benchmarks);
+    }
+
     const tbody = document.getElementById('matrix-table-body');
     if (tbody) {
       renderMatrixTable(tbody, benchmarks);
     }
 
+    bindProfileSwitcher();
     bindEventListeners();
   }
 
